@@ -159,13 +159,25 @@ export function consumeReplayFrames(frames) {
   if (!list.length) return;
   const historyByKey = new Map();
   for (const item of state.items) if (item.key) historyByKey.set(item.key, item);
-  // 已落盘汇报的文本计数：重连回放里若带着**已完成**的 assistant_message（进程重启后 live 计数重置，
-  // key 与历史里的 L<turn>:<msg> 不再对得上），按文本认领并跳过，绝不能把历史最后一条汇报再画一遍。
+  // 已完成消息的签名计数：重连回放里若带着**已完成**的 assistant_message（进程重启后 live 计数重置，
+  // key 与历史里的 L<turn>:<msg> 对不上；或旧服务端 turnIndex 口径漂移），按内容签名认领并跳过，
+  // 绝不能把历史已有的消息再画一遍（尤其只有思考/工具、没有正文的消息：按 text 认领会漏，
+  // 结果就是历史末尾凭空多出一段「过程」组——用户 2026-12-16 截图：汇报之后又出现过程组）。
   const historyAssistantTexts = new Map();
+  const historyAssistantSigs = new Map();
+  const sigOf = ({ text = "", thinking = "", toolIds = [] } = {}) =>
+    `${String(text)}\u0000${String(thinking)}\u0000${[...toolIds].map(String).sort().join(",")}`;
   for (const item of state.items) {
     if (item?.role !== "assistant") continue;
     const text = String(item.text ?? "").trim();
     if (text) historyAssistantTexts.set(text, (historyAssistantTexts.get(text) ?? 0) + 1);
+    const blocks = Array.isArray(item.blocks) ? item.blocks : [];
+    const sig = sigOf({
+      text: blocks.filter((b) => b?.kind === "text").map((b) => String(b.text ?? "")).join("\n").trim(),
+      thinking: blocks.filter((b) => b?.kind === "thinking").map((b) => String(b.text ?? "")).join("\n"),
+      toolIds: blocks.filter((b) => b?.kind === "toolCall").map((b) => b.tool?.id ?? "").filter(Boolean),
+    });
+    historyAssistantSigs.set(sig, (historyAssistantSigs.get(sig) ?? 0) + 1);
   }
   const replayFullText = (events) => {
     for (const ev of events ?? []) {
@@ -173,6 +185,23 @@ export function consumeReplayFrames(frames) {
       if (ev?.type === "text_end" && typeof ev.text === "string" && ev.text.trim()) return ev.text.trim();
     }
     return "";
+  };
+  /** 回放里一条**已完成**消息（有 assistant_message）的签名；在飞消息（无 assistant_message）返回 null。 */
+  const replaySigOf = (events) => {
+    let completed = false;
+    let text = "";
+    let thinking = "";
+    const toolIds = [];
+    for (const ev of events ?? []) {
+      if (!ev) continue;
+      if (ev.type === "assistant_message") {
+        completed = true;
+        if (typeof ev.text === "string") text = ev.text;
+        if (typeof ev.thinking === "string") thinking = ev.thinking;
+      }
+      if ((ev.type === "tool_start" || ev.type === "tool_call") && ev.id && !toolIds.includes(ev.id)) toolIds.push(String(ev.id));
+    }
+    return completed ? sigOf({ text: text.trim(), thinking, toolIds }) : null;
   };
   const userCounts = new Map();
   for (const item of state.items) {
@@ -216,6 +245,12 @@ export function consumeReplayFrames(frames) {
     }
   }
   for (const [key, events] of unmatched) {
+    const sig = replaySigOf(events);
+    const sigLeft = sig !== null ? (historyAssistantSigs.get(sig) ?? 0) : 0;
+    if (sigLeft > 0) {
+      historyAssistantSigs.set(sig, sigLeft - 1);
+      continue; // 历史里已有这条已完成消息（含只有思考/工具的那批）⇒ 回放是重复帧，丢弃
+    }
     const full = replayFullText(events);
     const left = full ? (historyAssistantTexts.get(full) ?? 0) : 0;
     if (left > 0) {
