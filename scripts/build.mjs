@@ -142,6 +142,7 @@ export function sourceFiles(srcRoot = DEFAULT_SRC) {
     for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
+        if (entry.name.startsWith(".")) continue;
         if (SKIP_DIRS.has(relPath) || SKIP_DIRS.has(entry.name)) continue;
         stack.push(relPath);
         continue;
