@@ -16,7 +16,7 @@ import {
 } from "./model.js";
 import { turnActionRewindLabel } from "./model-view.js";
 // web-fix-r2 P7b：折叠态内存表（整屏重画后回放用户展开态；键 = 组 key / 条目身份+块下标 / tool callId）。
-import { blockFoldKey, rememberFold, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
+import { blockFoldKey, isAutoToggleEcho, rememberFold, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
 // 一轮过程组（process-group.js）/ 附件卡片（attachments.js）/ 滚动锚（scroll-anchor.js）/ 收起本轮（run-fold.js）。
 import { isTurnMetaItem, placeTurnProcess, refreshProcessGroupHeader } from "./process-group.js";
 import { syncUserAttachments } from "./attachments.js";
@@ -772,7 +772,9 @@ export function bindMessages() {
     }
   });
   // toggle 不冒泡，但捕获阶段仍会经过祖先：记下用户手动开关过思考块 / 工具卡。
-  // `dataset.auto` 是 setDetailsOpen() 打的标记（程序化改动不算用户意图；`fold` = 「收起全部过程」）。
+  // `dataset.auto` 是 setDetailsOpen() 打的标记，记的是程序化改动的**目标开合值**
+  // （`"1"` 展开 / `"0"` 收起 / `"fold"` = 「收起全部过程」）；只有当前 open 等于目标值，这次 toggle 才是
+  // 那笔程序化改动的回声（消费掉、不算用户意图）；否则标记已过期，按用户手动记账（真实点击不被旧标记吞掉）。
   $("messages").addEventListener(
     "toggle",
     (event) => {
@@ -782,8 +784,10 @@ export function bindMessages() {
       const auto = block.dataset.auto ?? "";
       if (auto) {
         delete block.dataset.auto;
-        if (auto === "fold") compensateFold(block); // R3：收起全部过程与手动开合同一条补偿通道
-        return;
+        if (isAutoToggleEcho(auto, block.open)) {
+          if (auto === "fold") compensateFold(block); // R3：收起全部过程与手动开合同一条补偿通道
+          return;
+        }
       }
       block.dataset.touched = "1";
       rememberFold(block.dataset.foldKey || block.dataset.key || "", block.open);

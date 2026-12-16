@@ -25,6 +25,9 @@ export function orderBlocks(blocks) {
  * - 组边界两条：`user` 收组换轮（调用方按轮切片传进来）、**正文非空**的块收组（正文自己留在组外）；
  * - 正文（`text`）**永不进组**：汇报结果留在外面，与安卓「正文留在标签外面」一致；空正文不收组
  *   （流式里正文块可能先空着出现，收组会让后面的思考/工具另起一行）；
+ * - **同一 message** 内的正文块不收组（Finding-9）：它后面还排着本消息的过程块时，那些过程块仍归本组，
+ *   不收组也不是换 key——判据只看块结构（kind + 归属消息）、不看正文是否为空，
+ *   所以正文块从空→非空不会把后续过程块切到新组（`grp:<turnKey>:<ordinal>` 稳定、已建好的 DOM 不重建）；
  * - 组 key 只由「哪一轮 + 轮内第几段」决定（安卓 `processGroupKey` 的 JS 字符串版）：
  *   组内新增/更早的块进来时 key **不变**，DOM 才复用、展开态与用户点击态不丢。
  * 一轮里可以有多个组：中间夹了正文就按段落再开一组（与安卓一致，不做视觉合并）。
@@ -35,6 +38,18 @@ export function orderBlocks(blocks) {
  * @returns {Array<{kind:"process", key:string, blocks:Array<any>, items:Array<any>}|{kind:"block", block:any, item:any}>}
  */
 export function groupProcessBlocks(ordered, { turnKey = "", ownerOf = null } = {}) {
+  const list = ordered ?? [];
+  // Finding-9：先倒序扫一遍，找出「同一 message 内后面还排着过程块」的正文块 —— 它们不收组。
+  // 归属未知（ownerOf 缺省 ⇒ item 为 null）时不启用豁免，沿用旧口径（非空正文即收组）。
+  const keepsGroupOpen = new Set();
+  const itemsWithProcessAfter = new Set();
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const block = list[i];
+    const item = ownerOf ? (ownerOf(block) ?? null) : null;
+    if (item === null) continue;
+    if (block?.kind === "text" && itemsWithProcessAfter.has(item)) keepsGroupOpen.add(block);
+    if (block?.kind === "thinking" || block?.kind === "toolCall") itemsWithProcessAfter.add(item);
+  }
   const out = [];
   let open = null;
   let ordinal = 0;
@@ -51,8 +66,9 @@ export function groupProcessBlocks(ordered, { turnKey = "", ownerOf = null } = {
       continue;
     }
     out.push({ kind: "block", block, item });
-    // 正文非空 ⇒ 收组（正文自己成条，在组外）；空正文块不收组（否则流式里先到的空正文会把过程切碎）
-    if (block?.kind !== "text" || String(block.text ?? "").trim()) open = null;
+    // 正文非空 ⇒ 收组（正文自己成条，在组外）；空正文块不收组（否则流式里先到的空正文会把过程切碎）；
+    // 同一 message 内后面还排着过程块（`keepsGroupOpen`）时不收组，组 key 不漂移。
+    if (block?.kind !== "text" || (String(block.text ?? "").trim() && !keepsGroupOpen.has(block))) open = null;
   }
   return out;
 }

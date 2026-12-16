@@ -35,15 +35,40 @@ export function isRunCollapsed(turnKey) {
 }
 
 /**
- * 程序化改 `details.open` 的唯一入口：先打 `dataset.auto` 标记再改 open。
+ * 程序化改 `details.open` 的唯一入口：先把**目标开合值**记进 `dataset.auto`（`"1"` 展开 / `"0"` 收起）再改 open。
  * 程序化改动也会异步派发 toggle 事件，不隔离会被当成用户手动开合。
+ * 记目标值（而不是恒记 `"1"`）让 `isAutoToggleEcho` 能分辨「这次 toggle 是程序化改动的回声」还是
+ * 「标记早已过期、用户真的点了一次」；「收起全部过程」的 `dataset.auto = "fold"` 语义不变（见 run-fold.js）。
  * 返回这次是否真的改了 open（已经相等时不动，也不打标记）。
  */
 export function setDetailsOpen(el, open) {
   if (!el || el.open === open) return false;
-  el.dataset.auto = "1";
-  el.open = open;
+  const target = Boolean(open);
+  if (target) el.dataset.auto = "1";
+  else el.dataset.auto = "0";
+  el.open = target;
   return true;
+}
+
+/** `dataset.auto` 记录的目标开合值：`"1"` 展开、`"0"` 收起、`"fold"` = 「收起全部过程」（目标必关）。
+ * 未知值返回 null（沿用旧口径：非空 auto 都当程序化回声）。 */
+function autoExpectedOpen(auto) {
+  if (auto === "1") return true;
+  if (auto === "0" || auto === "fold") return false;
+  return null;
+}
+
+/**
+ * toggle 事件归因（纯函数）：这次 toggle 是不是程序化改动（`dataset.auto` 标记）的回声 ——
+ * 是 ⇒ 调用方消费标记、不算用户意图（不写 `touched` / `rememberFold`）。
+ * 判据 = 当前 `open` 与标记记录的目标开合值一致：同元素连翻两次（`setDetailsOpen(true)` 又 `setDetailsOpen(false)`）
+ * 时 `dataset.auto` 已被后一次改写成新目标，只有与目标一致的那次事件才是回声，
+ * 程序化翻转不会被误记成用户手动；标记过期（目标和当前 open 不符）时按用户手动处理，真实点击不被旧标记吞掉。
+ */
+export function isAutoToggleEcho(auto, open) {
+  if (!auto) return false;
+  const expected = autoExpectedOpen(auto);
+  return expected === null || Boolean(open) === expected;
 }
 
 /** 渲染项 + 块 → 稳定折叠键（tool callId 优先；其余 = 条目身份 + 块下标）。 */
