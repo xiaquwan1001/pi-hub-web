@@ -331,7 +331,8 @@ export async function newSessionIn(cwd) {
   try {
     const session = await createSessionIn(target);
     setNewSessionOpen(false);
-    await openSession(session.id);
+    // 新建会话窗口用该工作区的独立缓冲区 `n:<cwd>`（不是一次性的会话 id ⇒ 反复点 ＋ 不丢字）
+    await openSession(session.id, draftKeyOf(null, session.cwd || target));
   } catch (err) {
     // 失败回退不切草稿（showNewSessionForm）：用户还在原会话里，打了一半的字不能换键
     showNewSessionForm(target);
@@ -475,7 +476,8 @@ export function bindSessionActions() {
     try {
       const session = await createSessionIn(cwd, model);
       setNewSessionOpen(false);
-      await openSession(session.id);
+      // 同上：指定工作区的新建会话也落在该工作区的新会话缓冲区（`n:<cwd>`）
+      await openSession(session.id, draftKeyOf(null, session.cwd || cwd));
     } catch (err) {
       error.textContent = `新建失败：${err.message}`;
       error.hidden = false;

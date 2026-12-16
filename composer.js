@@ -430,6 +430,14 @@ export async function send() {
     state.images = [];
     state.docs = [];
     renderAttachments();
+    // 新会话窗口（`n:<cwd>`）发出第一条：草稿键归到这条会话 id，后续跟聊草稿按会话存，
+    // 不再写回新会话缓冲区（`n:<cwd>` 此刻已清空，下次「新建会话」仍从空开始）。
+    // 不调 switchDraft：那会 clearQueue()，把其它排队条误清。
+    const homeDraftKey = draftKeyOf(id, null);
+    if (state.draftKey !== homeDraftKey) {
+      state.draftKey = homeDraftKey;
+      syncPendingRewind(homeDraftKey);
+    }
     // 执行中发送（F9 + r11 契约 B）：服务端按上面声明的方式插队/排队，UI 只提示一句，不改 streaming 也不清流
     if (data?.disposition === "queued") {
       // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），只在上方排队条展示；

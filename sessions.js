@@ -451,7 +451,7 @@ export function becomeLive() {
   applyPeek({ live: true, follow: true, viewer: null, readOnly: false, note: "" });
 }
 
-export async function openSession(id) {
+export async function openSession(id, draftKey = draftKeyOf(id, null)) {
   state.sessionId = id;
   // ui-r18 T3（X7）：切会话 = 一次客户端交互 ⇒ 把该会话的工作区提到交互顺序最前。
   const row = state.sessions.find((r) => r.id === id);
@@ -465,8 +465,9 @@ export async function openSession(id) {
   }
   // 抽屉里没有这一行（刚建的空会话被隐藏 / 还没落盘）：消息落地后重拉一次列表（见 user_message）
   state.sessionRowMissing = !state.sessions.some((row) => row.id === id);
-  // 草稿换成这条会话的副本（F7）：先把上一个键的输入落盘，再载入这里（新建的会话是空草稿）
-  switchDraft(draftKeyOf(id, null));
+  // 草稿换成这条会话的副本（F7）：先把上一个键的输入落盘，再载入这里（新建的会话是空草稿）。
+  // 工作区「新建会话」会传 `n:<cwd>`：新会话窗口有自己独立的缓冲区，反复点 ＋ 不清空。
+  switchDraft(draftKey);
   // 切换会话前清掉旧消息上的增量节流定时器（否则会把已经丢弃的 item 再 patch 一次）
   for (const it of state.items) if (it.flushTimer) clearTimeout(it.flushTimer);
   clearFoldMemory();
