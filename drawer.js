@@ -620,7 +620,7 @@ export function renderDrawer() {
       line.className = "line";
       const badge = document.createElement("span");
       badge.className = "badge" + (row.live ? " live" : "");
-      badge.textContent = marks.streaming ? "生成中" : row.live ? "运行中" : formatTime(row.updatedAt);
+      badge.textContent = marks.streaming ? "生成中" : row.parked && row.live ? "待唤醒" : row.live ? "运行中" : formatTime(row.updatedAt);
       line.append(badge, document.createTextNode(` ${row.preview || ""}`));
       // `session_added` 刚插进来的行：挂 `new` 徽标 30s（`NEW_BADGE_MS`，过期由定时器重画）
       if (newRowBadge(state.newRows.get(row.id))) {

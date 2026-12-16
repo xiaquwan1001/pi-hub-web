@@ -37,6 +37,7 @@ export function normalizeLiveRow(ev) {
     lastStatus,
     isStreaming: live && Boolean(ev.isStreaming),
     isCompacting: live && Boolean(ev.isCompacting),
+    parked: live && ev.parked === true,
     updatedAt: typeof ev.updatedAt === "string" ? ev.updatedAt : null,
   };
 }
@@ -76,6 +77,10 @@ function patchRowLive(row, norm) {
   }
   if (Boolean(row.isCompacting) !== Boolean(norm.isCompacting)) {
     row.isCompacting = Boolean(norm.isCompacting);
+    changed = true;
+  }
+  if (Boolean(row.parked) !== Boolean(norm.parked)) {
+    row.parked = Boolean(norm.parked);
     changed = true;
   }
   return changed;
@@ -228,6 +233,8 @@ export function applyLocalSessionStatus(st, ev) {
   });
   const out = { changed: false, paths: new Set(), ids: new Set([id]), unknownPaths: [], liveZeroPaths: [] };
   if (!norm) return out;
+  // 本地 status 帧不带 parked：保留当前值（真正的 parked 由服务端 session_live/live_sessions 帧给）
+  norm.parked = Boolean(row?.parked ?? (st.liveSessions ?? []).find((r) => r?.id === id)?.parked);
   const path = normalizeWorkspacePath(cwd);
   if (path) out.paths.add(path);
   const trackedLive =
@@ -286,7 +293,7 @@ export function patchDrawerLive(result, st = sharedState) {
     const badge = item.querySelector(".line .badge");
     if (badge) {
       badge.className = "badge" + (row.live ? " live" : "");
-      badge.textContent = marks.streaming ? "生成中" : row.live ? "运行中" : formatTime(row.updatedAt);
+      badge.textContent = marks.streaming ? "生成中" : row.parked && row.live ? "待唤醒" : row.live ? "运行中" : formatTime(row.updatedAt);
     }
   }
   // 未读绿点（整组最新一条已完成未读）：只在受影响组里重算，避免整表重画。
