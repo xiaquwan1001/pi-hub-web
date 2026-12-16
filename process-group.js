@@ -221,8 +221,15 @@ export function placeTurnProcess(item, hooks) {
     group.el.dataset.key = entry.key;
     place(host.refs.blocks, group.el);
     for (let i = 0; i < entry.blocks.length; i += 1) {
-      place(group.refs.body, blockEl(entry.blocks[i]));
-      if (entry.items[i] === item) patchBlock(item, entry.blocks[i]);
+      const block = entry.blocks[i];
+      const wasLatest = block.processLatest === true;
+      // 过程组内默认只展开「最近一次」思考/工具调用：最新块 = 组内最后一个过程块。
+      // patchBlock 读这个标记决定 auto 开合；最新身份变化时（新块追加）要重画旧末块，
+      // 否则上一块会停在被闩锁展开的状态（跨 item 的块本帧不会走自己的 patchItem）。
+      block.processLatest = i === entry.blocks.length - 1;
+      place(group.refs.body, blockEl(block));
+      const owner = entry.items[i] ?? item;
+      if (owner === item || wasLatest !== block.processLatest) patchBlock(owner, block);
     }
     const state = { entry, streaming, foldedAll, runCollapsed, setDetailsOpen, refs: group.refs };
     groupState.set(group.el, state);

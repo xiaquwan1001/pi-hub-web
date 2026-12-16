@@ -16,7 +16,7 @@ import {
 } from "./model.js";
 import { turnActionRewindLabel } from "./model-view.js";
 // web-fix-r2 P7b：折叠态内存表（整屏重画后回放用户展开态；键 = 组 key / 条目身份+块下标 / tool callId）。
-import { blockFoldKey, latchAutoShown, rememberFold, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
+import { blockFoldKey, rememberFold, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
 // 一轮过程组（process-group.js）/ 附件卡片（attachments.js）/ 滚动锚（scroll-anchor.js）/ 收起本轮（run-fold.js）。
 import { isTurnMetaItem, placeTurnProcess, refreshProcessGroupHeader } from "./process-group.js";
 import { syncUserAttachments } from "./attachments.js";
@@ -486,13 +486,13 @@ function patchBlock(item, block) {
     block.refs.thinkingBody.textContent = thinking;
     block.refs.thinkingHint.textContent = thinkingHint(item);
     // 折叠口径 = fold-memory#resolveFoldOpen（记忆优先）→ model-view#foldOpenFor（全收起/auto/用户点过）
-    // P1 闩锁：流式中自动展开过就不再在定稿瞬间自动收（用户手动/收起本轮/收起全部仍可折）。
+    // 过程组内默认只展开「最近一次」（processLatest）；用户手动/收起本轮/收起全部仍优先。
     const thinkKey = blockFoldKey(item, block);
     block.refs.thinking.dataset.foldKey = thinkKey;
     const thinkOpen = resolveFoldOpen(thinkKey, {
       foldedAll: processFoldedNow(),
       touched: block.refs.thinking.dataset.touched === "1",
-      auto: latchAutoShown(thinkKey, Boolean(item.streaming)),
+      auto: block.processLatest === true,
     });
     if (thinkOpen !== null) setDetailsOpen(block.refs.thinking, thinkOpen);
     return;
@@ -510,13 +510,13 @@ function patchBlock(item, block) {
   block.refs.status.textContent = toolStateText(tool);
   block.refs.status.classList.toggle("err", Boolean(tool.isError));
   renderToolBody(block.refs.body, tool);
-  // 与思考块同一套口径（foldOpenFor + P1 闩锁）：默认「跑着的卡展开」，跑完后不再自动收起
+  // 与思考块同一套口径：只有组内最新块（最近一次思考/工具调用）默认展开，其余折叠
   const cardKey = blockFoldKey(item, block);
   block.refs.card.dataset.foldKey = cardKey;
   const cardOpen = resolveFoldOpen(cardKey, {
     foldedAll: processFoldedNow(),
     touched: block.refs.card.dataset.touched === "1",
-    auto: latchAutoShown(cardKey, tool.state === "running"),
+    auto: block.processLatest === true,
   });
   if (cardOpen !== null) setDetailsOpen(block.refs.card, cardOpen);
 }
