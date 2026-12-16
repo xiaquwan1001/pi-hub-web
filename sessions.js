@@ -41,6 +41,7 @@ import {
 import { groupPageOf, searchClearVisible, setGroupPage } from "./model-view.js";
 import { WORKSPACE_PAGE_SIZE, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
+import { applyLiveEvent, applyLiveSnapshot, applyLocalSessionStatus, patchDrawerLive } from "./live-status.js";
 import {
   applyWorkspaceSortButton,
   bindDrawerList,
@@ -57,6 +58,66 @@ import {
 // actions.js / dialogs.js / composer.js 仍按老路径从本模块取这三个（跨域不改 import）；
 // 真正的实现在 drawer.js，这里只做转出，别在本文件里再写一份。
 export { applyWorkspaceSortButton, renderDrawer, renderSessionCrumbs, setSubText };
+
+// ---------- 活跃工作区细粒度增量（additive SSE：session_live / live_sessions） ----------
+// 规则：增量只 patch 受影响的行/组头；遇到本地未知的工作区路径 ⇒ 节流退回整表重拉（记为已知未加载，
+// TTL 内不重复触发，重拉后仍未知就停）；某组 live 归 0 或长时间（60s）没整表收敛 ⇒ 5s 合并刷一次，
+// 让组序/lastUsedAt 按服务端口径（lastUsedAt desc → path asc）收敛（增量期间不主动重排）。
+const LIVE_RELIST_MIN_GAP_MS = 1500;
+const LIVE_CONVERGE_DELAY_MS = 5000;
+const LIVE_PERIODIC_CONVERGE_MS = 60000;
+const LIVE_UNKNOWN_PATH_TTL_MS = 60000;
+let liveRelistTimer = null;
+let lastLiveRelistAt = 0;
+const unknownLivePaths = new Map();
+
+function scheduleLiveRelist(delay = 0) {
+  if (liveRelistTimer) return;
+  const sinceLast = Date.now() - lastLiveRelistAt;
+  const wait = Math.max(delay, Math.max(0, LIVE_RELIST_MIN_GAP_MS - sinceLast));
+  liveRelistTimer = setTimeout(() => {
+    liveRelistTimer = null;
+    lastLiveRelistAt = Date.now();
+    loadSessions().catch(() => {});
+  }, wait);
+}
+
+/** 应用一帧 `session_live` delta：增量 patch；未知路径/归零组按上述节流兜底。 */
+export function applyLiveFrame(ev) {
+  if (!ev || typeof ev !== "object") return;
+  const res = applyLiveEvent(state, ev);
+  if (res.changed) patchDrawerLive(res);
+  const now = Date.now();
+  for (const path of res.unknownPaths ?? []) {
+    const until = unknownLivePaths.get(path) ?? 0;
+    if (until > now) continue;
+    unknownLivePaths.set(path, now + LIVE_UNKNOWN_PATH_TTL_MS);
+    scheduleLiveRelist();
+  }
+  if ((res.liveZeroPaths ?? []).length) scheduleLiveRelist(LIVE_CONVERGE_DELAY_MS);
+  else if (res.changed && lastLiveRelistAt > 0 && now - lastLiveRelistAt > LIVE_PERIODIC_CONVERGE_MS) {
+    scheduleLiveRelist(LIVE_CONVERGE_DELAY_MS);
+  }
+}
+
+/** 应用一帧 `live_sessions` 全量快照（断线重连对账）：替换 live 集合并把失踪行置 false。 */
+export function applyLiveSessionsSnapshot(sessions) {
+  const res = applyLiveSnapshot(state, sessions);
+  if (res.changed) patchDrawerLive(res);
+}
+
+/** 活跃工作区 SSE 增量总入口（app.js 的 session_live/live_sessions 分支）：按 type 分发。 */
+export function applyLiveStreamFrame(ev) {
+  if (!ev || typeof ev !== "object") return;
+  if (ev.type === "live_sessions") applyLiveSessionsSnapshot(ev.sessions);
+  else if (ev.type === "session_live") applyLiveFrame(ev);
+}
+
+/** 当前会话本地 status/settled 帧：只 patch 该行徽标与所属工作区组头绿点。 */
+export function applyLocalLiveStatus(ev) {
+  const res = applyLocalSessionStatus(state, ev);
+  if (res.changed) patchDrawerLive(res);
+}
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -172,6 +233,7 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
       if (Number.isFinite(Number(data?.total))) state.sessionTotal = Number(data.total);
     }
     if (Array.isArray(liveData?.sessions)) state.liveSessions = liveData.sessions;
+    if (!older) lastLiveRelistAt = Date.now();
     // 非翻页（首屏/刷新）在这里重画；翻页的重画与复位在 finally 里同批做，见下。
     if (!older) renderDrawer();
   } finally {

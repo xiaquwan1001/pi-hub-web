@@ -106,7 +106,7 @@ export function handleEvent(ev) {
     case "settled": {
       sessions.noteCurrentRead();
       // P0：会话级流式态先落地，本轮过程组才能在 settled 这一帧收敛（不在下一帧补折）。
-      composer.setStreamingUi(false);
+      composer.setStreamingUi(false); sessions.applyLocalLiveStatus({ id: state.sessionId, status: "idle", streaming: false, compacting: false });
       const item = messages.lastAssistant();
       if (item) {
         item.streaming = false;
@@ -122,7 +122,8 @@ export function handleEvent(ev) {
     case "status": {
       const busy = ev.status === "starting" || ev.status === "running" || ev.status === "thinking" || ev.status === "compacting";
       net.setConn(busy ? "busy" : "", busy ? `状态：${ev.status}` : "空闲");
-      composer.setStreamingUi(busy);
+      composer.setStreamingUi(busy); // 细粒度：只 patch 当前会话行徽标 + 所属组头绿点（不整表重拉）
+      sessions.applyLocalLiveStatus({ id: state.sessionId, status: ev.status ?? (busy ? "running" : "idle"), streaming: busy, compacting: ev.isCompacting === true });
       break;
     }
     case "session_renamed": {
@@ -174,6 +175,7 @@ export function handleEvent(ev) {
       }
       break;
     }
+    case "session_live": case "live_sessions": sessions.applyLiveStreamFrame(ev); break; // additive 活跃工作区增量（见 live-status.js）
     case "session_deleted": // 会话被删（抽屉摘行；正打开着就回空视图，不重连/不报错）：落地见 session-delete.js
       applySessionDeleted(ev);
       break;
@@ -189,7 +191,7 @@ export function handleEvent(ev) {
     }
     case "closed": {
       net.setConn("off", "子进程已退出");
-      composer.setStreamingUi(false);
+      composer.setStreamingUi(false); sessions.applyLocalLiveStatus({ id: state.sessionId, status: "idle", streaming: false, compacting: false });
       break;
     }
     default:
@@ -255,9 +257,7 @@ async function logout() {
 }
 
 function wire() {
-  // 各域模块自己登记 DOM 事件（bindXxx），入口只按顺序装上去。
-  // link() 必须最先（模块里的上行回调是 let，注入前调用会抛）。
-  linkModules();
+  linkModules(); // 必须最先（模块里的上行回调是 let，注入前调用会抛）
   bindLoginForm();
   net.bindNet();
   messages.bindMessages();

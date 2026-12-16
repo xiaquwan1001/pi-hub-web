@@ -1,0 +1,324 @@
+// 活跃工作区的细粒度状态增量（additive SSE：session_live / live_sessions）。
+//
+// 为什么要单独一层：抽屉原来只在 loadSessions() 整表重拉后才知道哪个工作区有 live 会话；
+// SSE 只连当前会话，status/settled 也不改抽屉。这里把「收到增量 → 改本地状态 → 只 patch 受影响的
+// 行/组头」收成纯状态层 + 轻 DOM 层，整表重拉退为兜底（未知工作区 / 老服务端）。
+//
+// 口径（与协议 docs/PROTOCOL.md 同源）：
+// - `live_sessions` = 全量快照（快照里没有的 live 行必须置 false）；
+// - `session_live`  = 按 id 的 delta（重复到达幂等，不漂）；
+// - 组头绿点一律**从组内行数据 + live 快照 recompute**，不做增量计数（丢帧/重复帧不漂）。
+import { state as sharedState } from "./state.js";
+import { normalizeWorkspacePath } from "./workspaces.js";
+import { sessionIndicator, newestUnreadIdsByWorkspace } from "./model-status.js";
+import { formatTime, groupHasActive } from "./drawer.js";
+
+/** 进行中的状态集合（与 model-status.js / 安卓 statusBadge 同表）。 */
+export const LIVE_BUSY_STATES = ["starting", "running", "thinking", "compacting"];
+
+function isBusy(status) {
+  return LIVE_BUSY_STATES.includes(String(status ?? "").trim().toLowerCase());
+}
+
+/** 把一帧 live 行规整成客户端内部形状（坏帧返回 null，不抛）。 */
+export function normalizeLiveRow(ev) {
+  const id = typeof ev?.id === "string" ? ev.id.trim() : "";
+  if (!id) return null;
+  const live = ev.live !== false;
+  const status = live ? (typeof ev.status === "string" ? ev.status : null) : null;
+  const lastStatus = live
+    ? (typeof ev.lastStatus === "string" && ev.lastStatus ? ev.lastStatus : isBusy(status) ? "running" : "done")
+    : "done";
+  return {
+    id,
+    cwd: typeof ev.cwd === "string" ? ev.cwd : "",
+    live,
+    status,
+    lastStatus,
+    isStreaming: live && Boolean(ev.isStreaming),
+    isCompacting: live && Boolean(ev.isCompacting),
+    updatedAt: typeof ev.updatedAt === "string" ? ev.updatedAt : null,
+  };
+}
+
+function knownPathsOf(st) {
+  const known = new Set();
+  for (const w of st.workspaces ?? []) {
+    const p = normalizeWorkspacePath(w?.path);
+    if (p) known.add(p);
+  }
+  for (const s of st.sessions ?? []) {
+    const p = normalizeWorkspacePath(s?.cwd);
+    if (p) known.add(p);
+  }
+  return known;
+}
+
+function patchRowLive(row, norm) {
+  let changed = false;
+  const nextLive = norm.live === true;
+  if (Boolean(row.live) !== nextLive) {
+    row.live = nextLive;
+    changed = true;
+  }
+  const nextStatus = nextLive ? norm.status ?? null : null;
+  if ((row.status ?? null) !== nextStatus) {
+    row.status = nextStatus;
+    changed = true;
+  }
+  if ((row.lastStatus ?? null) !== norm.lastStatus) {
+    row.lastStatus = norm.lastStatus;
+    changed = true;
+  }
+  if (Boolean(row.isStreaming) !== Boolean(norm.isStreaming)) {
+    row.isStreaming = Boolean(norm.isStreaming);
+    changed = true;
+  }
+  if (Boolean(row.isCompacting) !== Boolean(norm.isCompacting)) {
+    row.isCompacting = Boolean(norm.isCompacting);
+    changed = true;
+  }
+  return changed;
+}
+
+function patchLiveSessionsDelta(st, norm) {
+  const list = Array.isArray(st.liveSessions) ? st.liveSessions.slice() : [];
+  const idx = list.findIndex((r) => r?.id === norm.id);
+  if (norm.live) {
+    if (idx >= 0) list[idx] = { ...list[idx], ...norm, live: true };
+    else list.push({ ...norm, live: true });
+  } else if (idx >= 0) {
+    list.splice(idx, 1);
+  }
+  st.liveSessions = list;
+}
+
+function syncWorkspaceStat(st, path, updatedAt) {
+  if (!path) return { changed: false, liveNow: null };
+  const liveNow = (st.liveSessions ?? []).filter((r) => normalizeWorkspacePath(r?.cwd) === path).length;
+  let changed = false;
+  for (const w of st.workspaces ?? []) {
+    if (normalizeWorkspacePath(w?.path) !== path) continue;
+    if (Number(w.live ?? 0) !== liveNow) {
+      w.live = liveNow;
+      changed = true;
+    }
+    if (updatedAt && (!w.lastUsedAt || String(updatedAt) > String(w.lastUsedAt))) {
+      w.lastUsedAt = updatedAt;
+      changed = true;
+    }
+  }
+  return { changed, liveNow };
+}
+
+function applyDelta(st, ev) {
+  const result = { changed: false, paths: new Set(), ids: new Set(), unknownPaths: [], liveZeroPaths: [] };
+  const id = typeof ev?.id === "string" ? ev.id.trim() : "";
+  if (!id) return result;
+  const norm = normalizeLiveRow(ev);
+  if (!norm) return result;
+  const path = normalizeWorkspacePath(norm.cwd);
+  if (path) result.paths.add(path);
+  result.ids.add(id);
+  patchLiveSessionsDelta(st, norm);
+  const row = (st.sessions ?? []).find((r) => r?.id === id);
+  if (row) {
+    if (patchRowLive(row, norm)) result.changed = true;
+  } else if (norm.live) {
+    result.changed = true;
+  }
+  if (path) {
+    const before = (st.workspaces ?? []).find((w) => normalizeWorkspacePath(w?.path) === path);
+    const prevLive = before ? Number(before.live ?? 0) : null;
+    const stat = syncWorkspaceStat(st, path, norm.live ? norm.updatedAt : null);
+    if (stat.changed) result.changed = true;
+    if (prevLive !== null && prevLive > 0 && stat.liveNow === 0) result.liveZeroPaths.push(path);
+    if (norm.cwd) {
+      const known = knownPathsOf(st);
+      if (!known.has(path)) result.unknownPaths.push(path);
+    }
+  }
+  // delta 若让某个工作区 live 数变化，即使没有命中本地行也算有状态变化（驱动收敛刷）
+  if (norm.live && !row) result.changed = true;
+  return result;
+}
+
+/** 应用一帧 `session_live` delta（就地改 st）。返回 {changed, paths, ids, unknownPaths, liveZeroPaths}。 */
+export function applyLiveEvent(st, ev) {
+  return applyDelta(st, ev);
+}
+
+/**
+ * 应用一帧 `live_sessions` 全量快照：**替换** live 集合；快照里没有的本地 live 行必须失活。
+ * 返回 {changed, paths, ids, unknownPaths:[]}（快照不触发未知路径兜底：live 会话可能来自未加载段）。
+ */
+export function applyLiveSnapshot(st, sessions) {
+  const result = { changed: false, paths: new Set(), ids: new Set(), unknownPaths: [], liveZeroPaths: [] };
+  const raw = Array.isArray(sessions) ? sessions : [];
+  const next = [];
+  const byId = new Map();
+  for (const ev of raw) {
+    const norm = normalizeLiveRow({ ...ev, live: true });
+    if (!norm) continue;
+    if (!byId.has(norm.id)) {
+      next.push(norm);
+      byId.set(norm.id, norm);
+    }
+  }
+  st.liveSessions = next;
+  result.changed = true;
+  for (const norm of next) {
+    result.ids.add(norm.id);
+    const path = normalizeWorkspacePath(norm.cwd);
+    if (path) result.paths.add(path);
+  }
+  for (const row of st.sessions ?? []) {
+    const norm = byId.get(row.id);
+    if (norm) {
+      if (patchRowLive(row, norm)) result.changed = true;
+    } else if (row.live || row.lastStatus === "running" || isBusy(row.status)) {
+      const off = { id: row.id, cwd: row.cwd ?? "", live: false, status: null, lastStatus: "done", isStreaming: false, isCompacting: false, updatedAt: null };
+      if (patchRowLive(row, off)) result.changed = true;
+      const path = normalizeWorkspacePath(row.cwd);
+      if (path) result.paths.add(path);
+      result.ids.add(row.id);
+    }
+  }
+  // 工作区 live 计数按快照统一 recompute（所有已加载组）
+  for (const w of st.workspaces ?? []) {
+    const path = normalizeWorkspacePath(w?.path);
+    if (!path) continue;
+    const liveNow = next.filter((r) => normalizeWorkspacePath(r.cwd) === path).length;
+    if (Number(w.live ?? 0) !== liveNow) {
+      w.live = liveNow;
+      result.changed = true;
+      result.paths.add(path);
+    }
+  }
+  for (const norm of next) {
+    const path = normalizeWorkspacePath(norm.cwd);
+    if (!path) continue;
+    syncWorkspaceStat(st, path, norm.updatedAt);
+  }
+  return result;
+}
+
+/**
+ * 当前会话自己的 `status`/`settled` 增量（本地 SSE 帧）：同样只 patch 该行 + 所属组头。
+ * @param {any} st
+ * @param {{id?:string, status?:string|null, streaming?:boolean, compacting?:boolean|null}} ev
+ */
+export function applyLocalSessionStatus(st, ev) {
+  const id = typeof ev?.id === "string" ? ev.id : st.sessionId;
+  if (!id) return { changed: false, paths: new Set(), ids: new Set(), unknownPaths: [], liveZeroPaths: [] };
+  const busy = isBusy(ev?.status) || ev?.streaming === true || ev?.compacting === true;
+  const status = ev?.status ?? (busy ? "running" : "idle");
+  const row = (st.sessions ?? []).find((r) => r?.id === id);
+  const cwd = row?.cwd ?? st.session?.cwd ?? "";
+  // `live` 是「registry 里有这个进程」的语义：status/settled 只改状态，不改 live（进程还活着，
+  // 空闲回收/stop 的 live:false 由 session_live 帧负责）。
+  const norm = normalizeLiveRow({
+    id,
+    cwd,
+    live: true,
+    status,
+    lastStatus: busy ? "running" : "done",
+    isStreaming: busy,
+    isCompacting: Boolean(ev?.compacting),
+  });
+  const out = { changed: false, paths: new Set(), ids: new Set([id]), unknownPaths: [], liveZeroPaths: [] };
+  if (!norm) return out;
+  const path = normalizeWorkspacePath(cwd);
+  if (path) out.paths.add(path);
+  const trackedLive =
+    (st.liveSessions ?? []).some((r) => r?.id === id) || row?.live === true || busy;
+  if (trackedLive) {
+    norm.live = true;
+    patchLiveSessionsDelta(st, norm);
+  }
+  if (row) {
+    const patched = patchRowLive(row, { ...norm, live: row.live === true || busy || trackedLive });
+    if (patched) out.changed = true;
+  }
+  if (path) {
+    const stat = syncWorkspaceStat(st, path, null);
+    if (stat.changed) out.changed = true;
+  }
+  return out;
+}
+
+/**
+ * 只就地 patch 受影响的抽屉 DOM（不重建列表、不丢滚动/搜索/展开态）：
+ * - 组头 `.group-live` 绿点按当前 state recompute（`groupHasActive`，与整表渲染同一判据）；
+ * - 受影响会话行的 `.badge` / `.session-mark`（绿点口径同 `newestUnreadIdsByWorkspace`）。
+ */
+export function patchDrawerLive(result, st = sharedState) {
+  if (typeof document === "undefined") return;
+  const list = document.getElementById("session-list");
+  if (!list) return;
+  const paths = result?.paths instanceof Set ? result.paths : new Set();
+  const ids = result?.ids instanceof Set ? result.ids : new Set();
+  if (!paths.size && !ids.size) return;
+  const ctx = { liveSessions: st.liveSessions, sessionId: st.sessionId, streaming: Boolean(st.streaming) };
+  for (const toggle of list.querySelectorAll(".group-toggle[data-cwd]")) {
+    const cwd = normalizeWorkspacePath(toggle.dataset.cwd || "");
+    if (!paths.has(cwd)) continue;
+    const rows = (st.sessions ?? []).filter((r) => normalizeWorkspacePath(r?.cwd) === cwd);
+    const dot = toggle.querySelector(".group-live");
+    if (dot) dot.hidden = !groupHasActive({ cwd, rows }, ctx);
+  }
+  for (const item of list.querySelectorAll(".session-item[data-id]")) {
+    const id = item.dataset.id;
+    if (!ids.has(id)) continue;
+    const row = (st.sessions ?? []).find((r) => r?.id === id);
+    if (!row) continue;
+    const marks = sessionIndicator(row, {
+      readAtMs: st.readAt?.[row.id] ?? 0,
+      isCurrent: row.id === st.sessionId,
+    });
+    const mark = item.querySelector(".session-mark");
+    if (mark) {
+      mark.className = "session-mark" + (marks.streaming ? " streaming" : "");
+      mark.hidden = !marks.streaming;
+      mark.title = marks.streaming ? "正在生成" : "有未读更新";
+      mark.setAttribute("aria-label", mark.title);
+    }
+    const badge = item.querySelector(".line .badge");
+    if (badge) {
+      badge.className = "badge" + (row.live ? " live" : "");
+      badge.textContent = marks.streaming ? "生成中" : row.live ? "运行中" : formatTime(row.updatedAt);
+    }
+  }
+  // 未读绿点（整组最新一条已完成未读）：只在受影响组里重算，避免整表重画。
+  const togglesByCwd = new Map();
+  for (const t of list.querySelectorAll(".group-toggle[data-cwd]")) {
+    togglesByCwd.set(normalizeWorkspacePath(t.dataset.cwd || ""), t);
+  }
+  for (const cwd of paths) {
+    const toggle = togglesByCwd.get(cwd);
+    if (!toggle) continue;
+    const rows = (st.sessions ?? []).filter((r) => normalizeWorkspacePath(r?.cwd) === cwd);
+    const unread = newestUnreadIdsByWorkspace([{ rows }], {
+      readAtMs: st.readAt,
+      currentId: st.sessionId,
+    });
+    const rowsId = toggle.getAttribute("aria-controls");
+    const host = rowsId ? document.getElementById(rowsId) : null;
+    if (!host) continue;
+    for (const item of host.querySelectorAll(".session-item[data-id]")) {
+      const id = item.dataset.id;
+      const row = (st.sessions ?? []).find((r) => r?.id === id);
+      if (!row) continue;
+      const marks = sessionIndicator(row, { readAtMs: st.readAt?.[id] ?? 0, isCurrent: id === st.sessionId });
+      const mark = item.querySelector(".session-mark");
+      if (!mark) continue;
+      const isUnread = unread.has(id);
+      mark.className = "session-mark" + (marks.streaming ? " streaming" : "");
+      mark.hidden = !marks.streaming && !isUnread;
+      mark.title = marks.streaming ? "正在生成" : "有未读更新";
+      mark.setAttribute("aria-label", mark.title);
+      item.classList.toggle("unread", isUnread);
+    }
+  }
+}
+

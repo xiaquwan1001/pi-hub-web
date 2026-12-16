@@ -151,7 +151,7 @@ export function recordSearchBackfillPage(progress, pageRows, knownIds = []) {
   return { progress: verdict.proceed ? next : { ...next, stopped: true, reason: verdict.reason }, hits, added };
 }
 
-function formatTime(iso) {
+export function formatTime(iso) {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return "";
   const diff = Date.now() - ts;
@@ -241,7 +241,7 @@ function activeWorkspacePath() {
  * 组里有没有活跃会话（组头绿点用）：live 进程 / 续行中 / 当前会话正在生成。
  * 当前会话的 streaming 是内存态（比 `/v1/sessions` 快照新），所以单独判它。
  */
-function groupHasActive(group) {
+export function groupHasActive(group) {
   if (!group.cwd) return false;
   if (state.liveSessions.some((row) => normalizeWorkspacePath(row.cwd) === group.cwd)) return true;
   return group.rows.some((row) =>
