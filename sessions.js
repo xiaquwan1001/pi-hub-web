@@ -15,6 +15,7 @@ import {
 import { draftKeyOf } from "./compose.js";
 // web-fix-r2 P7b：切会话清空折叠态内存表（旧会话的展开态不得带进新会话）。
 import { clearFoldMemory } from "./fold-memory.js";
+import { endpointPath } from "./protocol-path.js";
 import {
   FIRST_PAGE_LIMIT,
   hasOlderSessions,
@@ -200,8 +201,8 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
     const [data, workspaceData, liveData] = await Promise.all([
       api(query),
       // 组头会话数必须与列表同一口径（都不含空会话），否则会出现「有 N 个会话」却列不出一行的组
-      older ? null : api("/v1/workspaces?limit=2000&hide_empty=1").catch(() => null),
-      api("/v1/sessions?live=1").catch(() => null),
+      older ? null : api(`${endpointPath("workspaces")}?limit=2000&hide_empty=1`).catch(() => null),
+      api(`${endpointPath("sessions-list")}?live=1`).catch(() => null),
     ]);
     const incoming = data?.sessions ?? [];
     seedReadAt(incoming);
@@ -255,7 +256,7 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
 export async function postWorkspaceInactive(path, inactive) {
   const normalized = normalizeWorkspacePath(path);
   if (!normalized) throw new Error("缺少工作区路径");
-  return api("/v1/workspaces/inactive", { method: "POST", body: { path: normalized, inactive: Boolean(inactive) } });
+  return api(endpointPath("workspaces-inactive"), { method: "POST", body: { path: normalized, inactive: Boolean(inactive) } });
 }
 
 /**
@@ -524,7 +525,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
 
   // 「能不能实时」与历史并行拿（peek-mode-r1）：`/v1/sessions/:id` 给 `live` + 只增字段
   // `viewer`，判定必须先于 `connectStream()`（见 applyPeek）。取不到就当「不连」，不报错。
-  const peekPromise = api(`/v1/sessions/${id}`).then(
+  const peekPromise = api(endpointPath("session-detail", { id })).then(
     (detail) => peekState(detail),
     () => null,
   );

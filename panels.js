@@ -2,6 +2,7 @@
 
 import { $, state, store, STORE_KEYS } from "./state.js";
 import { api, toast } from "./net.js";
+import { endpointPath } from "./protocol-path.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
 import { applySession, openSession } from "./sessions.js";
 // 子代理只读会话页（lane W）：panels 只负责「这一行能不能点」，打开/轮询/关闭都是 subagent.js 的事。
@@ -38,12 +39,12 @@ export function link(deps) {
 export async function loadThinking(id) {
   // 必须先问 /state：`GET /v1/sessions/:id/thinking` 走 requireLive ⇒ 非 live 会话会被**spawn** 出来，
   // 只为读一个档位列表就起一个 pi 子进程（占 MAX_LIVE 槽、抢会话锁），绝不划算。所以保持串行。
-  const info = await api(`/v1/sessions/${id}/state`).catch(() => null);
+  const info = await api(endpointPath("session-state", { id })).catch(() => null);
   // 非 live 会话不会收到 SSE `ready` 帧（那一帧只在 spawn 时发），模型/工作区展示
   // 只能靠这里补：不补就留在「模型…」占位（R5 实测）。已打开的会话幂等。
   if (info?.state) applySession(info.state);
   const live = info?.live === true;
-  const data = live ? await api(`/v1/sessions/${id}/thinking`) : await api("/v1/thinking");
+  const data = live ? await api(endpointPath("session-thinking-get", { id })) : await api(endpointPath("thinking-defaults"));
   state.levels = data?.levels ?? [];
   state.level = data?.level ?? null;
   const select = $("thinking-select");
@@ -141,7 +142,7 @@ async function renderServerInfo() {
   title.textContent = "";
   fillNotes(list, []);
   try {
-    const [update, health] = await Promise.all([api("/v1/update").catch(() => null), api("/v1/health").catch(() => null)]);
+    const [update, health] = await Promise.all([api(endpointPath("update-check")).catch(() => null), api(endpointPath("health")).catch(() => null)]);
     const view = releaseView(update, health);
     const parts = [`服务端 v${view.version ?? "?"}`];
     const uptime = formatUptime(view.startedAt);
@@ -248,7 +249,7 @@ export async function toggleLiveMenu(anchor) {
   $("live-menu-list").textContent = "读取中…";
   openMenuAt(menu, anchor);
   try {
-    const data = await api("/v1/sessions?live=1");
+    const data = await api(`${endpointPath("sessions-list")}?live=1`);
     // 请求途中菜单可能被关掉/改挂：只在它还挂在同一个锚点上时落内容
     if (anchoredMenu.el === menu && anchoredMenu.anchor === anchor) {
       renderLiveMenu(data?.sessions ?? []);
@@ -265,7 +266,7 @@ export async function refreshLiveSettings({ force = false } = {}) {
   if (!force && Date.now() - liveLimitAt < 5000) return null;
   liveLimitAt = Date.now();
   try {
-    const view = await api("/v1/settings");
+    const view = await api(endpointPath("settings-get"));
     applyLiveLimit(view);
     return view;
   } catch {
@@ -329,7 +330,7 @@ export async function refreshSubagents({ force = false } = {}) {
   if (!force && Date.now() - subagentAt < SUBAGENT_POLL_MS) return null;
   subagentAt = Date.now();
   try {
-    const view = await api(`/v1/subagents?session=${encodeURIComponent(id)}`);
+    const view = await api(`${endpointPath("subagents")}?session=${encodeURIComponent(id)}`);
     if (state.sessionId !== id) return null;
     applyAgentBadge(view);
     return view;
@@ -442,7 +443,7 @@ export async function toggleAgentPanel(anchor) {
   openMenuAt(panel, anchor);
   try {
     const data = await api(
-      `/v1/subagents?session=${encodeURIComponent(id)}&agents=1&limit=${SUBAGENT_PANEL_LIMIT}`,
+      `${endpointPath("subagents")}?session=${encodeURIComponent(id)}&agents=1&limit=${SUBAGENT_PANEL_LIMIT}`,
     );
     // 请求途中菜单可能被关掉/改挂/切了会话：只在还挂在同一锚点上时落内容
     if (anchoredMenu.el === panel && anchoredMenu.anchor === anchor && state.sessionId === id) {
@@ -467,7 +468,7 @@ export function closeSettings() {
 
 export async function checkUpdate() {
   try {
-    const data = await api("/v1/update");
+    const data = await api(endpointPath("update-check"));
     if (data?.error) {
       toast(`检查失败：${data.error}`);
       return;
@@ -504,7 +505,7 @@ export async function checkUpdateNotice() {
     if (!shouldAutoCheckUpdate(store(STORE_KEYS.updateCheckedAt), Date.now(), UPDATE_CHECK_INTERVAL_MS)) return;
     // 先落时间戳：离线/代理坏时不该每次刷新都再试一遍（失败也没有可操作的信息）。
     store(STORE_KEYS.updateCheckedAt, String(Date.now()));
-    const data = await api("/v1/update");
+    const data = await api(endpointPath("update-check"));
     const view = updateBannerView(data);
     if (!view) return;
     $("update-banner-text").textContent = view.text;
@@ -530,7 +531,7 @@ export async function checkUpdateNotice() {
 export async function maybeShowFirstRun() {
   if (store(STORE_KEYS.firstRunSeen) === "1") return;
   try {
-    const reach = await api("/v1/reach");
+    const reach = await api(endpointPath("reach"));
     if (!reach?.firstRun) {
       // 已经配对过：不弹，也不再来问（服务端判定「firstRun」只对全新部署为真）
       store(STORE_KEYS.firstRunSeen, "1");
@@ -605,7 +606,7 @@ export function bindPanels() {
       return;
     }
     try {
-      const view = await api("/v1/settings", { method: "POST", body: { maxLive: value } });
+      const view = await api(endpointPath("settings-set"), { method: "POST", body: { maxLive: value } });
       liveLimitAt = Date.now();
       applyLiveLimit(view);
       toast(`已改为 ${view.effective.value}（立即生效，不用重启 hub）`);

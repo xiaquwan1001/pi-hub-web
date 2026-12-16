@@ -7,7 +7,6 @@ import {
   notifyTagOf,
   orderBlocks,
   shouldRelocate,
-  toolInputText,
   toolStateText,
   turnModelLabel,
   turnTails,
@@ -22,6 +21,7 @@ import { isTurnMetaItem, placeTurnProcess, refreshProcessGroupHeader } from "./p
 import { syncUserAttachments } from "./attachments.js";
 import { beginAnchorBatch, beginAnchorWrite, bindReadAnchor, compensateFold, endAnchorBatch } from "./scroll-anchor.js";
 import { bindRunFold, refreshRunFoldRow } from "./run-fold.js";
+import { thinkingHint, toolSections } from "./message-parts.js";
 
 // 上行回调（打破 import 环）：由 app.js 在 boot() 之前用 link() 注入。
 let drawProgress, progress, progressInvalidate, scheduleProgress, processFoldedNow, runMsgAction;
@@ -238,15 +238,6 @@ function createToolCard() {
   return { el: card, refs: { card, name, status, body } };
 }
 
-/** 卡片正文分「参数 / 输出」两段；空段不画。 */
-function toolSections(tool) {
-  const sections = [];
-  const input = toolInputText(tool);
-  if (input) sections.push({ title: "参数", text: input, isError: false });
-  if (tool.preview) sections.push({ title: tool.isError ? "错误输出" : "输出", text: tool.preview, isError: Boolean(tool.isError) });
-  return sections;
-}
-
 function renderToolBody(body, tool) {
   const sections = toolSections(tool);
   // 只在内容真变了才重建：流式 tool_progress 每帧都来，重建会丢滚动位置
@@ -272,12 +263,6 @@ function renderToolBody(body, tool) {
     wrap.append(title, pre);
     body.append(wrap);
   }
-}
-
-function thinkingHint(item) {
-  if (item.streaming) return "思考中…";
-  const chars = [...(item.thinking ?? "")].length;
-  return chars ? `${chars} 字` : "";
 }
 
 /** 思考块元素（块序里的一个位置）：折叠头 + 正文，内容由 `patchBlock` 填。 */

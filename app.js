@@ -14,6 +14,7 @@ import { draftKeyOf } from "./compose.js";
 import { nextLiveUserKey, planUserEcho } from "./echo.js";
 import { insertSessionRow, parseCollapsedGroups, parseProcessFolded } from "./model.js";
 import { applySessionDeleted } from "./session-delete.js";
+import { endpointPath } from "./protocol-path.js";
 
 export function handleEvent(ev) {
   switch (ev.type) {
@@ -245,7 +246,7 @@ export async function start() {
 
 async function logout() {
   // 即使 csrf 过期也要清本地状态
-  await net.api("/v1/web/logout", { method: "POST", body: {} }).catch(() => {});
+  await net.api(endpointPath("web-logout"), { method: "POST", body: {} }).catch(() => {});
   net.stopStream();
   state.sessionId = null;
   state.csrf = null;
@@ -290,9 +291,8 @@ async function boot() {
   composer.autosize();
   // 首屏草稿（F7）：还没开会话时用「上次工作区」的新会话键；记住的会话在 openSession 里换副本
   composer.switchDraft(draftKeyOf(null, store(STORE_KEYS.cwd) ?? ""));
-  // 首帧定屏：两屏在 HTML 里都带 hidden，若等 /v1/web/session 往返结束才显示，
-  // 首次访问会先看到一片纯背景色（这就是「第一次进来闪一下」）。
-  // 这里同步按上次登录态先画一屏骨架，拿到真实结果再纠正。
+  // 首帧定屏：两屏在 HTML 里都带 hidden，若等 `web-session` 往返结束才显示，首次访问会先看到一片纯背景色
+  // （这就是「第一次进来闪一下」）；这里同步按上次登录态先画一屏骨架，拿到真实结果再纠正。
   if (net.wasAuthed()) showApp();
   else showLogin();
   if ("serviceWorker" in navigator) {
@@ -300,7 +300,7 @@ async function boot() {
   }
   let session = null;
   try {
-    session = await fetch("/v1/web/session", { credentials: "same-origin" }).then((r) => r.json());
+    session = await fetch(endpointPath("web-session"), { credentials: "same-origin" }).then((r) => r.json());
   } catch {
     session = null;
   }

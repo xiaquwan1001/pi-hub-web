@@ -13,6 +13,7 @@ import {
 import { api, showError, toast } from "./net.js";
 import { patchItem, renderMessages } from "./messages.js";
 import { isPinned } from "./compose.js";
+import { endpointPath } from "./protocol-path.js";
 // R4 互斥（PLAN web-scroll-anchor-r1）：跳转 / prepend 恢复 / 进度轨手势期间，Restore 与折叠补偿都跳过（同安卓 barActive）。
 import { anchorGate, followGateTransition, forgetReadAnchor, withoutAnchor } from "./scroll-anchor.js";
 // 「↑ 最早 / ↓ 最新」行（jump-reach-r2 / web-fix-r2 P7）：判据在模型层，DOM 副作用、合帧与悬浮几何在 jump-row.js。
@@ -232,7 +233,7 @@ export async function loadMarks(id) {
   }
   state.marksLoading = true;
   try {
-    const data = await api(`/v1/sessions/${encodeURIComponent(id)}/marks`);
+    const data = await api(endpointPath("session-marks", { id }));
     if (state.sessionId !== id) return; // 切会话了：晚到的回包丢掉
     state.marks = Array.isArray(data?.marks) ? data.marks : [];
     state.marksTruncated = data?.truncated === true;

@@ -8,6 +8,7 @@
 // DOM 部分只在本模块内建：卡片列表、右侧预览面板（`#attach-preview`）、全屏图片查看器（`#image-viewer`）。
 
 import { $ } from "./state.js";
+import { endpointPath } from "./protocol-path.js";
 
 /** 服务端回显里文档附件的尾注前缀（= 安卓 `ATTACHMENT_PATH_PREFIX`）。 */
 const PATH_PREFIX = "[附件]";
@@ -119,7 +120,7 @@ const KIND_GLYPH = { image: "🖼", text: "📄", code: "⌨", other: "📦" };
 
 /** `/v1/files` 的 URL（`download=1` = 明确要附件而不是内联）。 */
 function fileUrl(path, { download = false } = {}) {
-  return `/v1/files?path=${encodeURIComponent(String(path ?? ""))}${download ? "&download=1" : ""}`;
+  return `${endpointPath("files")}?path=${encodeURIComponent(String(path ?? ""))}${download ? "&download=1" : ""}`;
 }
 
 // ---------- DOM：卡片列表 ----------

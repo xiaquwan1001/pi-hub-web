@@ -1,6 +1,8 @@
 // pi hub 网页端的底座：跨模块共享的常量 / 可变状态 / localStorage 封装。
-// 这一层不 import 任何兄弟模块（其他模块都 import 它，反过来会成环）。
+// 这一层不 import 兄弟业务模块（其余模块都 import 它，反过来会成环）；
+// 唯一例外是只读生成物端点表的叶子 `protocol-path.js`（它不 import 任何业务模块）。
 
+import { endpointPath } from "./protocol-path.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -538,7 +540,7 @@ export function renderQueueBar() {
 export async function removeQueuedItem(kind, index) {
   if (!state.sessionId) return;
   try {
-    const data = await queueDeps.api(`/v1/sessions/${state.sessionId}/queue/remove`, {
+    const data = await queueDeps.api(endpointPath("session-queue-remove", { id: state.sessionId }), {
       method: "POST",
       body: { kind, index },
     });
@@ -571,7 +573,7 @@ export async function editQueuedItem(kind, index) {
   const row = queueRows(state.queue).find((r) => r.kind === kind && r.index === index);
   const records = queuedAttachmentSnapshot(sessionId).filter((record) => !row || record.text === row.text);
   try {
-    const data = await queueDeps.api(`/v1/sessions/${state.sessionId}/queue/remove`, {
+    const data = await queueDeps.api(endpointPath("session-queue-remove", { id: state.sessionId }), {
       method: "POST",
       body: { kind, index },
     });
@@ -615,7 +617,7 @@ export async function dequeueAll() {
   const sessionId = state.sessionId;
   const records = queuedAttachmentSnapshot(sessionId);
   try {
-    const data = await queueDeps.api(`/v1/sessions/${state.sessionId}/queue/clear`, { method: "POST", body: {} });
+    const data = await queueDeps.api(endpointPath("session-queue-clear", { id: state.sessionId }), { method: "POST", body: {} });
     const prev = state.queue;
     state.queue = { steering: [], followUp: [] };
     for (const text of removedQueueTexts(prev, state.queue)) dropQueuedEchoesForText(text);

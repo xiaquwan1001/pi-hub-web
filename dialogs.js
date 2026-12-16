@@ -12,6 +12,7 @@ import {
   syncProcessFoldLabel,
 } from "./sessions.js";
 import { resetToEmptyView } from "./session-delete.js";
+import { endpointPath } from "./protocol-path.js";
 import { forkSession, renameSession, resetSessionView, rewindSessionAt } from "./actions.js";
 import { autosize, saveDraft } from "./composer.js";
 // 回滚「丢多少条」的纯函数住在 model-view.js；「点击只记意图、发送才回滚」的 pending 态住在
@@ -478,7 +479,7 @@ export async function deleteWorkspace() {
   let failed = 0;
   for (const id of ids) {
     try {
-      await api(`/v1/sessions/${encodeURIComponent(id)}?delete=1`, { method: "DELETE", body: {} });
+      await api(`${endpointPath("session-delete", { id })}?delete=1`, { method: "DELETE", body: {} });
       deletedIds.add(id);
     } catch {
       // 单条失败（409 被别的进程持锁 / 404）不中断整批，最后一次性报数

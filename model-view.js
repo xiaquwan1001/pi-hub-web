@@ -2,6 +2,8 @@
 // 拆自 web/model.js：都是「读得懂 localStorage 与几何、但不碰 DOM」的纯函数，自成一组；orphan 回归性由 model.js 的兼容转出保证可达。
 "use strict";
 
+import { endpointPath } from "./protocol-path.js";
+
 /**
  * 锚定菜单的落点（F1）：菜单必须从**被点的那一个按钮**旁长出，且永不出窗口。
  * 顺序：左窄栏（图标栏）里右缘对齐会溢出左边 ⇒ 从按钮右侧长出；否则优先下方，
@@ -202,8 +204,9 @@ export function olderSessionsQuery(before, limit = 200, { hideEmpty = false, cwd
   const hide = hideEmpty ? "&hide_empty=1" : "";
   const cwdValue = typeof cwd === "string" ? cwd.trim() : "";
   const cwdPart = cwdValue ? `&cwd=${encodeURIComponent(cwdValue)}` : "";
-  if (!before) return `/v1/sessions?limit=${cap}${hide}${cwdPart}`;
-  return `/v1/sessions?limit=${cap}&before=${encodeURIComponent(before)}${hide}${cwdPart}`;
+  const base = endpointPath("sessions-list");
+  if (!before) return `${base}?limit=${cap}${hide}${cwdPart}`;
+  return `${base}?limit=${cap}&before=${encodeURIComponent(before)}${hide}${cwdPart}`;
 }
 
 /**
@@ -456,7 +459,7 @@ export function mergeOlderPage(older, existing) {
 /** 历史请求路径；`limit<=0` = 全量（老服务端向后兼容），`before` 为空 = 最新一页。 */
 export function historyPageQuery(sessionId, before, limit = 60) {
   const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
-  const base = `/v1/sessions/${encodeURIComponent(sessionId ?? "")}/history`;
+  const base = endpointPath("session-history", { id: sessionId });
   const query = cap ? `?limit=${cap}` : "";
   if (!before) return base + query;
   return `${base}${query ? `${query}&` : "?"}before=${encodeURIComponent(before)}`;

@@ -26,6 +26,7 @@ import {
   withAttachments,
 } from "./compose.js";
 import { optimisticUserItem } from "./echo.js";
+import { endpointPath } from "./protocol-path.js";
 import { applyRewindBeforeSend, syncPendingRewind } from "./rewind-pending.js";
 import {
   matchModelValue,
@@ -174,62 +175,8 @@ export function setStreamingUi(busy) {
 
 // ---------- UI 对话框（扩展 UI 桥） ----------
 
-// 扩展对话框的兜底占位符：服务端（扩展）给了 ev.placeholder 就用它的；没给才用统一默认文案。
-const UI_PLACEHOLDER_DEFAULT = { input: "输入…", editor: "输入多行文本…" };
-
-export function renderUiRequest(ev) {
-  const box = $("ui-requests");
-  const wrap = document.createElement("div");
-  wrap.className = "ui-request";
-  const title = document.createElement("div");
-  title.textContent = ev.title || ev.message || "需要你的确认";
-  wrap.append(title);
-  const row = document.createElement("div");
-  row.className = "row";
-  const answer = async (payload) => {
-    try {
-      await api(`/v1/sessions/${state.sessionId}/ui/${ev.uiId}`, { method: "POST", body: payload });
-      wrap.remove();
-      if (!box.children.length) box.hidden = true;
-    } catch (err) {
-      toast(`回答失败：${err.message}`);
-    }
-  };
-  const button = (label, payload, cls = "btn") => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = cls;
-    b.textContent = label;
-    b.addEventListener("click", () => answer(payload));
-    row.append(b);
-  };
-
-  if (ev.method === "select") {
-    for (const option of ev.options ?? []) {
-      const value = typeof option === "string" ? option : (option.value ?? option.label);
-      button(typeof option === "string" ? option : (option.label ?? String(value)), { value: String(value) });
-    }
-  } else if (ev.method === "confirm") {
-    button("确定", { confirmed: true }, "btn primary");
-    button("取消", { confirmed: false });
-  } else {
-    // `editor` 是多行语义（pi 的 editor 请求），必须用 textarea；`input` 仍是单行。
-    // 两者都优先用服务端给的 placeholder / prefill，只有 placeholder 缺省时才回退到统一文案。
-    const multiline = ev.method === "editor";
-    const input = document.createElement(multiline ? "textarea" : "input");
-    if (multiline) input.rows = 8;
-    else input.type = "text";
-    input.placeholder = ev.placeholder || (multiline ? UI_PLACEHOLDER_DEFAULT.editor : UI_PLACEHOLDER_DEFAULT.input);
-    input.value = ev.prefill ?? "";
-    row.append(input);
-    button("提交", null, "btn primary");
-    row.lastChild.addEventListener("click", () => answer({ value: input.value }));
-  }
-  button("取消", { cancelled: true });
-  wrap.append(row);
-  box.hidden = false;
-  box.append(wrap);
-}
+// 实现拆到 ui-request.js（composer.js 行数红线）；这里重导出，app.js 的 composer.renderUiRequest 调用面不变。
+export { renderUiRequest } from "./ui-request.js";
 
 // ---------- 发送 / 附件 ----------
 
@@ -337,7 +284,7 @@ export async function addImages(fileList) {
 
 export async function addDoc(file) {
   try {
-    const payload = await api(`/v1/upload?name=${encodeURIComponent(file.name)}`, {
+    const payload = await api(`${endpointPath("upload")}?name=${encodeURIComponent(file.name)}`, {
       method: "POST",
       raw: true,
       contentType: file.type || "application/octet-stream",
@@ -358,7 +305,7 @@ async function ensureSession() {
     toast("先选一个工作区并新建会话");
     throw new ApiError(400, "no_workspace", "先新建会话");
   }
-  const data = await api("/v1/sessions", { method: "POST", body: { cwd } });
+  const data = await api(endpointPath("sessions-create"), { method: "POST", body: { cwd } });
   await openSession(data.session.id);
   return data.session.id;
 }
@@ -422,7 +369,7 @@ export async function send() {
       if (state.streamingSendMode === "followUp") body.streamingBehavior = "followUp";
       else body.streamingBehavior = "steer";
     }
-    const data = await api(`/v1/sessions/${id}/prompt`, { method: "POST", body });
+    const data = await api(endpointPath("session-prompt", { id }), { method: "POST", body });
     // 真的发出去才清附件（失败路径要原样还回去）：写字时那个键 + 现在这个键都清，
     // 因为 ensureSession 新建会话时键会从 `n:<cwd>` 换成新会话 id（两边都不能残留）。
     state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, sentDraftKey);
@@ -498,7 +445,7 @@ async function runNativeSlash(route, input) {
   const text = input.value.trim();
   const sentDraftKey = state.draftKey;
   try {
-    const result = await api(`/v1/sessions/${state.sessionId}/command`, { method: "POST", body: { text } });
+    const result = await api(endpointPath("session-command", { id: state.sessionId }), { method: "POST", body: { text } });
     input.value = "";
     saveDraft(sentDraftKey, "");
     saveDraft(state.draftKey, "");
@@ -534,7 +481,7 @@ async function applyNativeResult(result, name) {
   }
   if (result.path) {
     // /export：文件已经在服务端落盘，走现有 /v1/files 下载链路
-    const res = await fetch(`/v1/files?path=${encodeURIComponent(result.path)}`, { credentials: "same-origin" });
+    const res = await fetch(`${endpointPath("files")}?path=${encodeURIComponent(result.path)}`, { credentials: "same-origin" });
     if (!res.ok) throw new Error(`下载失败 ${res.status}`);
     const fileName = result.path.split("/").pop() || "session.html";
     downloadBlob(await res.blob(), fileName);
@@ -577,7 +524,7 @@ async function refreshAfterNativeStateChange(command, result) {
 
 export async function stop() {
   try {
-    await api(`/v1/sessions/${state.sessionId}/abort`, { method: "POST", body: {} });
+    await api(endpointPath("session-abort", { id: state.sessionId }), { method: "POST", body: {} });
   } catch (err) {
     toast(`停止失败：${err.message}`);
   }
@@ -617,7 +564,7 @@ export function selectSessionModel(select, model) {
 
 export async function loadModels() {
   try {
-    const data = await api("/v1/models");
+    const data = await api(endpointPath("models"));
     state.models = data?.models ?? [];
   } catch {
     state.models = [];
@@ -651,7 +598,7 @@ export async function loadCommands() {
     // 坏缓存当作没有
   }
   try {
-    const data = await api("/v1/commands");
+    const data = await api(endpointPath("commands"));
     state.commands = data?.commands ?? [];
     store(STORE_KEYS.commands, JSON.stringify({ at: Date.now(), items: state.commands }));
   } catch {
@@ -791,7 +738,7 @@ export function bindComposer() {
     const modelId = rest.join("/");
     if (!provider || !modelId || !state.sessionId) return;
     try {
-      await api(`/v1/sessions/${state.sessionId}/model`, { method: "POST", body: { provider, modelId } });
+      await api(endpointPath("session-model", { id: state.sessionId }), { method: "POST", body: { provider, modelId } });
       setSubText([state.session?.cwd, `${provider}/${modelId}`].filter(Boolean).join(" · "));
     } catch (err) {
       toast(`切换模型失败：${err.message}`);
@@ -800,7 +747,7 @@ export function bindComposer() {
   $("thinking-select").addEventListener("change", async (event) => {
     if (!state.sessionId) return;
     try {
-      await api(`/v1/sessions/${state.sessionId}/thinking`, { method: "POST", body: { level: event.target.value } });
+      await api(endpointPath("session-thinking-set", { id: state.sessionId }), { method: "POST", body: { level: event.target.value } });
     } catch (err) {
       toast(`切换强度失败：${err.message}`);
     }

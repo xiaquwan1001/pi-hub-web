@@ -8,6 +8,7 @@ import { refreshLiveSettings } from "./panels.js";
 import { draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
 import { renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
+import { endpointPath } from "./protocol-path.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -95,7 +96,7 @@ export async function forkSession({ id = state.sessionId, item = null, clone = f
   const body = clone ? { clone: true } : forkAnchorFor(item);
   if (!body) return null; // `forkAnchorFor` 已经把拒绝理由 toast 出去
   try {
-    const data = await api(`/v1/sessions/${encodeURIComponent(id)}/fork`, { method: "POST", body });
+    const data = await api(endpointPath("session-fork", { id }), { method: "POST", body });
     if (data?.cancelled) {
       toast("已取消分叉");
       return null;
@@ -139,7 +140,7 @@ export async function rewindSessionAt({ id = state.sessionId, entryId = "" } = {
     return null;
   }
   try {
-    await api(`/v1/sessions/${encodeURIComponent(id)}/command`, {
+    await api(endpointPath("session-command", { id }), {
       method: "POST",
       body: { text: `/tree ${anchor}` },
     });
@@ -180,8 +181,8 @@ async function refreshHistoryAfterRewind(id) {
 /** 生成导出文件并取回 blob + 文件名（导出与分享共用同一条链路）。`id` 缺省 = 当前会话。 */
 async function fetchExport(id = state.sessionId) {
   if (!id) throw new Error("没有会话");
-  const data = await api(`/v1/sessions/${encodeURIComponent(id)}/export`, { method: "POST", body: {} });
-  const res = await fetch(`/v1/files?path=${encodeURIComponent(data.path)}`, { credentials: "same-origin" });
+  const data = await api(endpointPath("session-export", { id }), { method: "POST", body: {} });
+  const res = await fetch(`${endpointPath("files")}?path=${encodeURIComponent(data.path)}`, { credentials: "same-origin" });
   if (!res.ok) throw new Error(`下载失败 ${res.status}`);
   const blob = await res.blob();
   const name = data.path.split("/").pop() || "session.html";
@@ -302,11 +303,11 @@ export async function createSessionIn(cwd, model = "") {
   if (creatingSession) throw new Error("上一个新建请求还在进行，请稍候");
   creatingSession = true;
   try {
-    const check = await api(`/v1/workspace?path=${encodeURIComponent(cwd)}`);
+    const check = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(cwd)}`);
     if (!check.exists || !check.isDir) throw new Error(`${cwd} 不是目录`);
     const body = { cwd: check.path };
     if (model) body.model = model;
-    const data = await api("/v1/sessions", { method: "POST", body });
+    const data = await api(endpointPath("sessions-create"), { method: "POST", body });
     store(STORE_KEYS.cwd, check.path);
     return data.session;
   } finally {
@@ -363,7 +364,7 @@ export async function deleteSession(target = state.sessionId) {
   if (!window.confirm(`删除会话「${label}」？会话文件会一并删除，不可恢复。`)) return;
   let fileDeleted = true;
   try {
-    const res = await api(`/v1/sessions/${encodeURIComponent(id)}?delete=1`, { method: "DELETE", body: {} });
+    const res = await api(`${endpointPath("session-delete", { id })}?delete=1`, { method: "DELETE", body: {} });
     // `file:false` = 服务端没找到会话文件（只停了 live 会话）：不能说「已删除」，否则用户以为没事，
     // 刷新后它又出现（旧版 3 s 扫描缓存还会让「刚建的会话」走这条假删路径）。
     fileDeleted = res?.file !== false;
@@ -438,7 +439,7 @@ export async function renameSession(id = state.sessionId) {
   const name = window.prompt("会话名称", row?.name ?? "");
   if (!name) return;
   try {
-    await api(`/v1/sessions/${encodeURIComponent(id)}/name`, { method: "POST", body: { name } });
+    await api(endpointPath("session-name", { id }), { method: "POST", body: { name } });
     if (id === state.sessionId) {
       $("session-title").textContent = name;
       if (state.session) state.session.name = name;
@@ -456,7 +457,7 @@ export async function renameSession(id = state.sessionId) {
 export async function compactSession(id = state.sessionId) {
   if (!id) return;
   try {
-    await api(`/v1/sessions/${encodeURIComponent(id)}/compact`, { method: "POST", body: {} });
+    await api(endpointPath("session-compact", { id }), { method: "POST", body: {} });
     toast("已请求压缩");
   } catch (err) {
     showError(`压缩失败：${err.message}`);

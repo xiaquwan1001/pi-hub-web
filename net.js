@@ -3,6 +3,7 @@
 import { $, AUTHED_KEY, HISTORY_PAGE_SIZE, LEASE_INTERVAL_MS, state } from "./state.js";
 import { historyPageQuery, liveMessageKey, oldestEntryId } from "./model.js";
 import { createStream } from "./stream.js";
+import { endpointPath } from "./protocol-path.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -81,7 +82,7 @@ export async function api(path, options = {}) {
 export async function refreshStats() {
   if (!state.sessionId) return;
   try {
-    const data = await api(`/v1/sessions/${state.sessionId}/stats`);
+    const data = await api(endpointPath("session-stats", { id: state.sessionId }));
     applyStats(data?.stats ?? null);
   } catch {
     // 统计失败不影响聊天
@@ -117,7 +118,7 @@ function startLease(id) {
   state.leaseTimer = setInterval(() => {
     // 已重连或已切会话就不再续租
     if (state.sessionId !== id || state.streamUp) return;
-    api(`/v1/sessions/${id}/lease`, { method: "POST", body: {} })
+    api(endpointPath("session-lease", { id }), { method: "POST", body: {} })
       .then((res) => {
         if (res && res.live === false) stopLease();
       })
@@ -279,7 +280,7 @@ export function connectStream() {
   const id = state.sessionId;
   if (!id) return;
   state.stream = createStream({
-    url: `/v1/sessions/${id}/events`,
+    url: endpointPath("session-events", { id }),
     since: 0,
     epoch: null,
     EventSourceImpl: EventSource,
@@ -335,7 +336,7 @@ async function reloadAfterGap(id) {
 
 export async function loadCsrf() {
   try {
-    const data = await api("/v1/web/csrf");
+    const data = await api(endpointPath("web-csrf"));
     state.csrf = data?.csrf ?? null;
   } catch {
     state.csrf = null;
@@ -399,7 +400,7 @@ export async function redeemCode(code) {
   const body = { code: code.replace(/\s+/g, "") };
   const totp = $("login-totp")?.value.trim();
   if (totp) body.totp = totp;
-  await api("/v1/web/otp/redeem", { method: "POST", body });
+  await api(endpointPath("web-otp-redeem"), { method: "POST", body });
 }
 
 export async function login(event) {
@@ -415,7 +416,7 @@ export async function login(event) {
       const body = { token };
       const totp = $("login-totp")?.value.trim();
       if (totp) body.totp = totp;
-      await api("/v1/web/login", { method: "POST", body });
+      await api(endpointPath("web-login"), { method: "POST", body });
     }
     $("login-token").value = "";
     $("login-totp") && ($("login-totp").value = "");

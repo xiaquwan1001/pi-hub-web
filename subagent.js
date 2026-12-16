@@ -18,6 +18,7 @@ import { $, state } from "./state.js";
 import { api } from "./net.js";
 import { renderItemsInto } from "./messages.js";
 import { subagentChildItems, subagentRow, subagentRunHeader } from "./model.js";
+import { endpointPath } from "./protocol-path.js";
 
 /** 子会话历史一次拉多少条（子代理一轮对话通常远小于这个数）。 */
 const CHILD_HISTORY_LIMIT = 100;
@@ -78,7 +79,7 @@ export function steerPlan(input) {
   return {
     ok: true,
     method: "POST",
-    path: `/v1/subagents/${encodeURIComponent(id)}/steer`,
+    path: endpointPath("subagent-steer", { runId: id }),
     body: { session: parent, text: body },
   };
 }
@@ -332,7 +333,7 @@ async function loadHistory(token) {
   const box = $("subagent-view-body");
   try {
     const data = await api(
-      `/v1/sessions/${encodeURIComponent(token.childSessionId)}/history?limit=${CHILD_HISTORY_LIMIT}`,
+      `${endpointPath("session-history", { id: token.childSessionId })}?limit=${CHILD_HISTORY_LIMIT}`,
     );
     if (!stillCurrent(token)) return;
     const messages = Array.isArray(data?.messages) ? data.messages : [];

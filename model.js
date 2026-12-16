@@ -6,6 +6,7 @@
 // 格式化、块构建、视图与偏好、更新与斜杠、工作区排序已按域拆到 model-*.js / workspaces.js，
 // 末尾按名转出以保持消费者（9 个 web 模块 + 单测）零改动。
 import { formatContextWindow, formatDuration, formatTokens, formatTurnSeconds } from "./model-format.js";
+import { endpointPath } from "./protocol-path.js";
 
 /**
  * 每轮用量行（W4/R4）：`turn_end.usage` 的真实字段是
@@ -356,7 +357,7 @@ export function resolveMarkItemIndex(mark, items) {
  * @returns {string}
  */
 export function historyAroundQuery(sessionId, entryId, limit = 60) {
-  const base = `/v1/sessions/${encodeURIComponent(sessionId ?? "")}/history`;
+  const base = endpointPath("session-history", { id: sessionId });
   const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 60;
   return `${base}?limit=${cap}&around=${encodeURIComponent(entryId ?? "")}`;
 }
