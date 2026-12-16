@@ -6,8 +6,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xiaquwan1001/pi-hub.git",
-    "directory": "web"
+    "url": "git+https://github.com/xiaquwan1001/pi-hub-web.git"
   },
   "files": [
     "dist/"
