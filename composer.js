@@ -432,9 +432,13 @@ export async function send() {
     renderAttachments();
     // 执行中发送（F9 + r11 契约 B）：服务端按上面声明的方式插队/排队，UI 只提示一句，不改 streaming 也不清流
     if (data?.disposition === "queued") {
-      // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），撤回排队时按这个标记摘气泡；
+      // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），只在上方排队条展示；
+      // 对话区不能把「尚未发出」的它当已发送气泡留着（真正执行时服务端会发 user_message 再落气泡）。
       // 队列帧只带文本 ⇒ 附件在这里按会话登记，撤回并编辑时原样放回输入区。
-      if (echoItem) echoItem.queued = true;
+      if (echoItem) {
+        if (echoItem.pending !== false) removeItem(echoItem);
+        echoItem = null;
+      }
       recordQueuedAttachments(id, { text: finalText, images, docs });
       toast("已排队（正在生成）");
     }
