@@ -10,6 +10,11 @@ import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
 import { historyTsFloor } from "./model-view.js";
 import { renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
 import { endpointPath } from "./protocol-path.js";
+// D11（dispatch-r14 W-MULTI）：会话行 ⋮ 菜单「多选（选择会话）」进入会话多选态。
+import { startSessionSelection } from "./selection.js";
+// dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表）+「压缩前历史」只读视图入口。
+import { serializePinned, togglePinned } from "./pins.js";
+import { bindEntriesView, openSessionEntries } from "./entries-view.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -470,6 +475,19 @@ export async function compactSession(id = state.sessionId) {
   }
 }
 
+/**
+ * 固定 / 取消固定会话（dispatch-r14 W-PIN，对齐安卓 `ViewModel.kt#togglePinSession`）：
+ * 有序列表写回 localStorage（新固定追加末尾、幂等 toggle），立刻重画抽屉；不动当前会话/SSE。
+ */
+export function togglePinSession(id = state.sessionId) {
+  if (typeof id !== "string" || !id.trim()) return;
+  const next = togglePinned(state.pinnedSessions, id);
+  state.pinnedSessions = next;
+  store(STORE_KEYS.pinnedSessions, serializePinned(next));
+  renderDrawer();
+  toast(next.includes(id) ? "已固定会话" : "已取消固定会话");
+}
+
 /** 会话动作：新建表单提交、顶栏直达条、会话行 ⋮ 菜单项、删除会话（由 app.js#wire 调用）。 */
 export function bindSessionActions() {
   $("new-session").addEventListener("submit", async (event) => {
@@ -529,6 +547,23 @@ export function bindSessionActions() {
     closeAnchoredMenu();
     await reclaimSessionSlot(id);
   });
+  // D11（dispatch-r14 W-MULTI）：多选（选择会话）= 进入会话多选态并选中该行（全选范围锚到该行工作区）
+  $("btn-select-sessions").addEventListener("click", () => {
+    const id = sessionMenuTarget();
+    closeAnchoredMenu();
+    startSessionSelection(id);
+  });
+  // dispatch-r14 W-PIN：固定会话 / 压缩前历史只读视图
+  $("btn-pin-session").addEventListener("click", () => {
+    const id = sessionMenuTarget();
+    closeAnchoredMenu();
+    togglePinSession(id);
+  });
+  $("btn-open-entries").addEventListener("click", () => {
+    const id = sessionMenuTarget();
+    closeAnchoredMenu();
+    openSessionEntries(id);
+  });
   // 会话操作直达条（顶栏下方）：**只留本会话级**的键 —— 分叉/回滚是「某一轮」的动作，
   // 在每轮回答末尾（messages.js#TURN_ACTION_DEFS）；导出/分享收在 ⋯ 里（btn-export）。
   $("act-compact").addEventListener("click", async () => {
@@ -545,4 +580,5 @@ export function bindSessionActions() {
     closeAnchoredMenu();
     await deleteSession();
   });
+  bindEntriesView();
 }

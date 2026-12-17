@@ -63,7 +63,7 @@
         <!-- 会话操作（压缩 / 用量 + 子代理徽标）：**只放本会话级**的键。
              分叉 / 回滚是「某一轮」的动作 ⇒ 只在每轮回答末尾那行出现（对齐安卓 TurnActions.kt）；
              导出 / 分享是低频且语义重叠 ⇒ 收进右上角 ⋯。
-             活跃会话数/上限与设置是**全局**的 ⇒ 在侧边栏全局区（`#global-settings`，见下方抽屉）；
+             活跃会话数/上限与设置是**全局**的 ⇒ 在侧边栏（设置 = 搜索行右侧、活跃数气泡 = 工具栏行右端，见下方抽屉）；
              检查更新再低一层（dispatch-r9 R3）⇒ 在 `#settings` 弹层里。都不在这里。
              web-layout-r1 §2 A（用户 2026-12-14 14:2x「正文被太多固定框挤压」）：从独立一行并进顶栏
              右侧图标区 ⇒ 不再单占一条纵向空间；三颗按钮 id 不变，窄屏只留图标（文案在 title/aria-label）。 -->
@@ -78,10 +78,19 @@
         <button id="btn-menu" class="icon-btn" type="button" aria-label="更多">⋯</button>
       </header>
 
+      <!-- 轮次多选工具条（D11，dispatch-r14 W-MULTI）：无选中项时整条隐藏（selection.js#syncSelectionUi）。
+           已选 N 轮 / 全选（当前会话全部轮）/ 取消 / 生成分享内容；按钮都有文案（非纯图标）。 -->
+      <div id="turn-selection-bar" class="selection-bar turn-selection-bar" role="toolbar" aria-label="轮次多选" hidden>
+        <span id="turn-selection-count" class="selection-count">已选 0 轮</span>
+        <button id="btn-turn-select-all" class="btn selection-btn" type="button">全选</button>
+        <button id="btn-turn-select-cancel" class="btn selection-btn" type="button">取消</button>
+        <button id="btn-turn-share-selected" class="btn primary selection-btn" type="button" disabled>生成分享内容</button>
+      </div>
+
       <!-- 顶栏 ⋯ 只放**本会话级**的低频入口：压缩/用量已经在顶栏右侧图标区（`#session-actions`），
            分叉/回滚在每轮回答末尾，菜单里不再重复一份（同一动作全屏只留一个入口）。
            导出与分享是同一件事（导出 HTML → 支持系统分享就分享、否则下载）：只留这一条「导出 / 分享 HTML」。
-           「设置」是全局的 ⇒ 在侧边栏 `#global-settings`（WG，2026-12-13 用户报项）；
+           「设置」是全局的 ⇒ 在侧边栏搜索行右侧 `#btn-settings`（dispatch-r13 U6 从 `#global-settings` 搬来）；
            「检查更新」在 `#settings` 弹层（dispatch-r9 R3）——⋮ 里不再有全局项。 -->
       <div id="menu" class="menu" hidden>
         <button id="btn-rename" type="button">重命名会话</button>
@@ -236,12 +245,14 @@
       <div class="drawer-head">
         <!-- search-clear-r1（PLAN §1）：搜索框 + 右侧「一键清空」×（只在搜索词非空时显示；
              显隐由 sessions.js#syncSearchClear 按 model-view.js#searchClearVisible 同步）。
-             dispatch-r12 §1.2d：活跃会话数徽标与搜索框**同一行并列**（搜索框 flex:1、气泡不换行）。 -->
+             dispatch-r13 U6（用户 2026-12-17 12:39 截图）：搜索框右侧与工具栏右端的两个位置对调 ——
+             「设置」#btn-settings 移到搜索行右侧（原活跃数气泡位置），活跃数气泡 #live-slot 移到工具栏行右端
+             （原设置位置）。id/aria/title/接线一字不改（panels.js 的 live-menu 锚点 = 元素本身）。 -->
         <div class="search-box">
           <input id="session-search" type="search" placeholder="搜索工作区/会话…" spellcheck="false" />
           <button id="btn-search-clear" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
         </div>
-        <span id="live-slot" class="live-slot" hidden title="活跃会话 / 上限（点开看清单；清单底部可改上限）"></span>
+        <button id="btn-settings" class="global-settings-btn" type="button" title="字号 / 主题 / 服务端地址 / 存活上限">设置</button>
       </div>
       <!-- 全局设置（WG）+ 工具栏（dispatch-r12 §1.2d）：[新建会话▸][排序][刷新][设置] 合并为一行；
            展开的表单落在这一行下面。id/接线一字不改（actions.js / sessions.js / drawer.js 零改动）。
@@ -262,7 +273,9 @@
                这是唯一的手动入口，刷新后保留搜索词与列表滚动位置（app.js refreshSessionList）。 -->
           <button id="btn-refresh" class="icon-btn drawer-refresh" type="button"
                   aria-label="刷新会话列表" title="刷新会话列表">⟳</button>
-          <button id="btn-settings" class="global-settings-btn" type="button" title="字号 / 主题 / 服务端地址 / 存活上限">设置</button>
+          <!-- dispatch-r13 U6：活跃会话统计气泡搬到本工具栏行右端（原「设置」位置；设置已在上方搜索行右侧）。
+               点开仍是活跃会话清单（panels.js#toggleLiveMenu，锚点 = 本元素）。 -->
+          <span id="live-slot" class="live-slot" hidden title="活跃会话 / 上限（点开看清单；清单底部可改上限）"></span>
         </div>
         <!-- 这里只留「选一个还没开过的工作区」这条低频路径：顶栏 ＋ / 分组 ＋ 在目标工作区
              已知时直接建会话，不再弹这张表单让人二次确认路径（早期遗留）。 -->
@@ -281,6 +294,16 @@
         </form>
       </div>
       <div id="session-list" class="session-list"></div>
+      <!-- 会话多选工具条（D11，dispatch-r14 W-MULTI）：无选中项时整条隐藏（selection.js#syncSelectionUi）。
+           已选 N / 全选（当前组）/ 取消 / 生成分享内容 / 删除选中（弹确认）；按钮都有文案（非纯图标）。
+           放在 #session-list 之后：#global-settings..#session-list 的区域切片不受影响（web-ui 断言口径）。 -->
+      <div id="session-selection-bar" class="selection-bar session-selection-bar" role="toolbar" aria-label="会话多选" hidden>
+        <span id="session-selection-count" class="selection-count">已选 0</span>
+        <button id="btn-session-select-all" class="btn selection-btn" type="button">全选</button>
+        <button id="btn-session-select-cancel" class="btn selection-btn" type="button">取消</button>
+        <button id="btn-session-share-selected" class="btn primary selection-btn" type="button" disabled>生成分享内容</button>
+        <button id="btn-session-delete-selected" class="btn danger selection-btn" type="button" disabled>删除选中</button>
+      </div>
       <!-- 抽屉底部只剩一级工作区分页入口（dispatch-r12 U3：新建会话表单已搬到顶部 `#global-settings`）。 -->
       <div class="drawer-foot">
         <!-- 一级工作区分页入口（dispatch-r11 D2/W2）：文案由 drawer.js 写 `加载更早工作区（不活跃 N 个）`，
@@ -326,6 +349,9 @@
       <!-- 工作区「不活跃」标记（mobile-ux-r1 契约 A）：文案由 dialogs.js#toggleGroupMenu 按服务端
            `/v1/workspaces.inactive` 写成「标记为不活跃 / 取消不活跃标记」；未分类组没有真实 cwd ⇒ hidden。 -->
       <button id="btn-group-inactive" type="button">标记为不活跃</button>
+      <!-- 固定工作区（dispatch-r14 W-PIN）：本地 prefs 有序列表；文案由 dialogs.js#toggleGroupMenu
+           按 state.pinnedWorkspaces 写成「固定工作区 / 取消固定工作区」；未分类组没有真实 cwd ⇒ hidden。 -->
+      <button id="btn-pin-workspace" type="button">固定工作区</button>
       <!-- 删除工作区 = 删该 cwd 下全部会话 + 移出入口，不删磁盘目录/文件（对齐安卓 mobile-r14 #4）；
            红字 + 二次确认（数量与「目录未动」写进确认文案）。 -->
       <button id="btn-group-delete" type="button" class="danger">删除工作区</button>
@@ -360,6 +386,14 @@
       <button id="btn-session-delete" type="button" class="danger">删除</button>
       <button id="btn-session-compact" type="button">压缩上下文</button>
       <button id="btn-session-inactive" type="button" hidden disabled title="标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）">回收槽位（标记不活跃）</button>
+      <!-- D11（dispatch-r14 W-MULTI）：进入会话多选态（对齐安卓会话行菜单「多选（选择会话）」）。
+           id 不叫 btn-session-*：web-crossalign 按 `btn-session-[a-z-]+` 扫 #session-menu 的既有项顺序。 -->
+      <button id="btn-select-sessions" type="button">多选（选择会话）</button>
+      <!-- dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表，文案按 state.pinnedSessions 切
+           「固定会话 / 取消固定会话」）；id 不叫 btn-session-*：web-crossalign 按该前缀扫既有项顺序。 -->
+      <button id="btn-pin-session" type="button">固定会话</button>
+      <!-- dispatch-r14 W-PIN：压缩前历史只读视图（GET /v1/sessions/:id/entries，含压缩前与被放弃分支）。 -->
+      <button id="btn-open-entries" type="button">压缩前历史</button>
     </div>
 
     <!-- 首次运行向导（新手友好）：还没配对过设备时自动弹出，讲清「从易到难」怎么连。
@@ -451,6 +485,41 @@
       </div>
     </section>
 
+    <!-- 分享内容预览（D11 批量分享 / 轮次分享，对齐安卓 SharePreviewDialog）：正文 textContent 写入，
+         Esc / 点背景 / 关闭键关；「复制」写剪贴板，「下载 .md」落盘 pi-hub-<时间戳>.md。 -->
+    <section id="share-preview" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-preview-title" hidden>
+      <div class="modal-card share-card">
+        <h2 id="share-preview-title">分享内容</h2>
+        <pre id="share-preview-text" class="share-preview-text"></pre>
+        <div class="modal-actions">
+          <button id="share-preview-copy" class="btn primary" type="button">复制</button>
+          <button id="share-preview-download" class="btn" type="button">下载 .md</button>
+          <button id="share-preview-close" class="btn" type="button">关闭</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 「压缩前历史」只读视图（dispatch-r14 W-PIN；INTERACTION-AUDIT §1.2 #10，对齐安卓
+         SessionEntriesDialog）：GET /v1/sessions/:id/entries 原始条目（含压缩前与被放弃分支），
+         只读、不轮询；nextSince 续页、关闭/Esc/点背景关。全部 textContent 写入。 -->
+    <section id="session-entries" class="modal" role="dialog" aria-modal="true" aria-labelledby="session-entries-title" hidden>
+      <div class="modal-card entries-card">
+        <div class="entries-head">
+          <div>
+            <h2 id="session-entries-title">压缩前历史</h2>
+            <p id="session-entries-sub" class="hint small">原始条目 0 条 · 只读（含压缩前与被放弃分支）</p>
+          </div>
+          <button id="session-entries-close" class="btn" type="button">关闭</button>
+        </div>
+        <p id="session-entries-error" class="error" hidden></p>
+        <p id="session-entries-empty" class="hint small" hidden>没有可显示的原始条目：非 live 会话服务端诚实回空集（不 spawn），新会话本来也没有。</p>
+        <div id="session-entries-list" class="entries-list"></div>
+        <div class="modal-actions">
+          <button id="btn-entries-more" class="btn primary" type="button" hidden>加载后续条目</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 附件预览面板（PLAN web-attachments-r1 §1-4）：点非图片的附件卡片后在右侧展开。
          `aria-modal="false"`：它是可并存的侧栏，不是挡住正文的模态层（`Esc` / 右上 × 关）。
          宽度由 CSS 定 `min(520px, 42vw)`；文本类内容一律 `textContent` 写入，不渲染 HTML。 -->
@@ -464,6 +533,8 @@
 
     <!-- 全屏图片查看器（同一判据 §1-3）：点图片附件的缩略图后看原图；`Esc` / × / 点背景关闭。 -->
     <div id="image-viewer" class="image-viewer" role="dialog" aria-modal="true" aria-label="图片查看" hidden>
+      <!-- dispatch-r13 U2：查看器补下载/保存入口（`/v1/files?path=…&download=1`；输入区本地图片用 data URL）。 -->
+      <a id="image-viewer-download" class="image-viewer-download" href="#" download hidden>下载</a>
       <button id="image-viewer-close" class="icon-btn image-viewer-close" type="button" aria-label="关闭图片" title="关闭（Esc）">×</button>
       <img id="image-viewer-img" class="image-viewer-img" alt="" />
     </div>

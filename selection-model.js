@@ -1,0 +1,214 @@
+// 多选（D11，dispatch-r14 W-MULTI）的纯函数面：分享 markdown 格式 + 轮次归并 + 当前组全选。
+// 与安卓同口径（真值端=安卓）：
+//   - `shareLineFor(msg)` 与 `ViewModel.kt#shareLineFor` 逐字同源（`**你**: …` / `**pi**: …` / `- 工具: …`）；
+//   - `buildSessionShareMarkdown(entries)` 与 `ViewModel.kt#shareSelectedSessions` 拼装口径一致
+//     （`# pi-hub 会话导出` + 每会话 `## 标题` / 工作区 / 会话ID / 最近更新 + 消息行）；
+//   - `buildTurnShareMarkdown(title, items, keys)` 与 `ViewModel.kt#buildTurnShareMarkdown` 一致
+//     （`# <标题> 摘录` + 按原顺序逐轮逐行、每行后跟空行）；
+//   - 轮次 key = 该轮首条消息的身份（web：历史消息用 `entryId`，live 用 `key`；comparable 仅限同会话内）。
+// 不碰 DOM：副作用（拉历史 / 弹预览 / 改 state）在 `selection.js`。
+
+import { normalizeWorkspacePath, orderBlocks } from "./model.js";
+
+/** 单条消息 → 分享里的一行 markdown（工具调用折叠成一行，其他角色跳过）——对齐安卓 `shareLineFor`。 */
+export function shareLineFor(msg) {
+  const role = msg?.role;
+  if (role === "user") {
+    const text = String(msg.text ?? "").trim();
+    return text ? `**你**: ${text}` : null;
+  }
+  if (role === "assistant") {
+    const text = String(msg.text ?? "").trim();
+    return text ? `**pi**: ${text}` : null;
+  }
+  if (role === "tool") return `- 工具: ${String(msg.toolName ?? "").trim() || "tool"}`;
+  return null;
+}
+
+/**
+ * 原始 `/history` 消息 → 分享行（对齐安卓 `parseHistoryMessages` + `shareLineFor` 的合成结果）：
+ * assistant 的 `blocks[]`（缺省按旧字段 text/toolCalls）里，text 累计成一条 `**pi**: …`，
+ * 每个 toolCall 先 flush 正文再出一行 `- 工具: <name>`；`toolResult` 不单独出（安卓并入工具卡 / 无宿主时跳过）。
+ */
+export function shareLinesForRawMessage(msg) {
+  const role = msg?.role;
+  if (role === "user" || role === "tool") {
+    const line = shareLineFor(msg);
+    return line ? [line] : [];
+  }
+  if (role !== "assistant") return [];
+  const blocks = Array.isArray(msg?.blocks) && msg.blocks.length
+    ? msg.blocks
+    : [
+        ...(msg?.text ? [{ type: "text", text: msg.text }] : []),
+        ...(msg?.toolCalls ?? []).map((call) => ({ type: "toolCall", name: call?.name })),
+      ];
+  const out = [];
+  const parts = [];
+  const flush = () => {
+    const line = shareLineFor({ role: "assistant", text: parts.join("\n") });
+    if (line) out.push(line);
+    parts.length = 0;
+  };
+  for (const block of blocks) {
+    if (block?.type === "text") {
+      const text = String(block.text ?? "").trim();
+      if (text) parts.push(text);
+    } else if (block?.type === "toolCall") {
+      flush();
+      out.push(shareLineFor({ role: "tool", toolName: block.name }));
+    }
+  }
+  flush();
+  return out;
+}
+
+/**
+ * 渲染项（`state.items` 的一条）→ 分享行：用户/助手正文 + 助手块里的工具调用（与原始消息同一顺序口径）。
+ * 轮次分享走渲染项（选中态挂在 `state.items` 上），因此这里与 `shareLinesForRawMessage` 必须同形。
+ */
+export function shareLinesForItem(item) {
+  const role = item?.role;
+  if (role === "user") {
+    const line = shareLineFor(item);
+    return line ? [line] : [];
+  }
+  if (role !== "assistant") return [];
+  const out = [];
+  const parts = [];
+  const flush = () => {
+    const line = shareLineFor({ role: "assistant", text: parts.join("\n") });
+    if (line) out.push(line);
+    parts.length = 0;
+  };
+  for (const block of orderBlocks(item.blocks ?? [])) {
+    if (block?.kind === "text") {
+      const text = String(block.text ?? "").trim();
+      if (text) parts.push(text);
+    } else if (block?.kind === "toolCall") {
+      flush();
+      out.push(shareLineFor({ role: "tool", toolName: block?.tool?.name }));
+    }
+  }
+  flush();
+  return out;
+}
+
+/** 轮次分享标题：当前会话标题（空白回退「会话」，对齐安卓 `st.currentTitle.ifBlank { "会话" }`）。 */
+export function turnShareTitle(rawTitle) {
+  const title = String(rawTitle ?? "").trim();
+  return title || "会话";
+}
+
+/** 会话分享标题：对齐安卓 `SessionItem.title` 的回退链（name → preview → 新会话，首行去空白、40 字省略）。 */
+export function sessionShareTitle(row) {
+  for (const raw of [row?.name, row?.preview]) {
+    const first = String(raw ?? "").split(/\r?\n/)[0].trim();
+    if (first) return first.length > 40 ? `${first.slice(0, 40)}…` : first;
+  }
+  return "新会话";
+}
+
+/**
+ * 轮次级分享 markdown（对齐安卓 `buildTurnShareMarkdown`）：
+ * `# <标题> 摘录\n\n` + 按原顺序输出选中轮的每一行，每行后跟一个空行。
+ * @param {string} title 标题（调用方先过 `turnShareTitle`）
+ * @param {Array<any>} items `state.items`
+ * @param {Set<string>|string[]} selectedTurnKeys 选中的轮 key 集合
+ */
+export function buildTurnShareMarkdown(title, items, selectedTurnKeys) {
+  const keys = selectedTurnKeys instanceof Set ? selectedTurnKeys : new Set(selectedTurnKeys ?? []);
+  let out = `# ${title} 摘录\n\n`;
+  for (const turn of buildTurns(items)) {
+    if (!keys.has(turn.key)) continue;
+    for (const item of turn.items) {
+      for (const line of shareLinesForItem(item)) out += `${line}\n\n`;
+    }
+  }
+  return out;
+}
+
+/**
+ * 会话级批量分享 markdown（对齐安卓 `shareSelectedSessions`）：
+ * 每个选中会话一节（标题 / 工作区 / 会话ID / 最近更新 + `/history` 前 40 条的消息行；单会话失败只记一行）。
+ * @param {Array<{id:string,title:string,cwd?:string,updatedAt?:string,messages:Array<any>|null,error?:string}>} entries
+ */
+export function buildSessionShareMarkdown(entries) {
+  let out = "# pi-hub 会话导出\n\n";
+  for (const entry of entries ?? []) {
+    const cwd = String(entry?.cwd ?? "").trim();
+    const updatedAt = String(entry?.updatedAt ?? "").trim();
+    out += `## ${entry?.title ?? ""}\n`;
+    out += `- 工作区: ${cwd || "（未记录）"}\n`;
+    out += `- 会话ID: ${entry?.id ?? ""}\n`;
+    out += `- 最近更新: ${updatedAt || "（未记录）"}\n\n`;
+    if (entry?.messages == null) {
+      out += `（读取失败：${String(entry?.error ?? "").trim() || "未知错误"}）\n\n`;
+      continue;
+    }
+    for (const msg of entry.messages) {
+      for (const line of shareLinesForRawMessage(msg)) out += `${line}\n\n`;
+    }
+  }
+  return out;
+}
+
+/** 单条消息的身份（回溯首页/重排后仍稳定）：`entryId` 优先（历史），其次 live `key`，兜底窗口下标。 */
+export function itemIdentity(item, index = 0) {
+  const entryId = typeof item?.entryId === "string" && item.entryId ? item.entryId : "";
+  if (entryId) return entryId;
+  if (typeof item?.key === "string" && item.key) return item.key;
+  return `i:${index}`;
+}
+
+/**
+ * 渲染项按轮归并（对齐安卓 `buildTurns`）：user 起新轮，其余并入当前轮；会话首条不是 user 也自成一 轮。
+ * @returns {Array<{key:string, items:Array<any>}>}
+ */
+export function buildTurns(items) {
+  const list = Array.isArray(items) ? items : [];
+  const turns = [];
+  let current = null;
+  list.forEach((item, index) => {
+    if (item?.role === "user" || !current) {
+      current = { key: itemIdentity(item, index), items: [item] };
+      turns.push(current);
+    } else {
+      current.items.push(item);
+    }
+  });
+  return turns;
+}
+
+/** 这条消息所属轮的 key：往前找最近的 user（没有 user 的会话首轮取首条身份）。找不到返回 null。 */
+export function turnKeyOfItem(item, items) {
+  if (!item) return null;
+  const list = Array.isArray(items) ? items : [];
+  let index = list.indexOf(item);
+  if (index < 0) {
+    const identity = itemIdentity(item, -1);
+    index = list.findIndex((it, i) => it === item || itemIdentity(it, i) === identity);
+  }
+  if (index < 0) return null;
+  for (let i = index; i >= 0; i -= 1) {
+    if (list[i]?.role === "user") return itemIdentity(list[i], i);
+  }
+  return itemIdentity(list[0], 0);
+}
+
+/** 当前组全选范围：`rows` 里归一化 cwd 等于 `cwd` 的会话 id（顺序保持原列表序）。 */
+export function sessionIdsInGroup(rows, cwd) {
+  const target = normalizeWorkspacePath(cwd);
+  const out = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row?.id) continue;
+    if (normalizeWorkspacePath(row?.cwd) === target) out.push(row.id);
+  }
+  return out;
+}
+
+/** 分享 markdown 的下载文件名：`pi-hub-<yyyyMMdd-HHmmss>.md`（对齐安卓 `writeShareMarkdown` 的命名）。 */
+export function shareFileMarkdownName(now = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `pi-hub-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.md`;
+}

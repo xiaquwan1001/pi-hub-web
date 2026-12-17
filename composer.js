@@ -16,7 +16,7 @@ import {
 import { api, refreshStats, toast } from "./net.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
 import { applyStats } from "./timeline.js";
-import { becomeLive, loadSessions, openSession, setSubText } from "./sessions.js";
+import { applyLocalLiveStatus, becomeLive, loadSessions, openSession, setSubText } from "./sessions.js";
 import {
   attachmentsFor,
   draftKeyOf,
@@ -26,6 +26,7 @@ import {
   withAttachments,
 } from "./compose.js";
 import { optimisticUserItem } from "./echo.js";
+import { renderDraftAttachments } from "./attachments.js";
 import { endpointPath } from "./protocol-path.js";
 import {
   matchModelValue,
@@ -207,46 +208,32 @@ export function autosize() {
   el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`;
 }
 
+/** 输入区附件视图 → 统一卡片清单（图片本地 data URL 在前、文档路径在后；顺序与发送/尾注一致）。 */
+function draftAttachmentList() {
+  return [
+    ...state.images.map((img, index) => ({
+      name: `图片 ${index + 1}`,
+      path: null,
+      src: `data:${img.mimeType};base64,${img.data}`,
+    })),
+    ...state.docs.map((doc) => ({ name: doc.name, path: doc.path })),
+  ];
+}
+
+/**
+ * 重画输入区附件卡片（dispatch-r13 U2）：渲染/点击/移除全部走 `attachments.js#renderDraftAttachments`，
+ * 与行内编辑框共用同一入口（图片点开全屏查看器、文档点开右侧预览面板，✕ 从视图里移除）。
+ */
 export function renderAttachments() {
   // 视图是当前键的唯一真源：每次重画前先回写表（空视图 = 删键），切键/发送/删除后都靠这一手。
   saveAttachments();
-  const box = $("attachments");
-  box.textContent = "";
-  for (const [index, img] of state.images.entries()) {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    const thumb = document.createElement("img");
-    thumb.src = `data:${img.mimeType};base64,${img.data}`;
-    thumb.alt = "";
-    const label = document.createElement("span");
-    label.textContent = `图片 ${index + 1}`;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "✕";
-    remove.addEventListener("click", () => {
-      state.images.splice(index, 1);
+  renderDraftAttachments($("attachments"), draftAttachmentList(), {
+    onRemove: (index) => {
+      if (index < state.images.length) state.images.splice(index, 1);
+      else state.docs.splice(index - state.images.length, 1);
       renderAttachments();
-    });
-    chip.append(thumb, label, remove);
-    box.append(chip);
-  }
-  for (const [index, doc] of state.docs.entries()) {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    const label = document.createElement("span");
-    label.textContent = doc.name;
-    label.title = doc.path;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "✕";
-    remove.addEventListener("click", () => {
-      state.docs.splice(index, 1);
-      renderAttachments();
-    });
-    chip.append(label, remove);
-    box.append(chip);
-  }
-  box.hidden = !(state.images.length || state.docs.length);
+    },
+  });
 }
 
 /** 浏览器端压图：长边 1568 / JPEG 0.82，和手机客户端一致。 */
@@ -390,6 +377,8 @@ export async function send() {
       becomeLive();
     }
     setStreamingUi(true);
+    // 本端刚发出 prompt（流式开始的本地信号）：立刻驱动工作区组头蓝转圈，不等服务端 status/整表重拉。
+    applyLocalLiveStatus({ id: state.sessionId, status: "running", streaming: true, compacting: false });
   } catch (err) {
     // 发送失败：乐观气泡必须删掉（服务端没收到这条，留着就是假消息）
     if (echoItem) removeItem(echoItem);

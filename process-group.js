@@ -12,7 +12,7 @@ import { groupProcessBlocks, orderBlocks, processGroupHeaderLabel } from "./mode
 // process-group-fold-r1 P0：组自动开合判据的纯函数（本轮还在跑，而不是每条 message 的 streaming）。
 import { turnGroupAuto } from "./model-view.js";
 // web-fix-r2 P7b：折叠态记忆优先于 auto（显式「收起全部过程」仍最高），键 = group.dataset.key。
-import { isRunCollapsed, resolveFoldOpen } from "./fold-memory.js";
+import { isRunCollapsed, markAutoShown, resolveFoldOpen, wasAutoShown } from "./fold-memory.js";
 // R3 展开/折叠补偿（PLAN web-scroll-anchor-r1）：before 快照与「收起全部过程」的标记都在叶子模块里。
 import { noteFoldBefore } from "./scroll-anchor.js";
 
@@ -42,10 +42,17 @@ function createProcessGroup() {
  * 否则与 R1 抢同一个位移）。 */
 function paintGroupOpen(state) {
   const { streaming, foldedAll, refs } = state;
-  const open = resolveFoldOpen(refs.group.dataset.key, {
+  const key = refs.group.dataset.key;
+  // 组级自动展开（dispatch-r13 U3）：只允许「末轮在跑 + 当前最新过程段」首次自动展开；
+  // 展开过的组用闩锁记下（本轮内不因新段出现而自动收起），早期已完成组的 open 因此全程不变；
+  // 轮收口（streaming=false）所有组统一收敛一次。用户折叠（touched/记忆/foldedAll/runCollapsed）仍优先。
+  const latest = state.latest === true;
+  const auto = Boolean(streaming) && (latest || wasAutoShown(key));
+  if (auto && latest) markAutoShown(key);
+  const open = resolveFoldOpen(key, {
     foldedAll,
     touched: refs.group.dataset.touched === "1",
-    auto: Boolean(streaming),
+    auto,
     runCollapsed: Boolean(state.runCollapsed),
   });
   if (open === null || refs.group.open === open) return;
@@ -204,7 +211,11 @@ export function placeTurnProcess(item, hooks) {
   const runCollapsed = isRunCollapsed(turn.key);
   const hosts = new Map(); // 组 key → 本轮宿主 item
   const seen = new Set();
-  for (const entry of groupProcessBlocks(flat, { turnKey: turn.key, ownerOf: (block) => ownerOf.get(block) ?? null })) {
+  const entries = groupProcessBlocks(flat, { turnKey: turn.key, ownerOf: (block) => ownerOf.get(block) ?? null });
+  // 当前最新过程段 = 本轮 groupProcessBlocks 产出的最后一个过程组（只它随流式推进自动展开）。
+  let latestKey = "";
+  for (const entry of entries) if (entry.kind === "process") latestKey = entry.key;
+  for (const entry of entries) {
     if (entry.kind !== "process") {
       place(entry.item.refs.blocks, blockEl(entry.block));
       if (entry.item === item) patchBlock(item, entry.block);
@@ -231,7 +242,7 @@ export function placeTurnProcess(item, hooks) {
       const owner = entry.items[i] ?? item;
       if (owner === item || wasLatest !== block.processLatest) patchBlock(owner, block);
     }
-    const state = { entry, streaming, foldedAll, runCollapsed, setDetailsOpen, refs: group.refs };
+    const state = { entry, streaming, latest: entry.key === latestKey, foldedAll, runCollapsed, setDetailsOpen, refs: group.refs };
     groupState.set(group.el, state);
     paintGroupOpen(state);
     paintGroupLabel(state);

@@ -293,6 +293,35 @@ export function consumeReplayFrames(frames) {
   }
 }
 
+/** 全局事件流（`GET /v1/events`）只推的四类帧（契约 `global-events`）；其余帧（heartbeat/live 等）忽略。 */
+const GLOBAL_FRAME_TYPES = new Set(["live_sessions", "session_live", "session_added", "session_deleted"]);
+/** 同一全局帧可能同时从当前会话流与全局流到达：按内容签名在短窗内去重（应用层本身也幂等）。 */
+const GLOBAL_FRAME_DEDUP_MS = 1500;
+const recentGlobalFrames = new Map();
+
+/**
+ * 会话流/全局流共用的帧分发：非全局帧直通 `handleEvent`；四类全局帧先去重再落地。
+ * `globalOnly` 用于全局流（它只该消费四类全局帧，会话内容帧不串台）。
+ */
+function dispatchStreamFrame(payload, { globalOnly = false } = {}) {
+  if (!payload || typeof payload !== "object") return;
+  const isGlobal = GLOBAL_FRAME_TYPES.has(payload.type);
+  if (globalOnly && !isGlobal) return;
+  if (!isGlobal) {
+    handleEvent(payload);
+    return;
+  }
+  const sig = `${payload.type}\u0000${JSON.stringify(payload)}`;
+  const now = Date.now();
+  const seen = recentGlobalFrames.get(sig);
+  if (seen !== undefined && now - seen < GLOBAL_FRAME_DEDUP_MS) return;
+  recentGlobalFrames.set(sig, now);
+  for (const [key, at] of recentGlobalFrames) {
+    if (now - at >= GLOBAL_FRAME_DEDUP_MS) recentGlobalFrames.delete(key);
+  }
+  handleEvent(payload);
+}
+
 /**
  * 开当前会话的 SSE 流。连接语义在 `web/stream.js`：首连 `live` 前的回放交给 `onReplay`
  * （由 `consumeReplayFrames` 去重续接），seq 单调去重、epoch 归零、gap 重拉、判死与退避。
@@ -308,7 +337,7 @@ export function connectStream() {
     epoch: null,
     EventSourceImpl: EventSource,
     handlers: {
-      onEvent: (payload) => handleEvent(payload),
+      onEvent: (payload) => dispatchStreamFrame(payload),
       onReplay: (payload) => { replayFrames.push(payload); },
       onLive: () => {
         if (!replayFrames.length) return;
@@ -334,6 +363,41 @@ export function connectStream() {
     },
   });
   state.stream.start();
+}
+
+/**
+ * 开全局事件流（`GET /v1/events`，契约 id `global-events`）：不依附任何会话、无当前会话/只读会话也保持。
+ * 服务端先发 `live` 边界 + `live_sessions` 快照，之后只推全局帧（无 `since`/`id:`/seq/replay）；
+ * 复用 `stream.js` 的解析/判死/退避/重连，重连时服务端重发快照（应用幂等即收敛）。
+ */
+export function connectGlobalStream() {
+  if (state.globalStream) return state.globalStream;
+  state.globalStream = createStream({
+    url: endpointPath("global-events"),
+    since: 0,
+    epoch: null,
+    sinceQuery: false,
+    EventSourceImpl: EventSource,
+    handlers: {
+      onEvent: (payload) => dispatchStreamFrame(payload, { globalOnly: true }),
+      onGap: () => {},
+      onReload: () => {},
+      onState: (phase) => {
+        if (phase === "open") state.globalStreamUp = true;
+        else if (phase === "down") state.globalStreamUp = false;
+      },
+      onError: () => { state.globalStreamUp = false; },
+    },
+  });
+  state.globalStream.start();
+  return state.globalStream;
+}
+
+/** 关掉全局事件流（退出登录）：清控制器里的定时器/判死/重连并复位可用标记。 */
+export function stopGlobalStream() {
+  state.globalStream?.close();
+  state.globalStream = null;
+  state.globalStreamUp = false;
 }
 
 /**

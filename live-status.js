@@ -26,11 +26,13 @@ export function normalizeLiveRow(ev) {
   if (!id) return null;
   const live = ev.live !== false;
   const status = live ? (typeof ev.status === "string" ? ev.status : null) : null;
-  const lastStatus = live
-    ? (typeof ev.lastStatus === "string" && ev.lastStatus ? ev.lastStatus : isBusy(status) ? "running" : "done")
-    : "done";
   const isStreaming = live && Boolean(ev.isStreaming);
   const isCompacting = live && Boolean(ev.isCompacting);
+  const lastStatus = live
+    ? (typeof ev.lastStatus === "string" && ev.lastStatus
+      ? ev.lastStatus
+      : isStreaming || isCompacting || isBusy(status) ? "running" : "done")
+    : "done";
   // 判活细粒度状态（dispatch-r12 U4）：正在干活 ⇒ active（陈旧 parked 不得盖过）；
   // 反之用服务端 `liveness`（只认三态合法值），旧服务端只有 `parked` 布尔时按它兼容派生。
   const busy = live && (isStreaming || isCompacting || isBusy(status));
@@ -40,6 +42,7 @@ export function normalizeLiveRow(ev) {
   return {
     id,
     cwd: typeof ev.cwd === "string" ? ev.cwd : "",
+    name: typeof ev.name === "string" ? ev.name : null,
     live,
     status,
     lastStatus,
@@ -47,7 +50,9 @@ export function normalizeLiveRow(ev) {
     isCompacting,
     parked: live && liveness === "parked",
     liveness,
-    updatedAt: typeof ev.updatedAt === "string" ? ev.updatedAt : null,
+    // 会话级不活跃标记（只增量字段；未提供时 null = 不改行上的旧值）
+    inactive: typeof ev.inactive === "boolean" ? ev.inactive : null,
+    updatedAt: typeof ev.updatedAt === "string" ? ev.updatedAt : typeof ev.lastActivity === "string" ? ev.lastActivity : null,
   };
 }
 
@@ -92,6 +97,10 @@ function patchRowLive(row, norm) {
     row.parked = Boolean(norm.parked);
     changed = true;
   }
+  if (typeof norm.inactive === "boolean" && Boolean(row.inactive) !== norm.inactive) {
+    row.inactive = norm.inactive;
+    changed = true;
+  }
   const nextLiveness = nextLive ? norm.liveness ?? liveLivenessOf(row) : null;
   if ((row.liveness ?? null) !== nextLiveness) {
     row.liveness = nextLiveness;
@@ -103,9 +112,13 @@ function patchRowLive(row, norm) {
 function patchLiveSessionsDelta(st, norm) {
   const list = Array.isArray(st.liveSessions) ? st.liveSessions.slice() : [];
   const idx = list.findIndex((r) => r?.id === norm.id);
+  // 未提供的只增量字段（name/inactive）用 null 占位：合并时不得把旧值盖掉。
+  const patch = { ...norm };
+  if (patch.name == null) delete patch.name;
+  if (patch.inactive == null) delete patch.inactive;
   if (norm.live) {
-    if (idx >= 0) list[idx] = { ...list[idx], ...norm, live: true };
-    else list.push({ ...norm, live: true });
+    if (idx >= 0) list[idx] = { ...list[idx], ...patch, live: true };
+    else list.push({ ...patch, live: true });
   } else if (idx >= 0) {
     list.splice(idx, 1);
   }
@@ -184,8 +197,14 @@ export function applyLiveSnapshot(st, sessions) {
       byId.set(norm.id, norm);
     }
   }
+  // 前后 live 集合是否真变化（相同快照幂等 ⇒ changed=false，不反复刷 DOM/重算）。
+  const prev = Array.isArray(st.liveSessions) ? st.liveSessions : [];
+  const sig = (r) =>
+    `${r?.id}|${normalizeWorkspacePath(r?.cwd)}|${r?.name ?? ""}|${r?.live ? 1 : 0}|${r?.status ?? ""}|${r?.lastStatus ?? ""}|${r?.isStreaming ? 1 : 0}|${r?.isCompacting ? 1 : 0}|${r?.parked ? 1 : 0}|${r?.liveness ?? ""}|${r?.inactive ?? ""}|${r?.updatedAt ?? ""}`;
+  const prevSigs = prev.map(sig).sort().join("\n");
+  const nextSigs = next.map(sig).sort().join("\n");
   st.liveSessions = next;
-  result.changed = true;
+  result.changed = prevSigs !== nextSigs;
   for (const norm of next) {
     result.ids.add(norm.id);
     const path = normalizeWorkspacePath(norm.cwd);
@@ -254,11 +273,20 @@ export function applyLocalSessionStatus(st, ev) {
   norm.parked = norm.liveness === "parked";
   const path = normalizeWorkspacePath(cwd);
   if (path) out.paths.add(path);
+  const prevLive = (st.liveSessions ?? []).find((r) => r?.id === id) ?? null;
   const trackedLive =
-    (st.liveSessions ?? []).some((r) => r?.id === id) || row?.live === true || busy;
+    Boolean(prevLive) || row?.live === true || busy;
   if (trackedLive) {
     norm.live = true;
     patchLiveSessionsDelta(st, norm);
+  }
+  const nextLive = (st.liveSessions ?? []).find((r) => r?.id === id) ?? null;
+  if (
+    (prevLive?.status ?? null) !== (nextLive?.status ?? null) ||
+    (prevLive?.liveness ?? null) !== (nextLive?.liveness ?? null) ||
+    Boolean(prevLive?.isStreaming) !== Boolean(nextLive?.isStreaming)
+  ) {
+    out.changed = true;
   }
   if (row) {
     const patched = patchRowLive(row, { ...norm, live: row.live === true || busy || trackedLive });

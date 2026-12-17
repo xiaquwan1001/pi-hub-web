@@ -7,6 +7,11 @@ import { foldOpenFor } from "./model-view.js";
 const memory = new Map();
 /** 本轮被「收起本轮」整轮折叠过的 turnKey（后续新流式块不得自动重开，直到用户手动展开/切会话）。 */
 const collapsedRuns = new Set();
+/**
+ * 过程组「自动展开过」的闩锁（dispatch-r13 U3）：组一旦因流式被自动展开，本轮内不再因
+ * 「不再是最新段」自动收起（只许轮收口 streaming=false 统一收敛）；早期组因此不会随新工作段到来翻转。
+ */
+const autoShownGroups = new Set();
 export function rememberFold(key, open) {
   if (!key) return;
   memory.set(String(key), Boolean(open));
@@ -22,6 +27,17 @@ export function recallFold(key) {
 export function clearFoldMemory() {
   memory.clear();
   collapsedRuns.clear();
+  autoShownGroups.clear();
+}
+
+/** 记住某个过程组已经自动展开过（组 key）；空 key 忽略。 */
+export function markAutoShown(key) {
+  if (key) autoShownGroups.add(String(key));
+}
+
+/** 该过程组本页会话内是否自动展开过（clearFoldMemory 时清零）。 */
+export function wasAutoShown(key) {
+  return Boolean(key) && autoShownGroups.has(String(key));
 }
 
 /** 记住「这一轮已被整轮收起」：本轮后续新建的过程组默认折叠（除非用户手动点开）。 */
@@ -46,6 +62,10 @@ export function setDetailsOpen(el, open) {
   const target = Boolean(open);
   if (target) el.dataset.auto = "1";
   else el.dataset.auto = "0";
+  // 连翻多次（同 tick 双帧）会排多个异步 toggle 事件：记下待消费的回声数，
+  // 后面的 toggle 处理器逐个消费（不能只认一个标记，否则第二个回声会被误记成用户点击）。
+  const pending = Number(el.dataset.autoPending ?? "0");
+  el.dataset.autoPending = String((Number.isFinite(pending) ? pending : 0) + 1);
   el.open = target;
   return true;
 }

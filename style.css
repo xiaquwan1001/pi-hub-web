@@ -419,7 +419,7 @@ body.creating-session .group-new {
 
 .live-slot {
   flex: none;
-  /* dispatch-r12 §1.2d：活跃会话数气泡与搜索框同一行并列（搜索框 flex:1、气泡不换行）。
+  /* dispatch-r13 U6：活跃会话数气泡在工具栏行右端（原「设置」位置）；与搜索框并列的换成了「设置」。
      hidden 时显式 display:none（否则 inline-flex 显式 display 会盖过 UA hidden 规则）。 */
   display: inline-flex;
   align-items: center;
@@ -1136,6 +1136,11 @@ body.creating-session .group-new {
   font: inherit;
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* dispatch-r13 U2：编辑框输入区里的附件卡片行（与底部输入区 `#attachments` 共用 `.attachments`/`.chip`）。 */
+.msg-inline-edit .inline-edit-attachments {
+  flex: none;
 }
 
 .msg-inline-edit .inline-edit-actions {
@@ -2181,6 +2186,29 @@ body.creating-session .group-new {
   padding: 0;
 }
 
+/* dispatch-r13 U2：输入区/行内编辑的附件卡片 = 可点主体（缩略图/文件名）+ 移除键两颗按钮，
+   与已发送消息的 `.attachment-card` 同一交互口径（点开预览/查看器，✕ 移除）。 */
+.chip .chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  touch-action: manipulation;
+}
+
+.chip .chip-open:hover,
+.chip .chip-open:focus-visible {
+  color: var(--accent);
+}
+
+.chip .chip-remove:hover,
+.chip .chip-remove:focus-visible {
+  color: var(--danger);
+}
+
 .ui-request {
   border: 1px solid #3b4a63;
   border-radius: 10px;
@@ -2282,7 +2310,7 @@ body.creating-session .group-new {
   padding: 10px;
 }
 
-/* 搜索框吃满剩余宽度，刷新按钮固定 30px 贴右端（不用 margin-left:auto：input 已 flex:1） */
+/* 搜索框吃满剩余宽度，右侧固定一颗「设置」（dispatch-r13 U6：搜索行右侧原为活跃数气泡，两者对调） */
 .drawer-head input {
   flex: 1;
   min-width: 0;
@@ -3630,4 +3658,185 @@ body.creating-session .group-new {
   right: 12px;
   font-size: 22px;
   background: rgba(0, 0, 0, 0.4);
+}
+
+/* dispatch-r13 U2：查看器左上角「下载」入口（`/v1/files?path=…&download=1`，本地图片用 data URL）。 */
+.image-viewer-download {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--fg);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.image-viewer-download:hover,
+.image-viewer-download:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- D11 多选（dispatch-r14 W-MULTI）：会话多选 + 轮次多选 + 分享预览 ---------- */
+
+/* 多选工具条（抽屉会话多选 / 会话内轮次多选共用）：无选中项时整条 hidden（selection.js#syncSelectionUi）。
+   按钮都有文案（非纯图标）；窄屏允许换行，不挤出抽屉。 */
+.selection-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg-soft);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.selection-bar[hidden] {
+  display: none;
+}
+
+.selection-bar .selection-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.selection-bar .selection-btn {
+  flex: none;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+/* 会话行多选态：勾选槽位只在 selecting 时出现（对齐安卓 selected 视觉，不做深色边框照搬）。 */
+.session-item .session-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1;
+  color: #fff;
+}
+
+.session-item.selecting .session-check {
+  display: inline-flex;
+}
+
+.session-item.selected {
+  background: var(--accent-dim);
+}
+
+.session-item.selected .session-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* 会话内轮次多选：选中轮的正文/块贴一圈强调框（多选态下单击只改选中，不折叠）。 */
+.msg.selected > .bubble,
+.msg.selected > .msg-blocks {
+  box-shadow: 0 0 0 2px var(--accent);
+  border-radius: var(--radius);
+}
+
+/* 分享预览弹层：正文等宽可滚动，长内容不撑破视口（对齐安卓 SharePreviewDialog）。 */
+.share-card {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.share-preview-text {
+  margin: 0 0 4px;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 「压缩前历史」只读视图（dispatch-r14 W-PIN）：原始条目列表（类型标签 / 角色 / 文本摘要），
+   只读、不渲染 HTML；弹层样式复用 .modal/.modal-card。 */
+.entries-card {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.entries-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.entries-head h2 {
+  margin: 0 0 4px;
+}
+
+.entries-list {
+  margin-top: 8px;
+  max-height: 52vh;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+.entries-status {
+  padding: 16px 0;
+  color: var(--fg-dim);
+  font-size: 13px;
+}
+
+.entry-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.entry-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.entry-type {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.entry-role {
+  color: var(--fg-dim);
+  font-size: 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
+.entry-id {
+  margin-left: auto;
+  color: var(--fg-dim);
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.entry-preview {
+  margin-top: 4px;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }

@@ -53,7 +53,7 @@ export function handleEvent(ev) {
       const item = messages.ensureAssistant(ev);
       item.streaming = true;
       messages.patchItem(item);
-      composer.setStreamingUi(true);
+      composer.setStreamingUi(true); sessions.applyLocalLiveStatus({ id: state.sessionId, status: "thinking", streaming: true, compacting: false });
       break;
     }
     case "text_delta": {
@@ -121,9 +121,9 @@ export function handleEvent(ev) {
       break;
     }
     case "status": {
-      const busy = ev.status === "starting" || ev.status === "running" || ev.status === "thinking" || ev.status === "compacting";
+      const busy = ev.status === "starting" || ev.status === "running" || ev.status === "thinking" || ev.status === "compacting" || ev.isStreaming === true || ev.isCompacting === true;
       net.setConn(busy ? "busy" : "", busy ? `状态：${ev.status}` : "空闲");
-      composer.setStreamingUi(busy); // 细粒度：只 patch 当前会话行徽标 + 所属组头绿点（不整表重拉）
+      composer.setStreamingUi(busy); // 细粒度：只 patch 当前会话行徽标 + 所属组头蓝转圈（不整表重拉）
       sessions.applyLocalLiveStatus({ id: state.sessionId, status: ev.status ?? (busy ? "running" : "idle"), streaming: busy, compacting: ev.isCompacting === true });
       break;
     }
@@ -227,7 +227,7 @@ export async function start() {
   // 首屏三路并发：以前是 csrf → models → sessions 串行，实测 models 与 sessions 各 ~450 ms，
   // 串起来就是 1 s 多的「空态反复重排」，低端机/公网隧道路径下非常明显。
   showApp();
-  net.markAuthed(true);
+  net.markAuthed(true); net.connectGlobalStream();
   await Promise.all([net.loadCsrf(), composer.loadModels(), sessions.loadSessions()]);
   composer.loadCommands().catch(() => {});
   // 两件「新手友好」的事与主流程解耦：失败不挡聊天
@@ -247,7 +247,7 @@ export async function start() {
 async function logout() {
   // 即使 csrf 过期也要清本地状态
   await net.api(endpointPath("web-logout"), { method: "POST", body: {} }).catch(() => {});
-  net.stopStream();
+  net.stopStream(); net.stopGlobalStream();
   state.sessionId = null;
   state.csrf = null;
   store(STORE_KEYS.session, "");
@@ -330,8 +330,7 @@ async function boot() {
 export function bindLoginForm() {
   $("login-form").addEventListener("submit", net.login);
   $("btn-logout").addEventListener("click", async () => {
-    dialogs.closeAnchoredMenu();
-    await logout();
+    dialogs.closeAnchoredMenu(); await logout();
   });
 }
 
@@ -376,6 +375,7 @@ function linkModules() {
     newSessionIn: actions.newSessionIn,
     toggleGroupMenu: dialogs.toggleGroupMenu,
     toggleSessionMenu: dialogs.toggleSessionMenu,
+    toggleSessionSelection: dialogs.toggleSessionSelection,
   });
   composer.link({
     loadThinking: panels.loadThinking,

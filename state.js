@@ -44,6 +44,10 @@ export const STORE_KEYS = {
   streamingSendMode: "pi-hub.streamingSendMode",
   /** 抽屉工作区排序档（ui-r18 T3，X7）：`recent` / `interaction` / `size`，坏值回落 interaction。 */
   workspaceSort: "pihub.workspaceSort",
+  /** 固定会话（dispatch-r14 W-PIN）：有序 id 列表，JSON 数组；对齐安卓 prefs pinnedSessions。 */
+  pinnedSessions: "pihub.pinnedSessions",
+  /** 固定工作区（dispatch-r14 W-PIN）：有序归一化 cwd 列表，JSON 数组；对齐安卓 prefs pinnedWorkspaces。 */
+  pinnedWorkspaces: "pihub.pinnedWorkspaces",
 };
 
 /** sessionStorage：上次是否已登录（只为决定首帧画哪屏）。 */
@@ -173,6 +177,15 @@ export const state = {
   /** 上一次抽屉渲染的组序（path 列表）：作为三档的「上一版相对位置」平手兜底（新组不插队）。 */
   workspaceOrder: [],
   /**
+   * 固定会话 / 固定工作区（dispatch-r14 W-PIN，本地 prefs 语义）：有序列表，抽屉按它稳定置顶。
+   * 启动时由 sessions.js#loadPinnedPrefs 从 localStorage 的 [STORE_KEYS.pinnedSessions] /
+   * [STORE_KEYS.pinnedWorkspaces] 读入；坏值由 pins.js#parsePinned 吃掉（回空表不崩）。
+   */
+  pinnedSessions: [],
+  pinnedWorkspaces: [],
+  /** 「压缩前历史」只读视图状态（dispatch-r14 W-PIN；entries-view.js）：null = 关闭。 */
+  sessionEntries: null,
+  /**
    * registry 的 live 会话快照（`/v1/sessions?live=1`）：折叠组头的活跃绿点用它判，
    * 不能用已载入列表行 —— 首屏只载 40 行，活会话可能落在窗口外。
    */
@@ -220,6 +233,10 @@ export const state = {
   stream: null,
   /** 链路是否活着（`onState("open")` 为真）：断线期间才打 `/lease` 续租。 */
   streamUp: false,
+  /** 全局事件流（`GET /v1/events`，dispatch-r13 U4/W-LIVE）的 SSE 控制器：与会话流分开，无 seq/回放。 */
+  globalStream: null,
+  /** 全局事件流是否活着：`live_sessions/session_live` 实时推送；不可用时由 10s 快照轮询兜底。 */
+  globalStreamUp: false,
   /**
    * 当前会话是否「只读打开中」（peek-mode-r1：`detail` 说不能连 /events）。
    * 发送成功（服务端 `claimed:true`）时据此决定要不要弹「已接管」—— 已经实时/桌面 attach 时不弹。
@@ -248,6 +265,21 @@ export const state = {
    * 上下文菜单（dialogs）写它，本轮操作行的「朗读/停止」文案（messages）读它 —— 跨模块共享，所以放在这里。
    */
   speakingItem: null,
+  /**
+   * 会话多选（D11，dispatch-r14 W-MULTI）：`sessionSelection` = 抽屉处于多选态，
+   * `selectedSessionIds` = 选中的会话 id，`sessionSelectionCwd` = 「全选」范围（进入多选时那一行所属工作区）。
+   */
+  sessionSelection: false,
+  selectedSessionIds: new Set(),
+  sessionSelectionCwd: "",
+  /**
+   * 轮次多选（D11，dispatch-r14 W-MULTI）：`turnSelection` = 会话内多选态，
+   * `selectedTurnKeys` = 选中的轮 key（本轮首条消息身份，见 selection-model.js#itemIdentity），
+   * `turnSelectionSessionId` = 开选时的会话 id（换会话后旧 key 失效，自动退出）。
+   */
+  turnSelection: false,
+  selectedTurnKeys: new Set(),
+  turnSelectionSessionId: null,
 };
 
 export function store(key, value) {

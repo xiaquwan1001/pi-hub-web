@@ -123,6 +123,62 @@ function fileUrl(path, { download = false } = {}) {
   return `${endpointPath("files")}?path=${encodeURIComponent(String(path ?? ""))}${download ? "&download=1" : ""}`;
 }
 
+// ---------- DOM：输入区 / 行内编辑共用的附件卡片 ----------
+
+/**
+ * 点一张输入区/编辑框里的附件卡片：图片（本地 data URL 或已上传路径）→ 全屏查看器；
+ * 文档/其它 → 右侧预览面板（不可预览时面板内给明确文案/下载入口）。
+ * 与已发送消息卡片（`createCard` 的 click）同一套入口，不另开第二套交互。
+ * @param {{name: string, path?: string|null, src?: string}} att
+ */
+export function openDraftAttachment(att) {
+  if (att?.src || attachmentKind(att?.path) === "image") openImageViewer(att);
+  else void openAttachmentPreview(att);
+}
+
+/**
+ * 渲染输入区附件卡片（`composer.js#renderAttachments` 与 `inline-edit.js` 共用）：
+ * 每颗 = 可点主体（缩略图/文件名，点开走 `openDraftAttachment`）+ 右侧 ✕ 移除（回调 `onRemove(index)`）。
+ * @param {HTMLElement} host 卡片容器（空行/全空时 `hidden=true`）
+ * @param {Array<{name: string, path?: string|null, src?: string}>} list
+ * @param {{ onRemove: (index: number) => void }} handlers
+ */
+export function renderDraftAttachments(host, list, { onRemove }) {
+  host.textContent = "";
+  list.forEach((att, index) => {
+    const name = att?.name || basenameOf(att?.path) || "附件";
+    const chip = document.createElement("span");
+    chip.className = "chip attach-chip";
+    chip.dataset.index = String(index);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "chip-open";
+    open.title = att?.path ?? name;
+    open.setAttribute("aria-label", `查看附件 ${name}`);
+    if (att?.src) {
+      const thumb = document.createElement("img");
+      thumb.src = att.src;
+      thumb.alt = "";
+      open.append(thumb);
+    }
+    const label = document.createElement("span");
+    label.className = "chip-name";
+    label.textContent = name;
+    open.append(label);
+    open.addEventListener("click", () => openDraftAttachment(att));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "chip-remove";
+    remove.textContent = "✕";
+    remove.title = "移除附件";
+    remove.setAttribute("aria-label", `移除附件 ${name}`);
+    remove.addEventListener("click", () => onRemove(index));
+    chip.append(open, remove);
+    host.append(chip);
+  });
+  host.hidden = !list.length;
+}
+
 // ---------- DOM：卡片列表 ----------
 
 /** 卡片容器（懒建，**一定插在正文气泡之前** = 用户口径「卡片在气泡之上」）。 */
@@ -243,19 +299,29 @@ export function closeAttachmentPreview() {
 export function closeImageViewer() {
   $("image-viewer").hidden = true;
   $("image-viewer-img").removeAttribute("src");
+  $("image-viewer-download").hidden = true;
 }
 
-/** 点图片卡：全屏查看器（缩略图之外的原图；`Esc` / × / 点背景关闭）。 */
+/**
+ * 点图片卡：全屏查看器（缩略图之外的原图；`Esc` / × / 点背景关闭）。
+ * 查看器左上角带「下载」入口：已上传路径走 `/v1/files?path=…&download=1`，
+ * 输入区本地图片（`att.src` = data URL）直接存下这张缩略图（尚无服务端路径）。
+ * 既没路径也没 `src`（老客户端 `📎 name`）⇒ 退回预览面板的「只有文件名」文案。
+ */
 export function openImageViewer(att) {
   bindUiOnce();
   const viewer = $("image-viewer");
   const img = $("image-viewer-img");
-  if (!att.path) {
+  const link = $("image-viewer-download");
+  if (!att?.src && !att?.path) {
     void openAttachmentPreview(att);
     return;
   }
-  img.src = fileUrl(att.path);
+  img.src = att.src || fileUrl(att.path);
   img.alt = att.name;
+  link.href = att.src || fileUrl(att.path, { download: true });
+  link.setAttribute("download", att.name || basenameOf(att.path));
+  link.hidden = false;
   viewer.hidden = false;
 }
 
@@ -293,7 +359,7 @@ export async function openAttachmentPreview(att) {
   body.textContent = "";
   panel.hidden = false;
   if (!att.path) {
-    body.append(noteEl("这条附件只有文件名，没有可预览的路径。"));
+    body.append(noteEl("这条附件只有文件名，没有可预览或下载的路径。"));
     return;
   }
   body.append(noteEl("读取中…"));
@@ -314,8 +380,9 @@ export async function openAttachmentPreview(att) {
   }
   body.textContent = "";
   if (status === 403) {
-    // 服务端边界：`UPLOAD_DIR` 子树对 cookie 可用，会话 cwd 根只认主令牌/设备令牌（src/files.mjs）
-    body.append(noteEl("这类路径需要设备令牌，无法在网页预览。"));
+    // 服务端边界：`UPLOAD_DIR` 子树对 cookie 可用，会话 cwd 根只认主令牌/设备令牌（src/files.mjs）。
+    // 下载走同一条路由、同一道身份边界 ⇒ 403 不仅不能预览，**也下载不了**（明确写出原因，不给假入口）。
+    body.append(noteEl("这类路径需要设备令牌，无法在网页预览或下载。"));
     body.append(noteEl(att.path, "attach-preview-path"));
     return;
   }

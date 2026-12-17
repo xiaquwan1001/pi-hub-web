@@ -759,20 +759,28 @@ export function bindMessages() {
       toast("复制失败（浏览器不允许）");
     }
   });
-  // toggle 不冒泡，但捕获阶段仍会经过祖先：记下用户手动开关过思考块 / 工具卡。
-  // `dataset.auto` 是 setDetailsOpen() 打的标记，记的是程序化改动的**目标开合值**
-  // （`"1"` 展开 / `"0"` 收起 / `"fold"` = 「收起全部过程」）；只有当前 open 等于目标值，这次 toggle 才是
-  // 那笔程序化改动的回声（消费掉、不算用户意图）；否则标记已过期，按用户手动记账（真实点击不被旧标记吞掉）。
+  // toggle 捕获阶段：用户意图只认真实点击（`userToggle`）；程序化翻转靠 `dataset.auto`（目标开合值）
+  // + `autoPending`（同 tick 连翻排队的 toggle 数）逐个消费，不把回声误记成用户手动（dispatch-r13 U3）。
+  $("messages").addEventListener("click", (event) => {
+    const block = event.target instanceof Element ? event.target.closest("summary")?.parentElement : null;
+    if (block?.classList?.contains("thinking-block") || block?.classList?.contains("tool-card") || block?.classList?.contains("process-group")) block.dataset.userToggle = "1";
+  }, true);
   $("messages").addEventListener(
     "toggle",
     (event) => {
       const block = event.target;
       const isFold = block?.classList?.contains("thinking-block") || block?.classList?.contains("tool-card") || block?.classList?.contains("process-group");
       if (!isFold) return;
+      const userToggle = block.dataset.userToggle === "1";
+      delete block.dataset.userToggle;
       const auto = block.dataset.auto ?? "";
-      if (auto) {
+      const pendingRaw = Number(block.dataset.autoPending ?? "0");
+      const pending = Number.isFinite(pendingRaw) && pendingRaw > 0 ? pendingRaw : 0;
+      if (auto || pending > 0) {
         delete block.dataset.auto;
-        if (isAutoToggleEcho(auto, block.open)) {
+        if (pending > 1) block.dataset.autoPending = String(pending - 1); else delete block.dataset.autoPending;
+        // 程序化回声（含连翻排队的多个 toggle）一律不记用户意图；真实点击以 userToggle 为准。
+        if (!userToggle && (pending > 0 || isAutoToggleEcho(auto, block.open))) {
           if (auto === "fold") compensateFold(block); // R3：收起全部过程与手动开合同一条补偿通道
           return;
         }

@@ -43,6 +43,7 @@ import {
 import { groupPageOf, historyTsFloor, searchClearVisible, setGroupPage } from "./model-view.js";
 import { WORKSPACE_PAGE_SIZE, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
+import { parsePinned } from "./pins.js";
 import { applyLiveEvent, applyLiveSnapshot, applyLocalSessionStatus, patchDrawerLive } from "./live-status.js";
 import {
   applyWorkspaceSortButton,
@@ -121,6 +122,48 @@ export function applyLocalLiveStatus(ev) {
   if (res.changed) patchDrawerLive(res);
 }
 
+/**
+ * 拉一次 `GET /v1/sessions?live=1` 全量快照并对账组头（dispatch-r13 U4 的无 SSE 兜底路径）。
+ * 与 SSE 的 `live_sessions` 帧同一口径（`applyLiveSnapshot` + `patchDrawerLive`），幂等：
+ * 相同快照第二次调用 `changed=false` 不碰 DOM。
+ */
+export async function refreshLiveSnapshot() {
+  try {
+    const liveData = await api(`${endpointPath("sessions-list")}?live=1`);
+    if (!Array.isArray(liveData?.sessions)) return false;
+    const res = applyLiveSnapshot(state, liveData.sessions);
+    if (res.changed) patchDrawerLive(res);
+    return res.changed;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 全局事件流不可用（`/v1/events` 404/连接失败）时的 10s 快照轮询兑底：
+ * 有当前会话 SSE 时全局帧也会随之到达，但这个兑底只看全局流可用标记（`state.globalStreamUp`）——
+ * 全局流活着就完全让位给它的 `session_live/live_sessions` 实时推送；登录前尚未建流也不轮询。
+ */
+const LIVE_POLL_MS = 10_000;
+let livePollTimer = null;
+function startLivePolling() {
+  if (typeof window === "undefined" || livePollTimer) return;
+  livePollTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (state.globalStreamUp) return;
+    if (!state.globalStream && !state.stream) return;
+    refreshLiveSnapshot().catch(() => {});
+  }, LIVE_POLL_MS);
+  if (typeof livePollTimer?.unref === "function") livePollTimer.unref();
+}
+
+/** 立即对账一次 live 快照（可见性回前台 / 窗口聚焦 / 只读打开会话后）：全局流活着也允许的重对账。 */
+export function kickLiveSnapshot() {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  if (!state.globalStream && !state.stream) return;
+  refreshLiveSnapshot().catch(() => {});
+}
+
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge, loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer;
@@ -154,6 +197,16 @@ export function link(deps) {
 export function loadWorkspaceSortMode() {
   state.workspaceSortMode = workspaceSortModeOf(store(STORE_KEYS.workspaceSort));
   return state.workspaceSortMode;
+}
+
+/**
+ * 固定会话 / 固定工作区（dispatch-r14 W-PIN）：从 localStorage 回放有序列表；坏值由 parsePinned
+ * 吃掉（回空表不崩、不清别的数据）。本地 prefs 语义，与安卓 Pins.kt 同口径。
+ */
+export function loadPinnedPrefs() {
+  state.pinnedSessions = parsePinned(store(STORE_KEYS.pinnedSessions));
+  state.pinnedWorkspaces = parsePinned(store(STORE_KEYS.pinnedWorkspaces));
+  return { pinnedSessions: state.pinnedSessions, pinnedWorkspaces: state.pinnedWorkspaces };
 }
 
 /** 切换下一档 + 写盘 + 重画抽屉（保搜索词与滚动位置，机制同 refreshSessionList）。 */
@@ -236,7 +289,12 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
       if (grew && typeof data?.truncated === "boolean") state.sessionTruncated = data.truncated;
       if (Number.isFinite(Number(data?.total))) state.sessionTotal = Number(data.total);
     }
-    if (Array.isArray(liveData?.sessions)) state.liveSessions = liveData.sessions;
+    if (Array.isArray(liveData?.sessions)) {
+      // U4：快照行补齐 live:true/liveness/lastStatus（`?live=1` 的 snapshot 行没有 `live` 字段），
+      // 与 SSE live_sessions 帧共用同一对账口径（也要把快照外的旧 live 行置假）。
+      const res = applyLiveSnapshot(state, liveData.sessions);
+      if (res.changed && older) patchDrawerLive(res);
+    }
     if (!older) lastLiveRelistAt = Date.now();
     // 非翻页（首屏/刷新）在这里重画；翻页的重画与复位在 finally 里同批做，见下。
     if (!older) renderDrawer();
@@ -447,6 +505,7 @@ export function applyPeek(peek) {
     note.hidden = !peek?.note;
   }
   // 「只读打开中」= 这次没连流：发送时的「已接管」提示只在这个状态下弹一次。
+  // 注意只停当前会话流：全局流（`/v1/events`）始终保留，只读会话也能实时收到全局帧。
   state.peeking = !peek?.follow;
   if (peek?.follow) {
     // 已经有流就不再起第二条：becomeLive 在已实时时只收提示行（两路 SSE 会让 seq 去重看到双源）
@@ -454,6 +513,8 @@ export function applyPeek(peek) {
     return;
   }
   stopStream();
+  // 只读/无流打开：主动对账一次 live 快照（组头蓝转圈不依赖点击活跃会话/整表重拉）。
+  kickLiveSnapshot();
 }
 
 /** 发送时被服务端认领（响应 `claimed:true`）：本端从现在起能收实时，接上流并收掉只读提示。
@@ -663,6 +724,7 @@ export function bindSessions() {
   $("btn-refresh").addEventListener("click", () => refreshSessionList());
   // ui-r18 T3（X7）：工作区排序三档（最近活跃 / 客户端交互 / 工作区体积）循环切换。
   loadWorkspaceSortMode();
+  loadPinnedPrefs();
   applyWorkspaceSortButton();
   $("btn-sort-workspaces").addEventListener("click", () => cycleWorkspaceSortMode());
   $("btn-new-session-toggle").addEventListener("click", () => setNewSessionOpen($("new-session").hidden));
@@ -709,6 +771,14 @@ export function bindSessions() {
   });
   // 初始化：按当前搜索值同步按钮显隐（页面重载/预填后按钮不会残留显示）
   syncSearchClear();
+  // dispatch-r13 U4：全局流不可用时的 live 快照轮询兑底 + 开页/聚焦/回前台对账。
+  startLivePolling();
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") kickLiveSnapshot();
+    });
+  }
+  if (typeof window !== "undefined") window.addEventListener("focus", () => kickLiveSnapshot());
 }
 
 /**

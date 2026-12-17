@@ -44,14 +44,16 @@ import {
 // 组内三态判据 `groupPageOf/groupHasOlderSessions` 同属分页纯函数面。
 // 直连叶子模块而不是经 model.js 转出 —— model.js 已顶 800 行模块门（见 web-modules S2）。
 import { groupHasOlderSessions, groupOlderLabel, groupPageOf, olderBannerVisible } from "./model-view.js";
-
+// D11（dispatch-r14 W-MULTI）：会话行多选态的视觉挂载（独立叶子模块，避免 drawer↔selection 成环）。
+import { decorateSessionRow } from "./selection-view.js";
+// dispatch-r14 W-PIN：固定会话/工作区在抽屉内稳定置顶（纯逻辑在 pins.js，对齐安卓 Pins.kt）。
+import { pinnedFirst } from "./pins.js";
 // 上行回调（打破 import 环）：这些函数住在更上层（会话生命周期 / 动作 / 弹层）的模块里，
 // 静态 import 会成环，改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
-let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu;
-
+let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection;
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
-  ({ openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu } = deps);
+  ({ openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection } = deps);
 }
 
 // ---------- 抽屉搜索：命中判据 + 有界补拉（dispatch-r2 lane W1） ----------
@@ -210,7 +212,7 @@ function groupSessions(sessions, workspaces = [], ctx = {}) {
       path,
       // 组头/新建会话用的 cwd：未分类组是空串，`workspaceHeader("")` 会给占位文案
       cwd: path,
-      rows: rows.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+      rows: pinnedFirst(rows.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), state.pinnedSessions, (row) => row.id),
       sessions: stat && Number.isFinite(Number(stat.sessions)) ? Number(stat.sessions) : null,
       live: stat && Number.isFinite(Number(stat.live)) ? Number(stat.live) : null,
       lastUsedAt: stat?.lastUsedAt ?? (newest ? new Date(newest).toISOString() : null),
@@ -401,7 +403,10 @@ function onSessionListClick(event) {
     return;
   }
   const item = target.closest(".session-item");
-  if (item) openSession(item.dataset.id);
+  if (!item) return;
+  // D11（dispatch-r14 W-MULTI）：多选态下单击 = 选中/取消（不打开会话，不抢其它语义）
+  if (state.sessionSelection) toggleSessionSelection(item.dataset.id);
+  else openSession(item.dataset.id);
 }
 
 /**
@@ -482,14 +487,14 @@ export function renderDrawer() {
   let activeGroups = [...splitSessions.active, ...splitHits.active, ...splitWorkspaceOnly.active];
   // 非搜索态把「/v1/workspaces 补出来的组头」并进同一套排序（三档 + 上一版组序兜底）；
   // 搜索态维持既有顺序（会话命中在前、工作区命中在后）。
-  if (!searching) activeGroups = sortWorkspaceGroups(activeGroups, sortCtx.mode, sortCtx);
+  if (!searching) activeGroups = pinnedFirst(sortWorkspaceGroups(activeGroups, sortCtx.mode, sortCtx), state.pinnedWorkspaces, (g) => g.path);
   const inactiveGroups = [...splitSessions.inactive, ...splitHits.inactive];
   // 非搜索态：首屏还没载入会话的 inactive 工作区也要在折叠段露面（组头数字取服务端 /v1/workspaces 口径）。
   if (!searching) {
     for (const group of inactiveWorkspaceGroups(state.workspaces, sessionGroups.map((g) => g.path))) {
       inactiveGroups.push(group);
     }
-    inactiveGroups.splice(0, inactiveGroups.length, ...sortWorkspaceGroups(inactiveGroups, sortCtx.mode, sortCtx));
+    inactiveGroups.splice(0, inactiveGroups.length, ...pinnedFirst(sortWorkspaceGroups(inactiveGroups, sortCtx.mode, sortCtx), state.pinnedWorkspaces, (g) => g.path));
   }
   const inactiveTotal = inactiveGroups.length;
   // subagent-hotzone-fix-r1：一级热区与当前排序同源（不再用独立 lastUsedAt 切片删当前排序在前的工作区）——
@@ -557,7 +562,9 @@ export function renderDrawer() {
     count.textContent = groupCollapsedText(groupTotal);
     // 组头状态槽位（dispatch-r12 §1.2c，固定 16px 槽位无条件占位）：活跃 ⇒ 蓝转圈；否则已完成未读 ⇒ 绿点；
     // 无状态空槽。旧「绿点闪烁表示活跃」已去掉（绿点只表示已完成且有未读）。
-    const indicator = groupIndicator(group, { readAtMs: state.readAt, currentId: state.sessionId });
+    // dispatch-r13 U4：整表渲染也必须喂完整 state（liveSessions/streaming/sessionId）：
+    // 只传 readAt/currentId 会丢 live 快照，活跃会话不在当前行窗口时首屏不亮蓝转圈。
+    const indicator = groupIndicator(group, state);
     const activeDot = document.createElement("span");
     activeDot.className =
       "group-live" + (indicator === "streaming" ? " streaming" : indicator === "unread" ? " unread" : "");
@@ -667,6 +674,7 @@ export function renderDrawer() {
       rowMore.title = `${name.textContent} 更多操作`;
       rowMore.setAttribute("aria-label", rowMore.title);
       item.dataset.id = row.id;
+      decorateSessionRow(item, { selecting: Boolean(state.sessionSelection), selected: state.selectedSessionIds.has(row.id) });
       item.append(body, rowMore);
       rows.append(item);
     }

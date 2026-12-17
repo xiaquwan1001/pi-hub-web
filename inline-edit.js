@@ -10,7 +10,7 @@ import { api, showError, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { optimisticUserItem } from "./echo.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
-import { splitAttachments } from "./attachments.js";
+import { splitAttachments, renderDraftAttachments } from "./attachments.js";
 import { rewindSessionAt } from "./actions.js";
 import { setStreamingUi } from "./composer.js";
 import { REWIND_BUSY_HINT, planInlineEdit, planInlineSubmit } from "./rewind-pending.js";
@@ -90,7 +90,8 @@ export function startInlineEdit(item) {
   // 同一时刻只允许一条消息处于编辑态：先恢复上一条
   if (active) cancelInlineEdit();
   const split = splitAttachments(target.text ?? "");
-  const attachments = split.attachments.map((att) => att.path).filter(Boolean);
+  // 既有附件按 `{name, path}` 保留（`path=null` 的是老客户端 `📎 name`：仍可点/可删，提交时按 `📎` 回拼）。
+  const attachments = split.attachments.map((att) => ({ name: att.name, path: att.path ?? null }));
 
   target.editing = true;
   target.refs.bubble.hidden = true;
@@ -126,9 +127,20 @@ export function startInlineEdit(item) {
   sendBtn.className = "inline-edit-send";
   sendBtn.textContent = "发送";
   row.append(label, cancelBtn, sendBtn);
-  editor.append(textarea, row);
+  // dispatch-r13 U2：编辑框输入区里的附件卡片容器 —— 与底部发送框共用 `attachments.js#renderDraftAttachments`
+  // （可点预览 + ✕ 移除），不再只把附件存在 `edit.attachments` 里不显示/不可删。
+  const attachBox = document.createElement("div");
+  attachBox.className = "attachments inline-edit-attachments";
+  editor.append(textarea, attachBox, row);
 
-  const edit = { item: target, entryId: plan.entryId, sessionId: state.sessionId, editor, textarea, sendBtn, cancelBtn, attachments };
+  const edit = { item: target, entryId: plan.entryId, sessionId: state.sessionId, editor, textarea, sendBtn, cancelBtn, attachments, attachBox };
+  const renderEditAttachments = () => renderDraftAttachments(edit.attachBox, edit.attachments, {
+    onRemove: (index) => {
+      edit.attachments.splice(index, 1);
+      renderEditAttachments();
+    },
+  });
+  renderEditAttachments();
   active = edit;
 
   cancelBtn.addEventListener("click", () => cancelInlineEdit());
@@ -157,8 +169,9 @@ export function startInlineEdit(item) {
         });
         const path = payload?.path;
         if (!path) continue;
-        edit.attachments.push(path);
-        textarea.value = `${textarea.value}${textarea.value ? "\n\n" : ""}[附件] ${path}`;
+        // 新上传的附件以卡片出现在编辑框输入区（不再把 `[附件] path` 裸文本拼进 textarea）
+        edit.attachments.push({ name: payload?.name ?? file.name, path });
+        renderEditAttachments();
       } catch (err) {
         toast(`上传失败：${err.message}`);
       }
@@ -180,8 +193,16 @@ export async function submitInlineEdit() {
   if (!edit) return false;
   const raw = edit.textarea.value;
   const split = splitAttachments(raw);
-  const parsedAttachments = split.attachments.map((att) => att.path).filter(Boolean);
-  const allAttachments = [...new Set([...(edit.attachments ?? []), ...parsedAttachments])];
+  // 提交时的附件 = 编辑区剩下的卡片 + 正文里手打的 `[附件]` 尾注（同路径去重：卡片先、尾注后）。
+  const parsedAttachments = split.attachments.map((att) => ({ name: att.name, path: att.path ?? null }));
+  const allAttachments = [];
+  const seenAttachments = new Set();
+  for (const att of [...(edit.attachments ?? []), ...parsedAttachments]) {
+    const key = att.path ?? `📎 ${att.name}`;
+    if (seenAttachments.has(key)) continue;
+    seenAttachments.add(key);
+    allAttachments.push(att);
+  }
   const plan = planInlineSubmit({
     edit,
     sessionId: state.sessionId,
@@ -207,7 +228,9 @@ export async function submitInlineEdit() {
     return false;
   }
   const bodyText = split.text.trim();
-  const finalText = [bodyText, ...allAttachments.map((path) => `[附件] ${path}`)].filter(Boolean).join("\n\n");
+  const finalText = [bodyText, ...allAttachments.map((att) => (att.path ? `[附件] ${att.path}` : `📎 ${att.name}`))]
+    .filter(Boolean)
+    .join("\n\n");
   edit.sendBtn.disabled = true;
   edit.cancelBtn.disabled = true;
   const done = await rewindSessionAt({ id: edit.sessionId ?? state.sessionId, entryId: plan.entryId });

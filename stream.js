@@ -31,6 +31,8 @@ export const RECONNECT_MAX_MS = CONNECTION.reconnect.maxMs;
  * @param {string} options.url 事件流端点（不含查询串；`since` 由控制器拼上去）
  * @param {number} [options.since] 初始游标（= 已应用的最大 seq；0 = 从边界帧开始）
  * @param {string|null} [options.epoch] 本地记住的 seq 命名空间（上次 `live` 的 epoch）
+ * @param {boolean} [options.sinceQuery] 是否在 URL 后拼 `?since=<cursor>`（默认 true；全局 `/v1/events`
+ *   无 since/seq，传 false 保持端点原样）
  * @param {Function} options.EventSourceImpl EventSource 构造器（浏览器传 `EventSource`）
  * @param {Function} [options.setTimeoutImpl] 定时器（注入为了离线测试）
  * @param {Function} [options.clearTimeoutImpl]
@@ -48,6 +50,7 @@ export function createStream({
   url,
   since = 0,
   epoch = null,
+  sinceQuery = true,
   EventSourceImpl,
   setTimeoutImpl = (fn, ms) => setTimeout(fn, ms),
   clearTimeoutImpl = (id) => clearTimeout(id),
@@ -174,7 +177,7 @@ export function createStream({
     awaitLive = cursor === 0;
     onState("connecting");
     // 不用 EventSource 的内置重连：它把 URL 里的 `since` 原样重发，游标只能自己管。
-    const es = new EventSourceImpl(`${url}?since=${cursor}`);
+    const es = new EventSourceImpl(sinceQuery ? `${url}?since=${cursor}` : url);
     source = es;
     lastFrameAt = Date.now();
     scheduleWatchdog();

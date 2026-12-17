@@ -15,6 +15,13 @@ import { resetToEmptyView } from "./session-delete.js";
 import { endpointPath } from "./protocol-path.js";
 import { forkSession, renameSession, resetSessionView } from "./actions.js";
 import { cancelInlineEdit, startInlineEdit } from "./inline-edit.js";
+// D11（dispatch-r14 W-MULTI）：消息菜单「选择此轮」→ 轮次多选态；工具条/预览面板绑定在这里接入（app.js 不动）。
+import { bindSelection, startTurnSelection } from "./selection.js";
+// drawer.js 的行单击回调由 app.js 从 dialogs 取（app.js 撞 400 行门，不新增 import 行）。
+export { toggleSessionSelection } from "./selection.js";
+import { turnKeyOfItem } from "./selection-model.js";
+// dispatch-r14 W-PIN：固定工作区（本地 prefs 有序列表，纯逻辑/文案在 pins.js）。
+import { pinSessionMenuLabel, pinWorkspaceMenuLabel, serializePinned, togglePinned } from "./pins.js";
 import {
   inactiveMenuLabel,
   menuPlacement,
@@ -57,7 +64,7 @@ function ensureCtxMenu() {
 }
 
 function msgMenuItems(item) {
-  // 文案对齐安卓（`messageMenuActions`）：复制全文 / 朗读 / 分叉会话 / 回滚 / 用量统计
+  // 文案对齐安卓（`messageMenuActions`）：复制全文 / 朗读 / 分叉会话 / 回滚 / 用量统计 / 选择此轮
   const items = [{ act: "copy", label: "复制全文" }];
   if (item.role === "assistant") {
     const speaking = state.speakingItem === item;
@@ -68,6 +75,8 @@ function msgMenuItems(item) {
     items.push({ act: "rewind", label: "回滚并编辑这条" });
   }
   if (item.usage) items.push({ act: "usage", label: "用量统计" });
+  // D11（dispatch-r14 W-MULTI）：选择此轮（对齐安卓 messageMenuActions 的 `onSelectTurn != null` 项）
+  if (turnKeyOfItem(item, state.items)) items.push({ act: "selectTurn", label: "选择此轮" });
   return items;
 }
 
@@ -192,6 +201,10 @@ export async function runMsgAction(act, item) {
   }
   if (act === "rewind") {
     await rewindTo(item);
+    return;
+  }
+  if (act === "selectTurn") {
+    startTurnSelection(item);
     return;
   }
   if (act === "usage") {
@@ -339,7 +352,18 @@ export function toggleGroupMenu(anchor) {
   const inactiveBtn = $("btn-group-inactive");
   inactiveBtn.hidden = !groupMenuCwd;
   inactiveBtn.textContent = inactiveMenuLabel(inactive);
+  syncGroupMenuPin();
   openMenuAt(menu, anchor);
+}
+
+/** dispatch-r14 W-PIN：固定工作区菜单文案（文案随 state.pinnedWorkspaces 切换；未分类空 cwd 不可固定）。 */
+function syncGroupMenuPin() {
+  const btn = $("btn-pin-workspace");
+  if (!btn) return;
+  const path = groupMenuCwd ? normalizeWorkspacePath(groupMenuCwd) : "";
+  btn.hidden = !path;
+  btn.disabled = !path;
+  btn.textContent = pinWorkspaceMenuLabel(Boolean(path && state.pinnedWorkspaces.includes(path)));
 }
 
 /** 会话行 ⋮ 当前指向的会话 id（抽屉重画后锚点会换新，选择存这里不掉）。 */
@@ -359,7 +383,16 @@ export function toggleSessionMenu(anchor, id) {
   }
   sessionMenuId = id ?? null;
   syncSessionMenuInactive();
+  syncSessionMenuPin();
   openMenuAt(menu, anchor);
+}
+
+/** dispatch-r14 W-PIN：固定会话菜单文案（目标在 state.pinnedSessions 里 ⇒ 取消固定会话）。 */
+function syncSessionMenuPin() {
+  const btn = $("btn-pin-session");
+  if (!btn) return;
+  const id = sessionMenuTarget();
+  btn.textContent = pinSessionMenuLabel(Boolean(id && state.pinnedSessions.includes(id)));
 }
 
 /**
@@ -484,6 +517,22 @@ export async function toggleWorkspaceInactive() {
   toast(inactive ? `已将「${cwd}」标记为不活跃` : `已取消「${cwd}」的不活跃标记`);
 }
 
+/**
+ * 工作区组头 ⋮ 的「固定工作区 / 取消固定工作区」（dispatch-r14 W-PIN）：有序列表写回 localStorage
+ * 并立刻重画抽屉（新固定追加末尾；不存在/重命名过的旧固定项由 pinnedFirst 当普通项忽略）。
+ */
+export function toggleWorkspacePin() {
+  const cwd = groupMenuCwd;
+  closeAnchoredMenu();
+  const path = cwd ? normalizeWorkspacePath(cwd) : "";
+  if (!path) return;
+  const next = togglePinned(state.pinnedWorkspaces, path);
+  state.pinnedWorkspaces = next;
+  store(STORE_KEYS.pinnedWorkspaces, serializePinned(next));
+  renderDrawer();
+  toast(next.includes(path) ? "已固定工作区" : "已取消固定工作区");
+}
+
 export function toggleGroupCollapsed() {
   const cwd = groupMenuCwd;
   closeAnchoredMenu();
@@ -593,6 +642,7 @@ export function bindDialogs() {
   // 组头 ⋮ 菜单（与顶栏 ⋯ 同一个 openMenuAt 定位器）
   $("btn-group-toggle").addEventListener("click", toggleGroupCollapsed);
   $("btn-group-inactive").addEventListener("click", () => toggleWorkspaceInactive());
+  $("btn-pin-workspace").addEventListener("click", () => toggleWorkspacePin());
   $("btn-group-delete").addEventListener("click", () => deleteWorkspace());
   $("scrim").addEventListener("click", closeDrawer);
   // 键盘：Esc 关「更多」菜单 / 窄屏抽屉；Ctrl(⌘)+K 直接跳到会话搜索
@@ -629,4 +679,6 @@ export function bindDialogs() {
     closeAnchoredMenu();
     await renameSession();
   });
+  // D11（dispatch-r14 W-MULTI）：多选工具条按钮 + 分享预览面板 + 轮次多选单击捕获（app.js 的 wire 不改）
+  bindSelection();
 }
