@@ -1,6 +1,6 @@
 {
   "package": "pi-hub-protocol",
-  "packageVersion": "1.6.0",
+  "packageVersion": "1.7.0",
   "protocolVersion": 1,
   "contractSha256": "c22fbb68429f1aca9d4956399b8ba4d0132884cc1d7246eab4749940438d05a1"
 }
