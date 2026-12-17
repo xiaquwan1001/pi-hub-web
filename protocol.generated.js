@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 366a6a9e149f4a8cc4300671f33fe90aef23a493b6c3a05096d80d2f70b76416）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 c22fbb68429f1aca9d4956399b8ba4d0132884cc1d7246eab4749940438d05a1）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -202,6 +202,7 @@ export const ENDPOINTS = Object.freeze({
   "sessions-create": Object.freeze({ method: "POST", path: "/v1/sessions", auth: "device" }),
   "workspaces": Object.freeze({ method: "GET", path: "/v1/workspaces", auth: "device" }),
   "workspaces-inactive": Object.freeze({ method: "POST", path: "/v1/workspaces/inactive", auth: "device" }),
+  "session-inactive": Object.freeze({ method: "POST", path: "/v1/sessions/:id/inactive", auth: "device" }),
   "subagents": Object.freeze({ method: "GET", path: "/v1/subagents", auth: "device" }),
   "subagent-steer": Object.freeze({ method: "POST", path: "/v1/subagents/:runId/steer", auth: "device" }),
   "handoff-capability": Object.freeze({ method: "GET", path: "/v1/handoff", auth: "device" }),

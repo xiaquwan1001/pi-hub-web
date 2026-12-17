@@ -419,7 +419,11 @@ body.creating-session .group-new {
 
 .live-slot {
   flex: none;
-  /* 2026-12-13 WG：从会话操作条搬进侧边栏全局区 ⇒ 不再需要 sticky 贴右端 / 遮住滚动内容的底色。 */
+  /* dispatch-r12 §1.2d：活跃会话数气泡与搜索框同一行并列（搜索框 flex:1、气泡不换行）。
+     hidden 时显式 display:none（否则 inline-flex 显式 display 会盖过 UA hidden 规则）。 */
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
   font-size: 11px;
   color: var(--fg-dim);
   border: 1px dashed var(--line);
@@ -428,6 +432,10 @@ body.creating-session .group-new {
   cursor: pointer;
   white-space: nowrap;
   touch-action: manipulation;
+}
+
+.live-slot[hidden] {
+  display: none;
 }
 
 .live-slot.full {
@@ -545,12 +553,55 @@ body.creating-session .group-new {
 
 .live-menu-item {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  /* dispatch-r12 U1：行容器是 div（里面是「打开会话」+「回收槽位」两颗兄弟按钮，不能 button 套 button） */
+  padding: 0 4px 0 0;
 }
 
 .live-menu-item.active {
   background: var(--accent-dim);
+}
+
+.live-menu-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 10px 6px 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* 「回收槽位」：行尾小胶囊（点它只回收槽位、不打开会话） */
+.live-menu-reclaim {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.live-menu-reclaim:hover:not(:disabled),
+.live-menu-reclaim:focus-visible {
+  color: var(--fg);
+  background: var(--bg-raise);
+}
+
+.live-menu-reclaim:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .live-menu-item .live-dot {
@@ -1059,6 +1110,81 @@ body.creating-session .group-new {
 
 .msg-tools button[hidden] {
   display: none;
+}
+
+/* 行内编辑框（dispatch-r12 §1.2e）：用户气泡原地变编辑框（预填原文），右侧 📎 / 取消 / 发送。 */
+.msg.user .msg-inline-edit {
+  width: min(88%, 720px);
+  max-width: 88%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+}
+
+.msg-inline-edit .inline-edit-input {
+  width: 100%;
+  min-height: 44px;
+  resize: vertical;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.msg-inline-edit .inline-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.msg-inline-edit .inline-edit-attach {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-right: auto;
+  border-radius: 8px;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+
+.msg-inline-edit .inline-edit-attach:hover {
+  color: var(--fg);
+  background: var(--bg-raise);
+}
+
+.msg-inline-edit .inline-edit-cancel,
+.msg-inline-edit .inline-edit-send {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.msg-inline-edit .inline-edit-send {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.msg-inline-edit .inline-edit-cancel:disabled,
+.msg-inline-edit .inline-edit-send:disabled {
+  opacity: 0.55;
+  cursor: progress;
 }
 
 /* 消息操作不再常显：复制/分叉/用量走气泡上的右键 / 长按上下文菜单（见 .ctx-menu）。
@@ -1798,7 +1924,7 @@ body.creating-session .group-new {
   line-height: 1.45;
 }
 
-/* web-layout-r1 §2 E：输入框与控件**同一行**（原来控件自己一行 ⇒ 输入区白吃两行高度）。
+/* dispatch-r12 §1.2d：输入框在左侧占剩余宽度，右侧控件上下两行三列对齐（同一 grid 两行 ⇒ 同列等宽/边对齐）。
    `min-width: 0` 是窄屏不横溢的关键：输入框吃掉剩余宽度，不给行一个内容固有宽度。 */
 .composer-row {
   display: flex;
@@ -1810,6 +1936,47 @@ body.creating-session .group-new {
 .composer-row textarea {
   flex: 1 1 auto;
   min-width: 84px;
+}
+
+.composer-controls {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 132px) 34px minmax(0, 112px);
+  grid-auto-rows: auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.composer-controls > * {
+  min-width: 0;
+}
+
+.composer-controls .select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  flex: none;
+}
+
+.composer-controls .icon-btn.file {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 0;
+}
+
+.composer-send-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.composer-send-cell .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: 13px;
 }
 
 /* 紧凑下拉：宽度封顶 + 下限（用户 2026-12-14 报项「模型/思考强度文字被遮挡」）。
@@ -1841,6 +2008,21 @@ body.creating-session .group-new {
 
   .composer-row textarea {
     min-width: 0;
+  }
+
+  .composer-controls {
+    grid-template-columns: minmax(0, 84px) 30px minmax(0, 88px);
+    gap: 4px;
+  }
+
+  .composer-send-cell .btn {
+    font-size: 12px;
+    padding: 8px 3px;
+  }
+
+  .composer-controls .sendmode {
+    padding: 8px 4px;
+    font-size: 12px;
   }
 }
 
@@ -2109,12 +2291,13 @@ body.creating-session .group-new {
 /* search-clear-r1（PLAN §1）：搜索框容器占满抽屉头剩余宽度；右侧「一键清空」× 只在搜索词非空时显示
    （hidden 由 sessions.js#syncSearchClear 按 model-view.js#searchClearVisible 同步）。 */
 .drawer-head .search-box {
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
 }
 
-/* 输入框右侧给 × 留位，文字不压在按钮下 */
+/* 输入框右侧给 × 留位，文字不压在按钮下；× 相对 .search-box 定位（气泡并列后不再贴抽屉右端） */
 .drawer-head .search-box input {
   padding-right: 40px;
 }
@@ -2129,7 +2312,7 @@ body.creating-session .group-new {
 /* 一键清空 ×：28×28 点击区（≥24px 触控下限），绝对定位在搜索框右端 */
 .search-clear {
   position: absolute;
-  right: 14px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   width: 28px;
@@ -2196,31 +2379,31 @@ body.creating-session .group-new {
   cursor: progress;
 }
 
-/* 工作区排序三档（ui-r18 T3 / dispatch-r9 R4）：从抽屉头搬到工作区列表开始处，
-   icon 旁常驻当前档文案（以前只有悬浮 tooltip 才看得到是哪一档）。 */
+/* dispatch-r12 §1.2d：排序/刷新/新建/设置合并为一行工具栏（在 #global-settings 内，表单展开在其下方）。 */
 .workspace-sort-row {
   flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 0;
+  border-bottom: none;
 }
 
+/* 排序键：§1.2d 去掉常驻「排序：…」长文案，仅图标（切换时短暂气泡提示当前档位）。 */
 .workspace-sort-row .sort-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 5px 8px;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg-raise);
   color: var(--fg-dim);
   font: inherit;
-  font-size: 12px;
-  text-align: left;
+  font-size: 14px;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -2236,13 +2419,6 @@ body.creating-session .group-new {
   flex: none;
   font-size: 14px;
   line-height: 1;
-}
-
-.workspace-sort-row #sort-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @keyframes drawer-refresh-spin {
@@ -2273,22 +2449,17 @@ body.creating-session .group-new {
   border-bottom: 1px solid var(--line);
 }
 
-.global-settings-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .global-settings-btn {
-  flex: 1 1 auto;
+  /* 同一工具栏行四项：[新建会话][排序][刷新][设置]（设置按内容宽收紧） */
+  flex: 0 0 auto;
   min-width: 0;
+  height: 30px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
   color: var(--fg);
-  padding: 7px 10px;
-  font-size: 13px;
+  padding: 0 10px;
+  font-size: 12px;
   font-family: inherit;
   cursor: pointer;
   touch-action: manipulation;
@@ -2376,15 +2547,41 @@ body.creating-session .group-new {
   display: inline;
 }
 
-/* 组头活跃标识（用户反馈 3）：工作区里有 live / 正在生成的会话时点一颗绿点，折叠后也看得见。 */
+/* 组头状态槽位（dispatch-r12 §1.2c，双端统一）：固定 16px 槽位，无状态空槽（不挤动标题与右侧控件）。
+   - .streaming = 有活跃（active/生成中）会话 ⇒ 蓝色加载转圈（绝不用绿点表示活跃）；
+   - .unread = 无活跃、但有已完成未读（每工作区最新一条）⇒ 绿色圆点；
+   旧「工作区活跃绿点闪烁」（mark-pulse）已去掉。 */
 .group-title .group-live {
   flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.group-title .group-live::before {
+  content: "";
+  display: block;
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  background: transparent;
+}
+
+.group-title .group-live.unread::before {
   background: var(--ok);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 20%, transparent);
-  animation: mark-pulse 1.6s ease-in-out infinite;
+}
+
+.group-title .group-live.streaming::before {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  background: transparent;
+  border: 1.5px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mark-spin 0.9s linear infinite;
 }
 
 /* 折叠＝整块不占高度（不是 visibility/高度动画），列表无缝缩短 */
@@ -2571,6 +2768,14 @@ body.creating-session .group-new {
   font-weight: 600;
 }
 
+/* 会话级「不活跃」标记（dispatch-r12 U1；只给 inactive && !live 行）：虚线淡色，与 live 绿实线一眼可分 */
+.badge.inactive {
+  border-style: dashed;
+  border-color: var(--line);
+  color: var(--fg-dim);
+  opacity: 0.85;
+}
+
 /* 会话行血缘徽标（r6-compat C-W）：父「⇄ 交棒自 <id>」/ 子「⇄ 交棒给 N」。
  * 一行小 chip，不抢名称那一行；`source:"pi"` 的边带「（TUI）」（样式只弱化成斜体区分，不改文案）。 */
 .session-lineage {
@@ -2639,31 +2844,6 @@ body.creating-session .group-new {
   font-size: 10px;
 }
 
-/* 会话行状态标记（对齐安卓抽屉 statusBadge）：进行中 = 蓝色细环转圈，完成未读 = 绿点。
-   基底（无 .streaming）= 绿点，对应安卓 UNREAD 的 6dp success 实心点；8px 是 web 的可点最小可见尺度。
-   只占一行首格，不抢 ⇢ ⋮ 的点击区。 */
-.session-mark {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-}
-
-/* 进行中 = 环不是点：安卓是 CircularProgressIndicator(12dp, 1.5dp, color = primary)，
-   这里同样用 --accent 描边 + 右边透明转圈（12px 半径对齐：margin-top 4 + 12/2 = 10 = 8/2 + 6，行首不跳）。 */
-.session-mark.streaming {
-  box-sizing: border-box;
-  width: 12px;
-  height: 12px;
-  margin-top: 4px;
-  background: transparent;
-  border: 1.5px solid var(--accent);
-  border-right-color: transparent;
-  animation: mark-spin 0.9s linear infinite;
-}
-
 @keyframes mark-spin {
   to {
     transform: rotate(360deg);
@@ -2687,15 +2867,17 @@ body.creating-session .group-new {
 }
 
 .drawer-foot {
-  border-top: 1px solid var(--line);
   flex: none;
 }
 
 /* 会话列表分页：被截断时抽屉底部的「加载更早」行（dispatch-r9 R1：整行可关，
-   隐藏单位是 `#load-older-row` 而不是按钮本身） */
+   隐藏单位是 `#load-older-row` 而不是按钮本身）。
+   dispatch-r12 U3：新建会话表单搬去顶部后 drawer-foot 只剩这一行 ⇒ 分隔线从 .drawer-foot 落到行本身，
+   隐藏时不再留一条空线。 */
 .load-older-row {
   display: flex;
   align-items: stretch;
+  border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 
@@ -2750,22 +2932,37 @@ body.creating-session .group-new {
   color: var(--fg);
 }
 
+/* dispatch-r12 U3：「新建会话（指定工作区）」从抽屉底部搬到全局设置行，与「设置」并排（同一颗按钮形状）。 */
 .new-session-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: 100%;
-  border: none;
+  gap: 4px;
+  width: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: transparent;
-  color: var(--fg-dim);
-  padding: 11px 14px;
-  font-size: 13px;
+  color: var(--fg);
+  padding: 0 8px;
+  font-size: 12px;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
   font-family: inherit;
+  touch-action: manipulation;
+}
+
+/* 长文案在很窄的抽屉里省略号收口，不把「设置」挤到下一行 */
+.new-session-toggle > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .new-session-toggle:hover,
+.new-session-toggle:focus-visible,
 .new-session-toggle[aria-expanded="true"] {
   color: var(--fg);
   background: var(--bg-raise);
@@ -2788,8 +2985,9 @@ body.creating-session .group-new {
   content: "▾";
 }
 
+/* 表单展开在全局设置行下方（`.global-settings` 自带 padding，不再叠一层）。 */
 .new-session {
-  padding: 0 10px 12px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2913,6 +3111,11 @@ body.creating-session .group-new {
   body.sidebar-collapsed .workspace-sort-row,
   body.sidebar-collapsed .session-list,
   body.sidebar-collapsed .drawer-foot {
+    display: none;
+  }
+
+  /* dispatch-r12 U3：活跃会话数徽标也在折叠态收起（入口只剩 rail 的 ＋ / ⚙） */
+  body.sidebar-collapsed .live-slot {
     display: none;
   }
 

@@ -302,7 +302,7 @@ function createUserTools(item) {
   row.className = "msg-tools";
   const defs = [
     { act: "copy", glyph: "⧉", label: "复制这条提问" },
-    { act: "rewind", glyph: "✎", label: "回到此处编辑（同会话回滚到这条提问之前并回填输入框）" },
+    { act: "rewind", glyph: "✎", label: "修改" },
   ];
   for (const def of defs) {
     const btn = document.createElement("button");
@@ -322,6 +322,7 @@ function buildItemEl(item) {
   wrap.className = `msg ${item.role}`;
 
   if (item.role === "user") {
+    item.editing = false;
     const bubble = document.createElement("div");
     bubble.className = "bubble md";
     const tools = createUserTools(item);
@@ -541,6 +542,8 @@ function ensureSysTag(item) {
 function patchUserItem(item) {
   const refs = item.refs;
   const wrap = item.el;
+  // dispatch-r12 §1.2e：行内编辑中不重画/不覆盖气泡（bubble 已隐藏、编辑框在 DOM 里）。
+  if (item.editing === true) return;
   const tag = notifyTagOf(item.text);
   if (!tag) {
     wrap?.classList.remove("tagged");

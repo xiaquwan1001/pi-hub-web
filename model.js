@@ -777,7 +777,7 @@ export {
   nativeHelpText,
   nativeModelListText,
 } from "./model-update.js";
-export { sessionIndicator, newestUnreadIdsByWorkspace } from "./model-status.js";
+export { LIVENESS_STATES, liveLivenessOf, rowIsBusy, sessionBadgeText, sessionIndicator, newestUnreadIdsByWorkspace } from "./model-status.js";
 // dispatch-r7 W1：`session_deleted` 帧的摘行口径（`model.js` 已顶 800 行门，实现搬进叶子模块）。
 export { SESSION_DELETED_NOTE, removeSessionRow } from "./model-delete.js";
 export {

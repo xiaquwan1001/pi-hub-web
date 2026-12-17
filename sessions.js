@@ -36,10 +36,11 @@ import {
   sessionTitle,
   setProcessFolded,
   touchRecentWorkspace,
+  workspaceSortLabel,
   workspaceSortModeOf,
   nextWorkspaceSortMode,
 } from "./model.js";
-import { groupPageOf, searchClearVisible, setGroupPage } from "./model-view.js";
+import { groupPageOf, historyTsFloor, searchClearVisible, setGroupPage } from "./model-view.js";
 import { WORKSPACE_PAGE_SIZE, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { applyLiveEvent, applyLiveSnapshot, applyLocalSessionStatus, patchDrawerLive } from "./live-status.js";
@@ -162,6 +163,8 @@ export function cycleWorkspaceSortMode() {
   store(STORE_KEYS.workspaceSort, next);
   applyWorkspaceSortButton();
   renderDrawer();
+  // dispatch-r12 §1.2d：排序键常驻长文案已去掉 ⇒ 切换时短暂气泡提示当前档位（约 1.5s 自动消失）。
+  toast(workspaceSortLabel(next), 1500);
   return next;
 }
 
@@ -257,6 +260,16 @@ export async function postWorkspaceInactive(path, inactive) {
   const normalized = normalizeWorkspacePath(path);
   if (!normalized) throw new Error("缺少工作区路径");
   return api(endpointPath("workspaces-inactive"), { method: "POST", body: { path: normalized, inactive: Boolean(inactive) } });
+}
+
+/**
+ * POST /v1/sessions/:id/inactive {inactive}（dispatch-r12 U1 / 契约 §1.1）：
+ * `inactive:true` = 写入会话级不活跃标记 + 停掉该会话 live 进程（只 stop 不删文件，回收槽位）；
+ * `inactive:false` = 删标记（复活；不 spawn，后面按原路径打开）。两边都幂等。
+ */
+export async function postSessionInactive(id, inactive) {
+  if (!id) throw new Error("缺少会话 id");
+  return api(endpointPath("session-inactive", { id }), { method: "POST", body: { inactive: Boolean(inactive) } });
 }
 
 /**
@@ -464,6 +477,12 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
     await postWorkspaceInactive(revivePath, false).catch(() => {});
     loadSessions().catch(() => {});
   }
+  // dispatch-r12 U1：会话级不活跃标记同理 —— 打开已标记的会话前先 POST session-inactive {inactive:false}
+  // 复活（否则会话带着标记被打开/重启后仍被跳过；失败不阻断打开，刷新列表把不活跃徽标摘掉）。
+  if (row?.inactive === true || (state.liveSessions ?? []).some((r) => r?.id === id && r?.inactive === true)) {
+    await postSessionInactive(id, false).catch(() => {});
+    loadSessions().catch(() => {});
+  }
   // 抽屉里没有这一行（刚建的空会话被隐藏 / 还没落盘）：消息落地后重拉一次列表（见 user_message）
   state.sessionRowMissing = !state.sessions.some((row) => row.id === id);
   // 草稿换成这条会话的副本（F7）：先把上一个键的输入落盘，再载入这里（新建的会话是空草稿）。
@@ -517,8 +536,11 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
 
   // 本地缓存先出内容（X5）：打开用过的会话不先白屏等网络；随后最新一页到了再合并覆盖。
   const cached = loadHistoryCache(id);
+  // 回放水位（dispatch-r12 U6）：先清成 0，历史到了按历史 `ts` 最大值重算（旧会话的水位不得带进来）
+  state.replayFloorMs = 0;
   if (cached.length) {
     state.historyRaw = cached;
+    state.replayFloorMs = historyTsFloor(state.historyRaw);
     state.items = historyToItems(state.historyRaw);
     renderMessages();
   }
@@ -543,6 +565,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
     state.historyNextBefore = hist?.nextBefore ?? oldestEntryId(state.historyRaw);
     state.historyHasMore = state.historyRaw.length < state.historyTotal;
     // 载入最新一页时用户没在读旧页（刚打开）：整屏重画并贴底。
+    state.replayFloorMs = historyTsFloor(state.historyRaw);
     state.items = historyToItems(state.historyRaw);
     renderMessages();
     renderHistoryMore();

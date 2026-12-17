@@ -2,6 +2,7 @@
 
 import { $, AUTHED_KEY, HISTORY_PAGE_SIZE, LEASE_INTERVAL_MS, state } from "./state.js";
 import { historyPageQuery, liveMessageKey, oldestEntryId } from "./model.js";
+import { historyTsFloor } from "./model-view.js";
 import { createStream } from "./stream.js";
 import { endpointPath } from "./protocol-path.js";
 
@@ -153,11 +154,28 @@ let replayFrames = [];
  * - 命中历史项的 assistant 内容帧：只按 `mergeStreamText` 把重放文本并进历史块（前缀不丢不重）；
  * - 未命中历史项的内容帧 / `queue`：按原顺序走 `handleEvent`（在飞的那条消息就此重建）；
  * - 其它帧（status/settled/turn_end/ready…）：丢弃，live 边界后服务端会补状态快照。
+ * - **被回滚掉的旧分支**（dispatch-r12 U6）：回放里时间早于「回放水位」（`state.replayFloorMs` 与当前
+ *   历史 `ts` 最大值的较大者）的未匹配帧一律丢 —— 它们是 `/tree` 换叶前的旧分支（不在活动路径上，
+ *   去重命不中），照常落地会让旧内容在回滚后重新出现在底部。水位之后的（在飞/未落盘的最新一条）与
+ *   不带 ts 的帧照旧原样落地，正常回放语义不变。
  * @param {Array<any>} frames 回放帧
  */
 export function consumeReplayFrames(frames) {
   const list = Array.isArray(frames) ? frames : [];
   if (!list.length) return;
+  /** 回放水位（ms）：历史已覆盖到的服务端时间；0 = 不知道（不按时间过滤）。 */
+  const floor = Math.max(Number(state.replayFloorMs) || 0, historyTsFloor(state.items));
+  const tsMsOf = (value) => {
+    if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
+    if (typeof value === "string" && value) return Date.parse(value);
+    return NaN;
+  };
+  /** 早于水位的服务端时间戳 = 已被回滚掉的旧分支（水位 0 / 没有 ts 时不判，保持旧行为）。 */
+  const staleByFloor = (ts) => {
+    if (!(floor > 0)) return false;
+    const ms = tsMsOf(ts);
+    return Number.isFinite(ms) && ms < floor;
+  };
   const historyByKey = new Map();
   for (const item of state.items) if (item.key) historyByKey.set(item.key, item);
   // 已完成消息的签名计数：重连回放里若带着**已完成**的 assistant_message（进程重启后 live 计数重置，
@@ -222,6 +240,8 @@ export function consumeReplayFrames(frames) {
         userCounts.set(text, left - 1);
         continue;
       }
+      // 活动路径历史里没有这句、且时间早于水位 ⇒ 被回滚掉的旧分支回放，丢弃
+      if (staleByFloor(ev.ts)) continue;
       passthrough.push(ev);
       continue;
     }
@@ -246,6 +266,9 @@ export function consumeReplayFrames(frames) {
     }
   }
   for (const [key, events] of unmatched) {
+    // 被回滚掉的旧分支：整组事件的时间（assistant_start / *_end / assistant_message 的 ts）都早于水位
+    const groupTs = events.map((e) => e?.ts).find((ts) => Number.isFinite(tsMsOf(ts)));
+    if (groupTs !== undefined && staleByFloor(groupTs)) continue;
     const sig = replaySigOf(events);
     const sigLeft = sig !== null ? (historyAssistantSigs.get(sig) ?? 0) : 0;
     if (sigLeft > 0) {
@@ -327,6 +350,8 @@ async function reloadAfterGap(id) {
     state.historyTotal = Number.isFinite(Number(hist?.total)) ? Number(hist.total) : state.historyRaw.length;
     state.historyNextBefore = hist?.nextBefore ?? oldestEntryId(state.historyRaw);
     state.historyHasMore = state.historyRaw.length < state.historyTotal;
+    // 断档重载后水位跟着新历史走（不比之前低：已被回滚掉的旧分支时间仍在水位之前）
+    state.replayFloorMs = Math.max(Number(state.replayFloorMs) || 0, historyTsFloor(state.historyRaw));
     renderHistoryPreservingLive();
     saveHistoryCache(id, state.historyRaw);
   } catch (err) {
@@ -345,7 +370,7 @@ export async function loadCsrf() {
 
 // ---------- 界面切换 ----------
 
-export function toast(message) {
+export function toast(message, durationMs = 3200) {
   const box = $("toast");
   box.textContent = message;
   // /help 是多行目录：默认 pill 样式会把换行挤成一行
@@ -357,7 +382,7 @@ export function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => {
     box.hidden = true;
-  }, 3200);
+  }, Number.isFinite(Number(durationMs)) ? Number(durationMs) : 3200);
 }
 
 /**

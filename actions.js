@@ -4,9 +4,10 @@ import { $, HISTORY_PAGE_SIZE, isWideScreen, state, store, STORE_KEYS, unstore }
 import { api, showError, stopLease, stopStream, toast } from "./net.js";
 import { loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
 import { autosize, dropDraftAttachments, saveDraft, setStreamingUi, switchDraft } from "./composer.js";
-import { refreshLiveSettings } from "./panels.js";
+import { reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
 import { draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
+import { historyTsFloor } from "./model-view.js";
 import { renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
 import { endpointPath } from "./protocol-path.js";
 
@@ -169,6 +170,11 @@ async function refreshHistoryAfterRewind(id) {
   const hist = await api(historyPageQuery(id, null, HISTORY_PAGE_SIZE));
   if (state.sessionId !== id) return;
   const fresh = hist?.messages ?? [];
+  // 回放水位（dispatch-r12 U6）：回滚后活动路径历史变短，但 live 进程环形缓冲里仍留着旧分支事件；
+  // 水位取「新历史 ∪ 被丢弃的旧视图（只算历史来源项，它们带服务端 ts）」的最大 ts ——
+  // 之后刷新/重连的回放里，早于水位的未匹配帧（旧分支）一律丢弃，不会再出现在底部。
+  const discardedFloor = historyTsFloor((state.items ?? []).filter((it) => it && it.live !== true));
+  state.replayFloorMs = Math.max(Number(state.replayFloorMs) || 0, historyTsFloor(fresh), discardedFloor);
   state.historyRaw = fresh;
   state.historyTotal = Number.isFinite(Number(hist?.total)) ? Number(hist.total) : fresh.length;
   state.historyNextBefore = hist?.nextBefore ?? oldestEntryId(fresh);
@@ -516,6 +522,12 @@ export function bindSessionActions() {
     const id = sessionMenuTarget();
     closeAnchoredMenu();
     await compactSession(id);
+  });
+  // 回收槽位（dispatch-r12 U1）：POST session-inactive {inactive:true}（停 live 进程 + 写不活跃标记）
+  $("btn-session-inactive").addEventListener("click", async () => {
+    const id = sessionMenuTarget();
+    closeAnchoredMenu();
+    await reclaimSessionSlot(id);
   });
   // 会话操作直达条（顶栏下方）：**只留本会话级**的键 —— 分叉/回滚是「某一轮」的动作，
   // 在每轮回答末尾（messages.js#TURN_ACTION_DEFS）；导出/分享收在 ⋯ 里（btn-export）。

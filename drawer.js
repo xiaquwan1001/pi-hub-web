@@ -17,6 +17,9 @@ import {
   normalizeWorkspacePath,
   newestUnreadIdsByWorkspace,
   notifyTagOf,
+  rowIsBusy,
+  liveLivenessOf,
+  sessionBadgeText,
   sessionIndicator,
   shortSessionId,
   sortWorkspaceGroups,
@@ -217,8 +220,8 @@ function groupSessions(sessions, workspaces = [], ctx = {}) {
 }
 
 /** 排序键文案：无障碍名 = `排序：<label>`，tooltip 写清三档与当前档。
- * dispatch-r9 R4：icon 旁常驻的 `#sort-label` 与 aria-label/title 写的是**同一个** `workspaceSortLabel(mode)`
- * 输出（单一文案真源），HTML 里的初始值只是无脚本兜底。 */
+ * dispatch-r12 §1.2d：按钮本身只留图标（去掉常驻长文案），文案单一真源仍是 `workspaceSortLabel(mode)`；
+ * 切换时由 `sessions.js#cycleWorkspaceSortMode` 弹短暂气泡提示当前档位（约 1.5s）。 */
 export function applyWorkspaceSortButton() {
   const btn = $("btn-sort-workspaces");
   if (!btn) return;
@@ -227,8 +230,6 @@ export function applyWorkspaceSortButton() {
   btn.setAttribute("aria-label", label);
   btn.title = `${label}（点一下切换：最近活跃 / 客户端交互 / 工作区体积）`;
   btn.dataset.mode = mode;
-  const text = $("sort-label");
-  if (text) text.textContent = label;
 }
 
 /** 当前会话所在工作区（归一化后）；没有会话/没有 cwd 返回 ""（「未分类」组永远不是 active）。 */
@@ -237,16 +238,41 @@ function activeWorkspacePath() {
   return normalizeWorkspacePath(row?.cwd ?? state.session?.cwd ?? "");
 }
 
-/**
- * 组里有没有活跃会话（组头绿点用）：live 进程 / 续行中 / 当前会话正在生成。
- * 当前会话的 streaming 是内存态（比 `/v1/sessions` 快照新），所以单独判它。
- */
-export function groupHasActive(group) {
-  if (!group.cwd) return false;
-  if (state.liveSessions.some((row) => normalizeWorkspacePath(row.cwd) === group.cwd)) return true;
-  return group.rows.some((row) =>
-    row.id === state.sessionId ? state.streaming || row.live === true : Boolean(row.live) || row.lastStatus === "running",
-  );
+/** 单行是否活跃/生成中（与安卓 `statusBadge==SPINNER || effectiveLiveness==active` 同口径）。 */
+function rowActive(row) {
+  return rowIsBusy(row) || liveLivenessOf(row) === "active";
+}
+
+/** 组里有没有活跃（active/生成中）会话：待唤醒（idle+parked）与不活跃**不算**；ctx 缺省 = state。 */
+export function groupHasActive(group, ctx = null) {
+  if (!group?.cwd) return false;
+  const source = ctx ?? state;
+  const streaming = Boolean(source.streaming);
+  const sessionId = source.sessionId ?? null;
+  const liveSessions = Array.isArray(source.liveSessions) ? source.liveSessions : [];
+  if (
+    liveSessions.some(
+      (row) => normalizeWorkspacePath(row?.cwd) === group.cwd && ((row?.id === sessionId && streaming) || rowActive(row)),
+    )
+  ) {
+    return true;
+  }
+  return (group.rows ?? []).some((row) => (row?.id === sessionId && streaming) || rowActive(row));
+}
+
+/** 组里有没有已完成未读（绿点判据，与行内同一份 newestUnreadIdsByWorkspace）。 */
+export function groupHasUnread(group, { readAtMs = state.readAt, currentId = state.sessionId } = {}) {
+  if (!group || typeof group !== "object") return false;
+  return newestUnreadIdsByWorkspace([group], { readAtMs, currentId }).size > 0;
+}
+
+/** 组头指示器（与安卓 workspaceGroupIndicator 同优先级）：活跃→streaming(蓝圈) / 未读→unread(绿点) / none。 */
+export function groupIndicator(group, ctx = {}) {
+  if (groupHasActive(group, ctx)) return "streaming";
+  const readAtMs = ctx?.readAtMs ?? ctx?.readAt ?? state.readAt;
+  const currentId = ctx?.currentId ?? ctx?.sessionId ?? state.sessionId;
+  if (groupHasUnread(group, { readAtMs, currentId })) return "unread";
+  return "none";
 }
 
 /**
@@ -529,13 +555,15 @@ export function renderDrawer() {
     const count = document.createElement("span");
     count.className = "count";
     count.textContent = groupCollapsedText(groupTotal);
-    // 折叠组的活跃标识（用户反馈）：组里只要有 live / 正在生成的会话，就在组头留一个绿点，
-    // 否则整个工作区收起后完全看不出「里面有东西在跑」。展开态也显示（同一份判据，不另算）。
+    // 组头状态槽位（dispatch-r12 §1.2c，固定 16px 槽位无条件占位）：活跃 ⇒ 蓝转圈；否则已完成未读 ⇒ 绿点；
+    // 无状态空槽。旧「绿点闪烁表示活跃」已去掉（绿点只表示已完成且有未读）。
+    const indicator = groupIndicator(group, { readAtMs: state.readAt, currentId: state.sessionId });
     const activeDot = document.createElement("span");
-    activeDot.className = "group-live";
-    activeDot.hidden = !groupHasActive(group);
-    activeDot.title = "该工作区有活跃会话";
-    activeDot.setAttribute("aria-label", "该工作区有活跃会话");
+    activeDot.className =
+      "group-live" + (indicator === "streaming" ? " streaming" : indicator === "unread" ? " unread" : "");
+    activeDot.title =
+      indicator === "streaming" ? "该工作区有活跃会话" : indicator === "unread" ? "该工作区有未读更新" : "";
+    activeDot.setAttribute("aria-label", activeDot.title || "无活动状态");
     toggle.append(cwd, path, count, activeDot);
     // 同一仓库直接开新会话：不再弹「再选一次工作区」的表单（目标 cwd 已知）。
     // 行上只写 `data-cwd`，监听挂在稳定的 `#session-list`（见 bindDrawerList）：renderDrawer 每次都把
@@ -605,12 +633,8 @@ export function renderDrawer() {
         "session-item" +
         (row.id === state.sessionId ? " active" : "") +
         (unread ? " unread" : "");
-      // 状态点（对齐安卓抽屉三态）：进行中=蓝色细环转圈、完成未读=绿点；都没有就不占位
-      const mark = document.createElement("span");
-      mark.className = "session-mark" + (marks.streaming ? " streaming" : "");
-      mark.hidden = !marks.streaming && !unread;
-      mark.title = marks.streaming ? "正在生成" : "有未读更新";
-      mark.setAttribute("aria-label", mark.title);
+      // 会话行不再前置状态符号/槽位（用户 2026-12-17 追加）：标题不缩进；仅工作区组头用蓝色转圈，
+      // 会话行状态只由副行文字徽标（生成中/待唤醒/不活跃）与未读加粗表达。
       const body = document.createElement("div");
       body.className = "session-body";
       const name = document.createElement("div");
@@ -619,8 +643,9 @@ export function renderDrawer() {
       const line = document.createElement("div");
       line.className = "line";
       const badge = document.createElement("span");
-      badge.className = "badge" + (row.live ? " live" : "");
-      badge.textContent = marks.streaming ? "生成中" : row.parked && row.live ? "待唤醒" : row.live ? "运行中" : formatTime(row.updatedAt);
+      // inactive && !live 行（dispatch-r12 U1）：挂「不活跃」徽标（文案单一真源在 model-status.js）
+      badge.className = "badge" + (row.live ? " live" : row.inactive === true ? " inactive" : "");
+      badge.textContent = sessionBadgeText(row, { streaming: marks.streaming, time: formatTime(row.updatedAt) });
       line.append(badge, document.createTextNode(` ${row.preview || ""}`));
       // `session_added` 刚插进来的行：挂 `new` 徽标 30s（`NEW_BADGE_MS`，过期由定时器重画）
       if (newRowBadge(state.newRows.get(row.id))) {
@@ -642,7 +667,7 @@ export function renderDrawer() {
       rowMore.title = `${name.textContent} 更多操作`;
       rowMore.setAttribute("aria-label", rowMore.title);
       item.dataset.id = row.id;
-      item.append(mark, body, rowMore);
+      item.append(body, rowMore);
       rows.append(item);
     }
 

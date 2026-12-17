@@ -456,6 +456,25 @@ export function mergeOlderPage(older, existing) {
   return [...out, ...(Array.isArray(existing) ? existing : [])];
 }
 
+/**
+ * 历史消息的时间水位（毫秒）：所有可解析 `ts` 的最大值（服务端时钟 ISO 串或 ms 数字）；无 ⇒ 0。
+ *
+ * 用途（dispatch-r12 U6）：live 进程环形缓冲里留着**已被 `/tree` 回滚掉的旧分支**事件；页面刷新/重连
+ * （`since=0`）整段回放时，旧分支消息不在活动路径的历史里 ⇒ 去重命不中，会被当新消息追加到底部。
+ * 水位 = 活动路径历史已覆盖到的服务端时间；早于它的未匹配回放帧必属被丢弃的旧分支，直接丢弃。
+ * @param {Array<any>} messages `/history` 返回的 messages（或渲染项：同样带 `ts`）
+ * @returns {number} epoch ms（0 = 没有可用时间戳，调用方不做过滤）
+ */
+export function historyTsFloor(messages) {
+  let max = 0;
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const raw = m?.ts ?? m?.timestamp;
+    const ms = typeof raw === "number" ? raw : Date.parse(String(raw ?? ""));
+    if (Number.isFinite(ms) && ms > max) max = ms;
+  }
+  return max;
+}
+
 /** 历史请求路径；`limit<=0` = 全量（老服务端向后兼容），`before` 为空 = 最新一页。 */
 export function historyPageQuery(sessionId, before, limit = 60) {
   const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;

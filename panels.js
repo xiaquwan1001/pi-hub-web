@@ -4,7 +4,7 @@ import { $, state, store, STORE_KEYS } from "./state.js";
 import { api, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
-import { applySession, openSession } from "./sessions.js";
+import { applySession, loadSessions, openSession, postSessionInactive } from "./sessions.js";
 // 子代理只读会话页（lane W）：panels 只负责「这一行能不能点」，打开/轮询/关闭都是 subagent.js 的事。
 // 方向只能是 panels → subagent（单向）：反过来就是环。
 import { closeChildSession, openChildSession, syncChildSession } from "./subagent.js";
@@ -14,6 +14,7 @@ import {
   fontScaleZoom,
   formatUptime,
   HISTORY_CACHE_PREFIX,
+  liveLivenessOf,
   normalizeFontScale,
   normalizeOrigin,
   normalizeTheme,
@@ -194,8 +195,62 @@ export function applyLiveLimit(view) {
 
 /** 活跃会话清单（N/M 徽标的弹层）：把「数字」变成「哪几个」，行可点直接跳过去。 */
 function liveRowState(row) {
-  const busy = row.isStreaming || row.isCompacting || row.status === "running" || row.status === "thinking";
-  return busy ? "生成中" : "运行中";
+  // 判活细粒度状态（dispatch-r12 U4）：active/生成中 优先；idle+parked ⇒ 待唤醒；其余 live ⇒ 运行中。
+  const liveness = liveLivenessOf({ ...row, live: true });
+  return liveness === "active" ? "生成中" : liveness === "parked" ? "待唤醒" : "运行中";
+}
+
+/** 清单行的显示名（与抽屉行同一套回退：name → 首条用户消息 → cwd 末段 → id 前 8 位）。 */
+function liveRowName(row) {
+  return (
+    row.name ||
+    row.firstUserText ||
+    String(row.cwd ?? "").split("/").filter(Boolean).pop() ||
+    String(row.id ?? "").slice(0, 8)
+  );
+}
+
+/**
+ * 回收槽位（dispatch-r12 U1，契约 §1.1）：`POST /v1/sessions/:id/inactive {inactive:true}`
+ * —— 写入会话级不活跃标记 + 停掉该会话 live 进程（只 stop 不删文件、不发 session_deleted）。
+ * 成功后刷新 live 清单（菜单还开着就地重画）与 `/v1/settings` 计数，并 toast 说清做了什么。
+ * @param {string} id 会话 id
+ * @param {HTMLElement|null} [button] 触发按钮（请求期间置灰防连点）
+ */
+export async function reclaimSessionSlot(id, button = null) {
+  if (!id) return false;
+  const menu = $("live-menu");
+  const anchor = anchoredMenu.anchor;
+  if (button) button.disabled = true;
+  try {
+    await postSessionInactive(id, true);
+  } catch (err) {
+    if (button) button.disabled = false;
+    toast(`回收槽位失败：${err.message}`);
+    return false;
+  }
+  // 计数（活跃会话 N/M）与抽屉行（live:false + 不活跃徽标）都跟着变：settings 强制刷一次，列表交给 SSE/兜底重拉
+  await Promise.all([refreshLiveSettings({ force: true }), loadSessions().catch(() => {})]);
+  // 菜单还开着（同一个锚点）就原地重画清单：被回收的那行应当消失
+  if (menu && anchor && anchoredMenu.el === menu && anchoredMenu.anchor === anchor) await fillLiveMenu(anchor);
+  toast(`已回收槽位（${id.slice(0, 8)} 已标记不活跃）`);
+  return true;
+}
+
+/** live 清单取数 + 落内容；`toggleLiveMenu` 与「回收槽位」后的就地重画共用同一条路。 */
+async function fillLiveMenu(anchor) {
+  const menu = $("live-menu");
+  try {
+    const data = await api(`${endpointPath("sessions-list")}?live=1`);
+    // 请求途中菜单可能被关掉/改挂：只在它还挂在同一个锚点上时落内容
+    if (anchoredMenu.el === menu && anchoredMenu.anchor === anchor) {
+      renderLiveMenu(data?.sessions ?? []);
+      // 落点是在「读取中…」的尺寸上算的：内容真填进来后重量一次，避免长清单溢出视口
+      openMenuAt(menu, anchor);
+    }
+  } catch (err) {
+    if (anchoredMenu.el === menu) $("live-menu-list").textContent = `读取失败：${err.message}`;
+  }
 }
 
 function renderLiveMenu(rows) {
@@ -211,30 +266,41 @@ function renderLiveMenu(rows) {
     return;
   }
   for (const row of live) {
-    const item = document.createElement("button");
-    item.type = "button";
+    // 行容器是 div：里面是「打开会话」的按钮 + 「回收槽位」的兄弟按钮（不能把 button 套进 button）
+    const item = document.createElement("div");
     item.className = "live-menu-item" + (row.id === state.sessionId ? " active" : "");
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "live-menu-open";
     const dot = document.createElement("span");
     dot.className = "live-dot" + (liveRowState(row) === "生成中" ? " busy" : "");
     const body = document.createElement("span");
     body.className = "live-menu-body";
     const name = document.createElement("span");
     name.className = "live-menu-name";
-    name.textContent =
-      row.name ||
-      row.firstUserText ||
-      String(row.cwd ?? "").split("/").filter(Boolean).pop() ||
-      row.id.slice(0, 8);
+    name.textContent = liveRowName(row);
     const meta = document.createElement("span");
     meta.className = "live-menu-meta";
     meta.textContent = [liveRowState(row), row.cwd].filter(Boolean).join(" · ");
     body.append(name, meta);
-    item.append(dot, body);
-    item.title = `${name.textContent}（${row.id}）`;
-    item.addEventListener("click", () => {
+    open.append(dot, body);
+    open.title = `${name.textContent}（${row.id}）`;
+    open.addEventListener("click", () => {
       closeAnchoredMenu();
       openSession(row.id);
     });
+    // 回收槽位（U1）：点它只回收、不打开会话（兄弟按钮 + stopPropagation 双保险）
+    const reclaim = document.createElement("button");
+    reclaim.type = "button";
+    reclaim.className = "live-menu-reclaim";
+    reclaim.textContent = "回收槽位";
+    reclaim.title = "标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）";
+    reclaim.setAttribute("aria-label", `回收槽位：${name.textContent}`);
+    reclaim.addEventListener("click", (event) => {
+      event.stopPropagation();
+      reclaimSessionSlot(row.id, reclaim);
+    });
+    item.append(open, reclaim);
     list.append(item);
   }
 }
@@ -248,17 +314,7 @@ export async function toggleLiveMenu(anchor) {
   $("live-menu-count").textContent = "";
   $("live-menu-list").textContent = "读取中…";
   openMenuAt(menu, anchor);
-  try {
-    const data = await api(`${endpointPath("sessions-list")}?live=1`);
-    // 请求途中菜单可能被关掉/改挂：只在它还挂在同一个锚点上时落内容
-    if (anchoredMenu.el === menu && anchoredMenu.anchor === anchor) {
-      renderLiveMenu(data?.sessions ?? []);
-      // 落点是在「读取中…」的尺寸上算的：内容真填进来后重量一次，避免长清单溢出视口
-      openMenuAt(menu, anchor);
-    }
-  } catch (err) {
-    if (anchoredMenu.el === menu) $("live-menu-list").textContent = `读取失败：${err.message}`;
-  }
+  await fillLiveMenu(anchor);
 }
 
 export async function refreshLiveSettings({ force = false } = {}) {

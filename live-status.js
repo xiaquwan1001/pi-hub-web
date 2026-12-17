@@ -10,8 +10,8 @@
 // - 组头绿点一律**从组内行数据 + live 快照 recompute**，不做增量计数（丢帧/重复帧不漂）。
 import { state as sharedState } from "./state.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
-import { sessionIndicator, newestUnreadIdsByWorkspace } from "./model-status.js";
-import { formatTime, groupHasActive } from "./drawer.js";
+import { sessionIndicator, newestUnreadIdsByWorkspace, sessionBadgeText, liveLivenessOf } from "./model-status.js";
+import { formatTime, groupIndicator } from "./drawer.js";
 
 /** 进行中的状态集合（与 model-status.js / 安卓 statusBadge 同表）。 */
 export const LIVE_BUSY_STATES = ["starting", "running", "thinking", "compacting"];
@@ -29,15 +29,24 @@ export function normalizeLiveRow(ev) {
   const lastStatus = live
     ? (typeof ev.lastStatus === "string" && ev.lastStatus ? ev.lastStatus : isBusy(status) ? "running" : "done")
     : "done";
+  const isStreaming = live && Boolean(ev.isStreaming);
+  const isCompacting = live && Boolean(ev.isCompacting);
+  // 判活细粒度状态（dispatch-r12 U4）：正在干活 ⇒ active（陈旧 parked 不得盖过）；
+  // 反之用服务端 `liveness`（只认三态合法值），旧服务端只有 `parked` 布尔时按它兼容派生。
+  const busy = live && (isStreaming || isCompacting || isBusy(status));
+  const rawLiveness = typeof ev.liveness === "string" ? ev.liveness.trim().toLowerCase() : "";
+  const explicitLiveness = rawLiveness === "active" || rawLiveness === "parked" || rawLiveness === "inactive" ? rawLiveness : null;
+  const liveness = !live ? null : busy ? "active" : explicitLiveness ?? (ev.parked === true ? "parked" : "inactive");
   return {
     id,
     cwd: typeof ev.cwd === "string" ? ev.cwd : "",
     live,
     status,
     lastStatus,
-    isStreaming: live && Boolean(ev.isStreaming),
-    isCompacting: live && Boolean(ev.isCompacting),
-    parked: live && ev.parked === true,
+    isStreaming,
+    isCompacting,
+    parked: live && liveness === "parked",
+    liveness,
     updatedAt: typeof ev.updatedAt === "string" ? ev.updatedAt : null,
   };
 }
@@ -81,6 +90,11 @@ function patchRowLive(row, norm) {
   }
   if (Boolean(row.parked) !== Boolean(norm.parked)) {
     row.parked = Boolean(norm.parked);
+    changed = true;
+  }
+  const nextLiveness = nextLive ? norm.liveness ?? liveLivenessOf(row) : null;
+  if ((row.liveness ?? null) !== nextLiveness) {
+    row.liveness = nextLiveness;
     changed = true;
   }
   return changed;
@@ -182,7 +196,7 @@ export function applyLiveSnapshot(st, sessions) {
     if (norm) {
       if (patchRowLive(row, norm)) result.changed = true;
     } else if (row.live || row.lastStatus === "running" || isBusy(row.status)) {
-      const off = { id: row.id, cwd: row.cwd ?? "", live: false, status: null, lastStatus: "done", isStreaming: false, isCompacting: false, updatedAt: null };
+      const off = { id: row.id, cwd: row.cwd ?? "", live: false, status: null, lastStatus: "done", isStreaming: false, isCompacting: false, parked: false, liveness: null, updatedAt: null };
       if (patchRowLive(row, off)) result.changed = true;
       const path = normalizeWorkspacePath(row.cwd);
       if (path) result.paths.add(path);
@@ -233,8 +247,11 @@ export function applyLocalSessionStatus(st, ev) {
   });
   const out = { changed: false, paths: new Set(), ids: new Set([id]), unknownPaths: [], liveZeroPaths: [] };
   if (!norm) return out;
-  // 本地 status 帧不带 parked：保留当前值（真正的 parked 由服务端 session_live/live_sessions 帧给）
-  norm.parked = Boolean(row?.parked ?? (st.liveSessions ?? []).find((r) => r?.id === id)?.parked);
+  // 本地 status 帧不带 liveness：保留当前值（真正的 liveness 由服务端 session_live/live_sessions 帧给）；
+  // 正在干活时强制 active（不因陈旧 parked 显示「待唤醒」）；收敛到 idle 时不再宣称 active。
+  const prevLiveness = row?.liveness ?? (st.liveSessions ?? []).find((r) => r?.id === id)?.liveness ?? null;
+  norm.liveness = busy ? "active" : prevLiveness === "parked" ? "parked" : "inactive";
+  norm.parked = norm.liveness === "parked";
   const path = normalizeWorkspacePath(cwd);
   if (path) out.paths.add(path);
   const trackedLive =
@@ -254,10 +271,22 @@ export function applyLocalSessionStatus(st, ev) {
   return out;
 }
 
+/** 把组头槽位更新成当前指示器（dispatch-r12 §1.2c：streaming 蓝转圈 / unread 绿点 / 空槽）。 */
+function applyGroupIndicator(dot, cwd, rows, st) {
+  if (!dot) return;
+  const indicator = groupIndicator(
+    { cwd, rows },
+    { liveSessions: st.liveSessions, sessionId: st.sessionId, streaming: Boolean(st.streaming), readAtMs: st.readAt, currentId: st.sessionId },
+  );
+  dot.className = "group-live" + (indicator === "streaming" ? " streaming" : indicator === "unread" ? " unread" : "");
+  dot.title = indicator === "streaming" ? "该工作区有活跃会话" : indicator === "unread" ? "该工作区有未读更新" : "";
+  dot.setAttribute("aria-label", dot.title || "无活动状态");
+}
+
 /**
  * 只就地 patch 受影响的抽屉 DOM（不重建列表、不丢滚动/搜索/展开态）：
- * - 组头 `.group-live` 绿点按当前 state recompute（`groupHasActive`，与整表渲染同一判据）；
- * - 受影响会话行的 `.badge` / `.session-mark`（绿点口径同 `newestUnreadIdsByWorkspace`）。
+ * - 组头 `.group-live` 槽位按当前 state recompute（`groupIndicator`，与整表渲染同一判据）；
+ * - 受影响会话行的 `.badge`（绿点口径同 `newestUnreadIdsByWorkspace`；会话行无前置状态槽位）。
  */
 export function patchDrawerLive(result, st = sharedState) {
   if (typeof document === "undefined") return;
@@ -271,8 +300,7 @@ export function patchDrawerLive(result, st = sharedState) {
     const cwd = normalizeWorkspacePath(toggle.dataset.cwd || "");
     if (!paths.has(cwd)) continue;
     const rows = (st.sessions ?? []).filter((r) => normalizeWorkspacePath(r?.cwd) === cwd);
-    const dot = toggle.querySelector(".group-live");
-    if (dot) dot.hidden = !groupHasActive({ cwd, rows }, ctx);
+    applyGroupIndicator(toggle.querySelector(".group-live"), cwd, rows, st);
   }
   for (const item of list.querySelectorAll(".session-item[data-id]")) {
     const id = item.dataset.id;
@@ -283,20 +311,13 @@ export function patchDrawerLive(result, st = sharedState) {
       readAtMs: st.readAt?.[row.id] ?? 0,
       isCurrent: row.id === st.sessionId,
     });
-    const mark = item.querySelector(".session-mark");
-    if (mark) {
-      mark.className = "session-mark" + (marks.streaming ? " streaming" : "");
-      mark.hidden = !marks.streaming;
-      mark.title = marks.streaming ? "正在生成" : "有未读更新";
-      mark.setAttribute("aria-label", mark.title);
-    }
     const badge = item.querySelector(".line .badge");
     if (badge) {
-      badge.className = "badge" + (row.live ? " live" : "");
-      badge.textContent = marks.streaming ? "生成中" : row.parked && row.live ? "待唤醒" : row.live ? "运行中" : formatTime(row.updatedAt);
+      badge.className = "badge" + (row.live ? " live" : row.inactive === true ? " inactive" : "");
+      badge.textContent = sessionBadgeText(row, { streaming: marks.streaming, time: formatTime(row.updatedAt) });
     }
   }
-  // 未读绿点（整组最新一条已完成未读）：只在受影响组里重算，避免整表重画。
+  // 未读绿点（整组最新一条已完成未读）与组头指示器：只在受影响组里重算，避免整表重画。
   const togglesByCwd = new Map();
   for (const t of list.querySelectorAll(".group-toggle[data-cwd]")) {
     togglesByCwd.set(normalizeWorkspacePath(t.dataset.cwd || ""), t);
@@ -305,6 +326,7 @@ export function patchDrawerLive(result, st = sharedState) {
     const toggle = togglesByCwd.get(cwd);
     if (!toggle) continue;
     const rows = (st.sessions ?? []).filter((r) => normalizeWorkspacePath(r?.cwd) === cwd);
+    applyGroupIndicator(toggle.querySelector(".group-live"), cwd, rows, st);
     const unread = newestUnreadIdsByWorkspace([{ rows }], {
       readAtMs: st.readAt,
       currentId: st.sessionId,
@@ -316,14 +338,7 @@ export function patchDrawerLive(result, st = sharedState) {
       const id = item.dataset.id;
       const row = (st.sessions ?? []).find((r) => r?.id === id);
       if (!row) continue;
-      const marks = sessionIndicator(row, { readAtMs: st.readAt?.[id] ?? 0, isCurrent: id === st.sessionId });
-      const mark = item.querySelector(".session-mark");
-      if (!mark) continue;
       const isUnread = unread.has(id);
-      mark.className = "session-mark" + (marks.streaming ? " streaming" : "");
-      mark.hidden = !marks.streaming && !isUnread;
-      mark.title = marks.streaming ? "正在生成" : "有未读更新";
-      mark.setAttribute("aria-label", mark.title);
       item.classList.toggle("unread", isUnread);
     }
   }

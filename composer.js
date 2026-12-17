@@ -13,7 +13,7 @@ import {
   STORE_KEYS,
   unstore,
 } from "./state.js";
-import { api, refreshStats, showError, toast } from "./net.js";
+import { api, refreshStats, toast } from "./net.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
 import { applyStats } from "./timeline.js";
 import { becomeLive, loadSessions, openSession, setSubText } from "./sessions.js";
@@ -27,7 +27,6 @@ import {
 } from "./compose.js";
 import { optimisticUserItem } from "./echo.js";
 import { endpointPath } from "./protocol-path.js";
-import { applyRewindBeforeSend, syncPendingRewind } from "./rewind-pending.js";
 import {
   matchModelValue,
   nativeHelpText,
@@ -157,9 +156,6 @@ export function switchDraft(nextKey) {
   }
   hideSlash();
   autosize();
-  // 回滚 pending 跟着会话/草稿键走（rewind-pending.js）：切走就丢内存那份（chip 消失，不跨会话回滚），
-  // 切回该会话或刷新后按 `pihub.pendingRewind.<id>` 读回。
-  syncPendingRewind(nextKey);
 }
 
 /**
@@ -336,16 +332,6 @@ export async function send() {
   }
   let echoItem = null;
   try {
-    // 写时生效（web-fix-r2 §5.2 方案 A）：点「回滚到此处编辑」只置 pending，真正回滚推迟到这一刻——
-    // 用户改完点发送才在同会话 `/tree` 换叶（历史已刷新），仍在当前会话发**编辑后的**文本。
-    // 回滚失败/被拒 ⇒ 文本与 pending 都保留、这条不发（对齐安卓 editResendPlan 的失败回填）。
-    const rewind = await applyRewindBeforeSend();
-    if (!rewind.ok) {
-      // `blocked` = 生成中不许回滚（复核 P2-1：arm 之后别端又开了流式也算），文案与点击侧同源。
-      const hint = rewind.action === "blocked" ? rewind.error.message : `回滚失败：${rewind.error?.message ?? "回滚未生效"}`;
-      showError(`${hint}（输入框里的文字还在，pending 也还在）`);
-      return;
-    }
     const id = await ensureSession();
     input.value = "";
     saveDraft(sentDraftKey, "");
@@ -381,10 +367,7 @@ export async function send() {
     // 不再写回新会话缓冲区（`n:<cwd>` 此刻已清空，下次「新建会话」仍从空开始）。
     // 不调 switchDraft：那会 clearQueue()，把其它排队条误清。
     const homeDraftKey = draftKeyOf(id, null);
-    if (state.draftKey !== homeDraftKey) {
-      state.draftKey = homeDraftKey;
-      syncPendingRewind(homeDraftKey);
-    }
+    if (state.draftKey !== homeDraftKey) state.draftKey = homeDraftKey;
     // 执行中发送（F9 + r11 契约 B）：服务端按上面声明的方式插队/排队，UI 只提示一句，不改 streaming 也不清流
     if (data?.disposition === "queued") {
       // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），只在上方排队条展示；

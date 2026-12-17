@@ -107,6 +107,12 @@ export const state = {
    * `loadSessions` 的自动刷新分支一律不清（D3）。
    */
   olderBannerDismissed: false,
+  /**
+   * 回放水位（epoch ms，服务端时钟 = 历史消息 `ts` 的最大值）（dispatch-r12 U6）：
+   * `consumeReplayFrames` 丢弃「早于水位且未匹配历史」的回放帧（属于被 `/tree` 回滚掉的旧分支）。
+   * 0 = 不知道（不做过滤）；`openSession` 按新历史重算，回滚刷新取「新历史 ∪ 被丢弃的旧视图」的较大者。
+   */
+  replayFloorMs: 0,
   /** 当前会话已载入的原始历史消息（升序）：缓存/分页都以它为准，渲染时再转 items。 */
   historyRaw: [],
   /** 服务端全量历史条数（`/history.total`）：判断还有没有更早的一页。 */

@@ -19,6 +19,71 @@
  * 已读时间戳只存 localStorage（`pihub.readAt`）：跨设备不一致是可接受的，
  * 服务端没有「谁读过」的口径，也不该为这个加接口。
  */
+/**
+ * 判活细粒度状态（dispatch-r12 U4；契约口径见 PLAN §1.2，服务端 `parked` 布尔只在 idle+parked 时为 true）：
+ *   active   = 正在干活（streaming/compacting/status ∈ running|thinking|compacting）⇒ 永不判「待唤醒」；
+ *   parked   = 非 active 且 pi-auto 说有待唤醒（keepAlive/timers/bg）；
+ *   inactive = 非 active 且可回收（或旧服务端 contract 不可用）。
+ * 旧服务端只有 `parked` 布尔：这里统一归一到三态，新字段缺失时按布尔兼容派生。
+ */
+export const LIVENESS_STATES = ["active", "parked", "inactive"];
+
+/** 行是否「正在干活」（与 sessionIndicator 同一张表 + 服务端 isStreaming/isCompacting）。 */
+export function rowIsBusy(row) {
+  const status = String(row?.status ?? "").trim().toLowerCase();
+  const last = String(row?.lastStatus ?? "").trim().toLowerCase();
+  const live = Boolean(row?.live);
+  return (
+    row?.isStreaming === true ||
+    row?.isCompacting === true ||
+    (live && ["starting", "running", "thinking", "compacting"].includes(status)) ||
+    last === "running"
+  );
+}
+
+/**
+ * 行的 liveness（`active` | `parked` | `inactive`；非 live 行返回 null）：
+ * 1) 正在干活（rowIsBusy）一律 `active` —— 陈旧 `parked:true` 绝不让运行中会话显示「待唤醒」（U4 的 bug）；
+ * 2) 反之用服务端给的 `liveness`（只认三个合法值）；
+ * 3) 旧服务端只有 `parked` 布尔：true → `parked`，其余 → `inactive`。
+ * @param {any} row 行/live 快照项（[`/v1/sessions` 行、`session_live` 帧、`live_sessions` 项）
+ * @returns {"active"|"parked"|"inactive"|null}
+ */
+export function liveLivenessOf(row) {
+  if (!row || typeof row !== "object") return null;
+  if (row.live === false || row.live == null) {
+    // 非 live 行：没有 liveness 语义（除非显式给了一个合法值，仍以 live 为准）
+    if (row.live == null && LIVENESS_STATES.includes(String(row.liveness ?? "").trim().toLowerCase())) {
+      return String(row.liveness).trim().toLowerCase();
+    }
+    return null;
+  }
+  if (rowIsBusy(row)) return "active";
+  const explicit = String(row.liveness ?? "").trim().toLowerCase();
+  if (LIVENESS_STATES.includes(explicit)) return explicit;
+  return row.parked === true ? "parked" : "inactive";
+}
+
+/**
+ * 抽屉行状态徽标的文字（单一真源：`drawer.js` 整表渲染与 `live-status.js` 增量 patch 共用，不再各写一份）：
+ * 生成中/active ⇒「生成中」（优先，不管 parked）；idle+parked ⇒「待唤醒」；其余 live（含 inactive）⇒「运行中」；
+ * 非 live：会话带 `inactive:true`（会话级不活跃标记，dispatch-r12 U1）⇒「不活跃」；否则是调用方给的时间文案（`time`）。
+ * @param {any} row 会话行
+ * @param {{streaming?: boolean, time?: string}} [opts] `streaming` = `sessionIndicator().streaming`
+ * @returns {string}
+ */
+export function sessionBadgeText(row, { streaming = false, time = "" } = {}) {
+  if (streaming) return "生成中";
+  if (row?.live) {
+    const liveness = liveLivenessOf(row);
+    if (liveness === "active") return "生成中";
+    if (liveness === "parked") return "待唤醒";
+    return "运行中";
+  }
+  if (row?.inactive === true) return "不活跃";
+  return time ?? "";
+}
+
 export function sessionIndicator(row, { readAtMs = 0, isCurrent = false } = {}) {
   const status = String(row?.status ?? "").trim().toLowerCase();
   const last = String(row?.lastStatus ?? "").trim().toLowerCase();

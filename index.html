@@ -152,32 +152,38 @@
              web-fix-r2 P7：长文案不能跟着浮 ⇒ 从 `#jump-row` 搬回本区一条流内行（空串 hidden、高度 0）。
              文案由 model.js#peekState 给（sessions.js#applyPeek 落地）。 -->
         <p id="peek-note" class="peek-note" hidden></p>
-        <!-- web-layout-r1 §2 E：输入区单行化 —— 输入框与模型/思考档/图片/文档/插队/发送**同一行**。 -->
+        <!-- dispatch-r12 §1.2d：输入框在左侧占剩余宽度；右侧控件改**上下两行**（三列对齐）：
+             上栏：模型 #model-select、附件 📎 #doc-input、发送方式 #btn-send-mode；
+             下栏：思考强度 #thinking-select、图片 🖼 #image-input、发送/停止 #btn-send/#btn-stop。 -->
         <div class="composer-row">
           <textarea id="prompt" rows="1" placeholder="发消息…（Shift+Enter 换行；/ 调命令）" spellcheck="false"></textarea>
-          <label class="select" title="模型">
-            <span class="sr">模型</span>
-            <select id="model-select"><option value="">模型…</option></select>
-          </label>
-          <label class="select" title="推理强度">
-            <span class="sr">推理强度</span>
-            <select id="thinking-select"><option value="">强度…</option></select>
-          </label>
-          <label class="icon-btn file" title="上传图片">
-            <input id="image-input" type="file" accept="image/*" multiple hidden />
-            <span>🖼</span>
-          </label>
-          <label class="icon-btn file" title="上传文档">
-            <input id="doc-input" type="file" hidden />
-            <span>📎</span>
-          </label>
-          <!-- 执行中发送方式（r11 契约 B）：默认「⇥ 插队」= steer（立即生效），点一下切「⏳ 排队」= followUp -->
-          <button id="btn-send-mode" class="btn sendmode" type="button"
-                  aria-label="运行中发送方式：插队"
-                  title="运行中发送方式：插队（点一下改成排队）">⇥ 插队</button>
-          <!-- 发送键永远在（F9）：执行中也照样发，服务端按上面的模式插队/排队；停止键只在执行中出现 -->
-          <button id="btn-send" class="btn primary send" type="button">发送</button>
-          <button id="btn-stop" class="btn danger send" type="button" hidden>停止</button>
+          <div class="composer-controls">
+            <label class="select" title="模型">
+              <span class="sr">模型</span>
+              <select id="model-select"><option value="">模型…</option></select>
+            </label>
+            <label class="icon-btn file" title="上传文档">
+              <input id="doc-input" type="file" hidden />
+              <span>📎</span>
+            </label>
+            <!-- 执行中发送方式（r11 契约 B）：默认「⇥ 插队」= steer（立即生效），点一下切「⏳ 排队」= followUp -->
+            <button id="btn-send-mode" class="btn sendmode" type="button"
+                    aria-label="运行中发送方式：插队"
+                    title="运行中发送方式：插队（点一下改成排队）">⇥ 插队</button>
+            <label class="select" title="推理强度">
+              <span class="sr">推理强度</span>
+              <select id="thinking-select"><option value="">强度…</option></select>
+            </label>
+            <label class="icon-btn file" title="上传图片">
+              <input id="image-input" type="file" accept="image/*" multiple hidden />
+              <span>🖼</span>
+            </label>
+            <span class="composer-send-cell">
+              <!-- 发送键永远在（F9）：执行中也照样发；停止键只在执行中出现 -->
+              <button id="btn-send" class="btn primary send" type="button">发送</button>
+              <button id="btn-stop" class="btn danger send" type="button" hidden>停止</button>
+            </span>
+          </div>
         </div>
       </footer>
     </section>
@@ -229,57 +235,35 @@
       </div>
       <div class="drawer-head">
         <!-- search-clear-r1（PLAN §1）：搜索框 + 右侧「一键清空」×（只在搜索词非空时显示；
-             显隐由 sessions.js#syncSearchClear 按 model-view.js#searchClearVisible 同步）。 -->
+             显隐由 sessions.js#syncSearchClear 按 model-view.js#searchClearVisible 同步）。
+             dispatch-r12 §1.2d：活跃会话数徽标与搜索框**同一行并列**（搜索框 flex:1、气泡不换行）。 -->
         <div class="search-box">
           <input id="session-search" type="search" placeholder="搜索工作区/会话…" spellcheck="false" />
           <button id="btn-search-clear" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
         </div>
+        <span id="live-slot" class="live-slot" hidden title="活跃会话 / 上限（点开看清单；清单底部可改上限）"></span>
       </div>
-      <!-- 全局设置（WG）：活跃会话数/上限 与 设置 是**全局**的（不随当前会话变、切会话不消失），
-           2026-12-13 用户报项从会话顶栏 / ⋯ 菜单搬到这里（对齐安卓「全局设置页」）。
-           dispatch-r9 R3：`#btn-update`（检查更新）已再往下一层搬进 `#settings` 弹层；
-           dispatch-r9 R2：不再画「全局」二字标题 —— 只要 `role=group` + `aria-label="全局设置"`
-           让代码/读屏知道这一块是全局信息（用户 2026-12-14：「这个字去掉」）。
-           两个 id（#live-slot / #btn-settings）保持原样 ⇒ panels.js 的接线与数据源零变化。 -->
+      <!-- 全局设置（WG）+ 工具栏（dispatch-r12 §1.2d）：[新建会话▸][排序][刷新][设置] 合并为一行；
+           展开的表单落在这一行下面。id/接线一字不改（actions.js / sessions.js / drawer.js 零改动）。
+           折叠 rail 里仍有 `#btn-rail-new`（＋）与 `#btn-rail-settings`（⚙）。 -->
       <div id="global-settings" class="global-settings" role="group" aria-label="全局设置">
-        <div class="global-settings-row">
-          <span id="live-slot" class="live-slot" hidden title="活跃会话 / 上限（点开看清单；清单底部可改上限）"></span>
+        <div id="workspace-sort-row" class="workspace-sort-row">
+          <button id="btn-new-session-toggle" class="new-session-toggle" type="button"
+                  aria-expanded="false" aria-controls="new-session" aria-label="新建会话（指定工作区）" title="新建会话（指定工作区）">
+            <span class="caret" aria-hidden="true"></span><span>新建会话</span>
+          </button>
+          <!-- 工作区排序三档（ui-r18 T3，X7 / dispatch-r9 R4；§1.2d 去掉常驻长文案，仅图标；
+               切换时短暂气泡提示当前档位）。文案单一真源仍是 model.js#workspaceSortLabel（aria/title）。 -->
+          <button id="btn-sort-workspaces" class="sort-btn" type="button"
+                  aria-label="排序：客户端交互" title="排序：客户端交互（点一下切换：最近活跃 / 客户端交互 / 工作区体积）">
+            <span class="sort-icon" aria-hidden="true">⇅</span>
+          </button>
+          <!-- 会话/工作区刷新：网页没有列表轮询，TUI 里新建的会话要等下一次拉取才出现（见 PLAN F6/F7）。
+               这是唯一的手动入口，刷新后保留搜索词与列表滚动位置（app.js refreshSessionList）。 -->
+          <button id="btn-refresh" class="icon-btn drawer-refresh" type="button"
+                  aria-label="刷新会话列表" title="刷新会话列表">⟳</button>
           <button id="btn-settings" class="global-settings-btn" type="button" title="字号 / 主题 / 服务端地址 / 存活上限">设置</button>
         </div>
-      </div>
-      <!-- 工作区排序三档（ui-r18 T3，X7 / dispatch-r9 R4）：挪到工作区列表开始处，并在 icon 旁常驻
-           当前档文案（用户 2026-12-14：「切换的 icon 旁边带文字解释，现在只有悬浮才有」）。
-           文案单一真源仍是 model.js#workspaceSortLabel，由 drawer.js#applyWorkspaceSortButton
-           写进 #sort-label（这里只是首帧/无脚本回退值，渲染后必与纯函数输出一致）。 -->
-      <div id="workspace-sort-row" class="workspace-sort-row">
-        <button id="btn-sort-workspaces" class="sort-btn" type="button"
-                aria-label="排序：客户端交互" title="排序：客户端交互（点一下切换：最近活跃 / 客户端交互 / 工作区体积）">
-          <span class="sort-icon" aria-hidden="true">⇅</span><span id="sort-label">排序：客户端交互</span>
-        </button>
-        <!-- 会话/工作区刷新：网页没有列表轮询，TUI 里新建的会话要等下一次拉取才出现（见 PLAN F6/F7）。
-             这是唯一的手动入口，刷新后保留搜索词与列表滚动位置（app.js refreshSessionList）。
-             2026-12-14 用户报项「侧边栏变窄」：从 `.drawer-head` 右端搬到这里（排序键右侧天然空位），
-             搜索框因此吃满整条抽屉宽度；id/aria-label/title 一字未改 ⇒ app.js 接线零改动。 -->
-        <button id="btn-refresh" class="icon-btn drawer-refresh" type="button"
-                aria-label="刷新会话列表" title="刷新会话列表">⟳</button>
-      </div>
-      <div id="session-list" class="session-list"></div>
-      <!-- 新建会话默认收起：常驻展开的表单会把历史列表挤掉一大截（窄屏尤其明显）。
-           顶栏 ＋ 与每个仓库分组右侧的 ＋ 都会展开它并预填 cwd。 -->
-      <div class="drawer-foot">
-        <!-- 一级工作区分页入口（dispatch-r11 D2/W2）：文案由 drawer.js 写 `加载更早工作区（不活跃 N 个）`，
-             会话翻页已下沉到每个工作区组内（组尾「加载更早会话（x/y）」）。
-             dispatch-r9 R1：整行 `#load-older-row` 是隐藏单位，右侧 × 只隐藏**本次页面**的提示行。 -->
-        <!-- intent:I-6 -->
-        <div id="load-older-row" class="load-older-row" hidden>
-          <button id="btn-load-older" class="load-older" type="button">加载更早工作区</button>
-          <button id="btn-load-older-close" class="load-older-close" type="button"
-                  aria-label="关闭加载更早提示" title="关闭加载更早提示">×</button>
-        </div>
-        <!-- 展开/收起线索（R8-F2）：▸ 收起 ↔ ▾ 展开，两态由 aria-expanded 驱动（CSS 只认这一个开关） -->
-        <button id="btn-new-session-toggle" class="new-session-toggle" type="button" aria-expanded="false" aria-controls="new-session">
-          <span class="caret" aria-hidden="true"></span><span>新建会话（指定工作区）</span>
-        </button>
         <!-- 这里只留「选一个还没开过的工作区」这条低频路径：顶栏 ＋ / 分组 ＋ 在目标工作区
              已知时直接建会话，不再弹这张表单让人二次确认路径（早期遗留）。 -->
         <form id="new-session" class="new-session" autocomplete="off" hidden>
@@ -295,6 +279,19 @@
           <button class="btn primary" type="submit">开始</button>
           <p id="new-error" class="error" hidden></p>
         </form>
+      </div>
+      <div id="session-list" class="session-list"></div>
+      <!-- 抽屉底部只剩一级工作区分页入口（dispatch-r12 U3：新建会话表单已搬到顶部 `#global-settings`）。 -->
+      <div class="drawer-foot">
+        <!-- 一级工作区分页入口（dispatch-r11 D2/W2）：文案由 drawer.js 写 `加载更早工作区（不活跃 N 个）`，
+             会话翻页已下沉到每个工作区组内（组尾「加载更早会话（x/y）」）。
+             dispatch-r9 R1：整行 `#load-older-row` 是隐藏单位，右侧 × 只隐藏**本次页面**的提示行。 -->
+        <!-- intent:I-6 -->
+        <div id="load-older-row" class="load-older-row" hidden>
+          <button id="btn-load-older" class="load-older" type="button">加载更早工作区</button>
+          <button id="btn-load-older-close" class="load-older-close" type="button"
+                  aria-label="关闭加载更早提示" title="关闭加载更早提示">×</button>
+        </div>
       </div>
     </aside>
     <div id="scrim" class="scrim" hidden></div>
@@ -350,9 +347,11 @@
     </div>
 
     <!-- 会话行 ⋮ 的菜单（W3）：与顶栏 ⋯ / 组头 ⋮ 共用同一个 openMenuAt(anchor) 定位器。
-         项顺序固定：重命名 / 复制为新分支 / 导出（HTML）/ 分享 / 删除 / 压缩上下文。
+         项顺序固定：重命名 / 复制为新分支 / 导出（HTML）/ 分享 / 删除 / 压缩上下文 / 回收槽位。
          它们都作用于**该行**会话，非当前会话也能操作；注意 rename/export/fork/compact
-         在服务端走 requireLive()，对非当前会话会 spawn 一个 pi 子进程（秒级 + 占锁），删除不 spawn。 -->
+         在服务端走 requireLive()，对非当前会话会 spawn 一个 pi 子进程（秒级 + 占锁），删除不 spawn。
+         「回收槽位（标记不活跃）」= dispatch-r12 U1：POST /v1/sessions/:id/inactive {inactive:true}
+         （停掉 live 进程 + 写不活跃标记、只换槽不删文件）；只对 live 会话可见/可用。 -->
     <div id="session-menu" class="menu" hidden>
       <button id="btn-session-rename" type="button">重命名</button>
       <button id="btn-session-fork" type="button">复制为新分支</button>
@@ -360,6 +359,7 @@
       <button id="btn-session-share" type="button">分享</button>
       <button id="btn-session-delete" type="button" class="danger">删除</button>
       <button id="btn-session-compact" type="button">压缩上下文</button>
+      <button id="btn-session-inactive" type="button" hidden disabled title="标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）">回收槽位（标记不活跃）</button>
     </div>
 
     <!-- 首次运行向导（新手友好）：还没配对过设备时自动弹出，讲清「从易到难」怎么连。

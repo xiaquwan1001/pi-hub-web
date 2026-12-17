@@ -13,20 +13,8 @@ import {
 } from "./sessions.js";
 import { resetToEmptyView } from "./session-delete.js";
 import { endpointPath } from "./protocol-path.js";
-import { forkSession, renameSession, resetSessionView, rewindSessionAt } from "./actions.js";
-import { autosize, saveDraft } from "./composer.js";
-// 回滚「丢多少条」的纯函数住在 model-view.js；「点击只记意图、发送才回滚」的 pending 态住在
-// rewind-pending.js（叶子：只 import state.js）。
-import { rewindTurnInfo } from "./model-view.js";
-import {
-  REWIND_BUSY_HINT,
-  armPendingRewind,
-  cancelPendingRewindIfAny,
-  linkRewindAction,
-  pendingRewind,
-  planRewind,
-  resolveRewindItem,
-} from "./rewind-pending.js";
+import { forkSession, renameSession, resetSessionView } from "./actions.js";
+import { cancelInlineEdit, startInlineEdit } from "./inline-edit.js";
 import {
   inactiveMenuLabel,
   menuPlacement,
@@ -95,16 +83,10 @@ function turnUserFor(item) {
 }
 
 /**
- * 回滚（同会话原地换叶，对齐原版 pi 的 `/tree`；显式分叉仍走 `forkSession`）——**写时生效**
- * （web-fix-r2 §5.2 方案 A，2026-12-15 用户：「点回滚不该立刻回滚」）：
- *
- * 点这一下**只记意图**（`state.pendingRewind` = 回到哪条提问之前重问）+ 把原文回填输入框 +
- * 出一条可取消的 chip（`#rewind-chip`）；不发任何请求、不切会话。真正 `POST .../command {text:"/tree <entryId>"}`
- * 推迟到 `composer.send()`：用户改完点发送时才在同会话换叶（旧分支保留），刷新历史后仍在当前会话
- * 发编辑后的文本（见 rewind-pending.js#applyRewindBeforeSend）。
- *
- * 旧行为（点击即 fork + 立刻切走会话 + 再带一个 `window.confirm`）的确认框由 chip 上的
- * 「之后 N 条保留在旧分支（不发送）」替掉：动作本身现在是可取消的，不必再用模态框挡一次。
+ * 回滚 / 修改（dispatch-r12 §1.2e）：统一进入**行内编辑**——
+ * 用户消息旁 ✎（title「修改」）与回答尾部「回滚」/「撤回本轮」都走这里：
+ * 点后原地把该条用户气泡变成编辑框（预填原文），**不发请求**；点「发送」才同会话 `/tree <entryId>`
+ * 回滚并发送编辑后的文本（见 inline-edit.js）。底部 composer 不再被回填、不再有 #rewind-chip。
  */
 async function rewindTo(item) {
   if (!state.sessionId) return;
@@ -113,59 +95,7 @@ async function rewindTo(item) {
     toast("这条回答之前没有用户消息，无法回滚");
     return;
   }
-  const info = rewindTurnInfo(state.items, userItem);
-  const plan = planRewind({
-    pending: pendingRewind(),
-    sessionId: state.sessionId,
-    entryId: userItem.entryId,
-    text: userItem.text ?? "",
-    streaming: state.streaming,
-  });
-  if (plan.kind === "drop") {
-    if (plan.reason === "streaming") toast(REWIND_BUSY_HINT);
-    else if (plan.reason === "no_entry") toast("这条提问没有 entryId，无法定位回滚点（请先刷新会话）");
-    return;
-  }
-  // 同锚点再点一次 = 取消（toggle）；取消只清 pending，输入框里的文字原样留着
-  if (plan.kind === "cancel") {
-    cancelPendingRewindIfAny();
-    return;
-  }
-  armPendingRewind({
-    ...plan.pending,
-    droppedCount: info.ok ? info.cut : 0,
-    droppedTurns: turnsAfter(state.items, userItem),
-  });
-  const input = $("prompt");
-  input.value = plan.pending.text;
-  saveDraft(state.draftKey, plan.pending.text);
-  autosize();
-  input.focus();
-}
-
-/** 这条提问之后还有几轮提问（chip 上要说清「丢几条 + 含几轮」，与旧确认框同口径）。 */
-function turnsAfter(items, userItem) {
-  const list = Array.isArray(items) ? items : [];
-  const start = list.indexOf(userItem);
-  if (start < 0) return 0;
-  return list.slice(start + 1).filter((m) => m?.role === "user").length;
-}
-
-/**
- * 发送时落地 pending 回滚：按 pending 里的 `entryId` 在当前渲染项里找回那条 user 提问，再走
- * `actions.js#rewindSessionAt`（同会话 `/tree <entryId>` 原地换叶；不再 fork、不切会话）。
- * 由 `rewind-pending.js` 在上层注入——composer.js 不能静态 import actions.js（`actions → composer`
- * 已成链，反向会成环）。
- * @param {string} entryId
- * @returns {Promise<string|null>} 仍是当前会话 id（失败/被拒时为 null，已 showError）
- */
-async function rewindPendingAt(entryId) {
-  const userItem = resolveRewindItem(state.items, entryId);
-  if (!userItem) {
-    showError("回滚失败：当前视图里找不到那条提问（请刷新会话后重试）");
-    return null;
-  }
-  return await rewindSessionAt({ entryId });
+  startInlineEdit(userItem);
 }
 
 /** 顶栏「回滚」：回滚最后一轮提问（最新一条 user 消息）。 */
@@ -428,7 +358,24 @@ export function toggleSessionMenu(anchor, id) {
     return;
   }
   sessionMenuId = id ?? null;
+  syncSessionMenuInactive();
   openMenuAt(menu, anchor);
+}
+
+/**
+ * dispatch-r12 U1：「回收槽位（标记不活跃）」只对 live 会话可见/可用（非 live 没有槽位可回收）。
+ * 判据 = 该行在 registry 快照 `state.liveSessions` 里（回落已载入行上的 `live` 布尔）。
+ */
+function syncSessionMenuInactive() {
+  const btn = $("btn-session-inactive");
+  if (!btn) return;
+  const id = sessionMenuTarget();
+  const live =
+    Boolean(id) &&
+    ((state.liveSessions ?? []).some((row) => row?.id === id) ||
+      (state.sessions ?? []).some((row) => row?.id === id && row.live === true));
+  btn.hidden = !live;
+  btn.disabled = !live;
 }
 
 /** 会话行菜单的目标 id（缺省 = 当前会话，顶栏 ⋯ 行为不变）。 */
@@ -648,14 +595,11 @@ export function bindDialogs() {
   $("btn-group-inactive").addEventListener("click", () => toggleWorkspaceInactive());
   $("btn-group-delete").addEventListener("click", () => deleteWorkspace());
   $("scrim").addEventListener("click", closeDrawer);
-  // 回滚 pending 的落地落在发送时（写时生效）：composer.js 通过这层转调 actions.js#rewindSessionAt，
-  // 避免 composer ↔ actions 静态 import 成环（与 app.js 里其它 link() 同一手法）。
-  linkRewindAction(rewindPendingAt);
   // 键盘：Esc 关「更多」菜单 / 窄屏抽屉；Ctrl(⌘)+K 直接跳到会话搜索
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      // 回滚 chip 先吃 Esc（只清 pending，不清输入框文字）：它是最新一次用户动作
-      if (cancelPendingRewindIfAny()) return;
+      // 行内编辑先吃 Esc（取消编辑、恢复原气泡；不动底部草稿）：它是最新一次用户动作
+      if (cancelInlineEdit()) return;
       if (closeAnchoredMenu()) return;
       // 宽屏下抽屉是常驻侧栏，不接受 Esc 关闭
       if (!isWideScreen() && !$("drawer").hidden) closeDrawer();
