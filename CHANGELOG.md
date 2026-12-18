@@ -4,6 +4,15 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.64.0 — 2026-12-18（模型层抽离：附件点击/快捷键/组头指示/排队取回；A14 存量清零）
+
+> 计划：`.pi/plans/platform-intent-r1/`（IMPL2/IMPL4）。契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
+
+- **附件点击分派与快捷键匹配抽到模型层**：新增 `model-attachments.js`（`attachmentTapAction` 四态真值表，与安卓 `AttachmentIntent.kt` 同口径）与 `model-hotkeys.js`（`hotkeyAction`），`attachments.js`/`dialogs.js` 改为调用纯函数、无行为变化。
+- **组头指示与排队取回抽到模型层**：新增 `model-indicator.js`（`groupIndicator` 等，调用点显式传 ctx）与 `model-queue.js`（`dequeuePlan`/`stripQueuedAttachments` 等），`drawer.js`/`state.js` 保留兼容 re-export；模型层 DOM-free 清单 15→19 文件。
+- **跨端行为夹具**：与安卓共用 78 条夹具（含新增全选当前组 3 条跨端用例），`model-view.js` 等纯函数输出两端同值。
+- **回归探针**：`check-web-model-layer`（19/19 DOM=0）、`web-parity-fixtures`、`web-model`/`web-ui`/`web-live-status` 全绿；硬编码 CJK 保持 0。
+
 ## v0.63.0 — 2026-12-18（工作区 cwd 文件系统联想 + 文件夹选择器）
 
 - **新建会话 cwd 联想扩到整个文件系统**：`#new-cwd` 输入时按 `/v1/workspace?path=<dir>&list=1` 列一级目录做前缀补全
