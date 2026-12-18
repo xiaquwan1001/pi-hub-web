@@ -4,6 +4,14 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.65.0 — 2026-12-18（渲染层隐藏 acceptance-report 报告块）
+
+> 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
+
+- **用户视图不暴露 acceptance-report 块**：`markdown.js#renderMarkdown` 遇到已闭合的 ```` ```acceptance-report ```` 围栏（info 串大小写不敏感）整块跳过、不渲染代码卡片；与安卓 `Markdown.kt` 同口径，原始会话文件不动。
+- **只隐藏闭合围栏**：未闭合的 `acceptance-report` 围栏按普通代码块渲染到文末，避免把后文误吞（新增 `closed` 判定）。
+- 回归探针：`pi-hub-server/test/markdown.mjs`（普通 `json` 代码块照常渲染 / 小写与大小写空白隐藏 / 未闭合不吞后文）；`dist/` 已重建。
+
 ## v0.64.0 — 2026-12-18（模型层抽离：附件点击/快捷键/组头指示/排队取回；A14 存量清零）
 
 > 计划：`.pi/plans/platform-intent-r1/`（IMPL2/IMPL4）。契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
