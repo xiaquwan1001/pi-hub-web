@@ -4,6 +4,14 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.61.0 — 2026-12-18（automation-boundaries-r1：同步协议生成物 usage 端点）
+
+> 本仓消费的协议包 `pi-hub-protocol@1.10.0`（`protocol.lock.json` 的 `packageVersion` 1.9.1 → 1.10.0，
+> `contractSha256` 随 usage 端点 / invalid_since 同步）。无产品逻辑变更。
+
+- **协议生成物/锁同步**：`protocol.generated.js` 增 `usage` 端点路径与 `invalid_since` 错误码常量；
+- **构建**：`node scripts/build.mjs` 重出 `dist/`，`--check` 与 `pack:check` 绿。
+
 ## v0.60.1 — 2026-12-18（dispatch-r17：交接 toast 按当前观察工作区收口 + 协议摘要同步）
 
 > 计划与复核：套件根 `.pi/plans/dispatch-r17/`（w-bug/s-cont 实现，独立复核 REVIEW-server-web）；
