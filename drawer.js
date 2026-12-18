@@ -17,8 +17,6 @@ import {
   normalizeWorkspacePath,
   newestUnreadIdsByWorkspace,
   notifyTagOf,
-  rowIsBusy,
-  liveLivenessOf,
   sessionBadgeText,
   sessionIndicator,
   shortSessionId,
@@ -48,6 +46,10 @@ import { decorateSessionRow } from "./selection-view.js";
 import { pinnedFirst } from "./pins.js";
 import { getLocale, t } from "./i18n.js";
 import { formatDateParts, relativeTimeSlot } from "./locale-format.js";
+// B-3（platform-intent-r1）：组头指示器判据在模型层叶子 model-indicator.js（A6 DOM-free）；
+// 这里只调用，并 re-export 保留既有导入方（live-status.js / 单测）兼容。
+import { groupIndicator } from "./model-indicator.js";
+export { groupHasActive, groupHasUnread, groupIndicator } from "./model-indicator.js";
 // 上行回调（打破 import 环）：这些函数住在更上层（会话生命周期 / 动作 / 弹层）的模块里，
 // 静态 import 会成环，改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection;
@@ -237,43 +239,6 @@ export function applyWorkspaceSortButton() {
 function activeWorkspacePath() {
   const row = state.sessions.find((s) => s.id === state.sessionId);
   return normalizeWorkspacePath(row?.cwd ?? state.session?.cwd ?? "");
-}
-
-/** 单行是否活跃/生成中（与安卓 `statusBadge==SPINNER || effectiveLiveness==active` 同口径）。 */
-function rowActive(row) {
-  return rowIsBusy(row) || liveLivenessOf(row) === "active";
-}
-
-/** 组里有没有活跃（active/生成中）会话：待唤醒（idle+parked）与不活跃**不算**；ctx 缺省 = state。 */
-export function groupHasActive(group, ctx = null) {
-  if (!group?.cwd) return false;
-  const source = ctx ?? state;
-  const streaming = Boolean(source.streaming);
-  const sessionId = source.sessionId ?? null;
-  const liveSessions = Array.isArray(source.liveSessions) ? source.liveSessions : [];
-  if (
-    liveSessions.some(
-      (row) => normalizeWorkspacePath(row?.cwd) === group.cwd && ((row?.id === sessionId && streaming) || rowActive(row)),
-    )
-  ) {
-    return true;
-  }
-  return (group.rows ?? []).some((row) => (row?.id === sessionId && streaming) || rowActive(row));
-}
-
-/** 组里有没有已完成未读（绿点判据，与行内同一份 newestUnreadIdsByWorkspace）。 */
-export function groupHasUnread(group, { readAtMs = state.readAt, currentId = state.sessionId } = {}) {
-  if (!group || typeof group !== "object") return false;
-  return newestUnreadIdsByWorkspace([group], { readAtMs, currentId }).size > 0;
-}
-
-/** 组头指示器（与安卓 workspaceGroupIndicator 同优先级）：活跃→streaming(蓝圈) / 未读→unread(绿点) / none。 */
-export function groupIndicator(group, ctx = {}) {
-  if (groupHasActive(group, ctx)) return "streaming";
-  const readAtMs = ctx?.readAtMs ?? ctx?.readAt ?? state.readAt;
-  const currentId = ctx?.currentId ?? ctx?.sessionId ?? state.sessionId;
-  if (groupHasUnread(group, { readAtMs, currentId })) return "unread";
-  return "none";
 }
 
 /**
