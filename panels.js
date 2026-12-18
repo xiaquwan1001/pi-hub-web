@@ -5,6 +5,9 @@ import { api, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
 import { applySession, loadSessions, openSession, postSessionInactive } from "./sessions.js";
+import { renderDrawer } from "./drawer.js";
+import { renderAttachments, renderSendMode } from "./composer.js";
+import { applyI18nDom, LOCALE_MODES, normalizeLocaleMode, setLocale, t, tError } from "./i18n.js";
 // 子代理只读会话页（lane W）：panels 只负责「这一行能不能点」，打开/轮询/关闭都是 subagent.js 的事。
 // 方向只能是 panels → subagent（单向）：反过来就是环。
 import { closeChildSession, openChildSession, syncChildSession } from "./subagent.js";
@@ -75,6 +78,20 @@ export function applyFontScale() {
   progressRemeasure();
 }
 
+/** 首屏定屏（与 applyTheme/applyFontScale 同批）：落语言偏好 → <html lang> + manifest → 静态 DOM。 */
+export function applyLocale() {
+  setLocale(store(STORE_KEYS.locale) ?? "follow");
+  applyI18nDom();
+}
+
+/** 切换语言后重渲染可见面（设置/抽屉/输入栏）；不 reload、不动在途会话。 */
+function rerenderLocaleSurfaces() {
+  renderSettings();
+  renderDrawer();
+  renderSendMode();
+  renderAttachments();
+}
+
 function historyCacheStats() {
   let count = 0;
   let bytes = 0;
@@ -112,22 +129,35 @@ function buildChips(container, choices, current, onPick) {
   }
 }
 
+const FONT_LABEL_KEYS = { small: "settings.fontSmall", normal: "settings.fontNormal", large: "settings.fontLarge", xlarge: "settings.fontXLarge", xxlarge: "settings.fontXXLarge" };
+const THEME_LABEL_KEYS = { auto: "settings.themeAuto", light: "settings.themeLight", dark: "settings.themeDark" };
+const LOCALE_LABEL_KEYS = { follow: "settings.localeFollow", "zh-CN": "settings.localeZhCn", en: "settings.localeEn" };
+
+function localizedChoices(pairs, labelKeys) {
+  return pairs.map(([value]) => [value, t(labelKeys[value] ?? value)]);
+}
+
 export function renderSettings() {
-  buildChips($("font-scale-chips"), FONT_SCALE_CHOICES, normalizeFontScale(store(STORE_KEYS.fontScale)), (value) => {
+  buildChips($("font-scale-chips"), localizedChoices(FONT_SCALE_CHOICES, FONT_LABEL_KEYS), normalizeFontScale(store(STORE_KEYS.fontScale)), (value) => {
     store(STORE_KEYS.fontScale, value);
     applyFontScale();
     renderSettings();
   });
-  buildChips($("theme-chips"), THEME_CHOICES, normalizeTheme(store(STORE_KEYS.theme)), (value) => {
+  buildChips($("theme-chips"), localizedChoices(THEME_CHOICES, THEME_LABEL_KEYS), normalizeTheme(store(STORE_KEYS.theme)), (value) => {
     store(STORE_KEYS.theme, value);
     applyTheme();
     renderSettings();
   });
-  $("settings-origin").textContent = `当前：${location.origin}`;
+  buildChips($("locale-chips"), localizedChoices(LOCALE_MODES.map((v) => [v]), LOCALE_LABEL_KEYS), normalizeLocaleMode(store(STORE_KEYS.locale)), (value) => {
+    store(STORE_KEYS.locale, value);
+    applyLocale();
+    rerenderLocaleSurfaces();
+  });
+  $("settings-origin").textContent = t("settings.originCurrent", { origin: location.origin });
   const stats = historyCacheStats();
   $("settings-cache").textContent = stats.count
-    ? `已缓存 ${stats.count} 个会话历史 · ${formatBytes(stats.bytes)}`
-    : "还没有本地缓存的会话历史";
+    ? t("settings.cacheStats", { count: stats.count, bytes: formatBytes(stats.bytes) })
+    : t("settings.cacheEmpty");
   renderServerInfo();
 }
 
@@ -139,33 +169,35 @@ async function renderServerInfo() {
   const line = $("settings-server");
   const title = $("settings-notes-title");
   const list = $("settings-notes");
-  line.textContent = "读取服务端信息…";
+  line.textContent = t("settings.serverReading");
   title.textContent = "";
   fillNotes(list, []);
   try {
     const [update, health] = await Promise.all([api(endpointPath("update-check")).catch(() => null), api(endpointPath("health")).catch(() => null)]);
     const view = releaseView(update, health);
-    const parts = [`服务端 v${view.version ?? "?"}`];
+    const parts = [t("settings.serverVersion", { version: view.version ?? "?" })];
     const uptime = formatUptime(view.startedAt);
-    if (uptime) parts.push(`已运行 ${uptime}`);
-    if (view.listen?.host) parts.push(`监听 ${view.listen.host}:${view.listen.port ?? "?"}`);
-    if (view.liveSessions !== null) parts.push(`${view.liveSessions} 个 live 会话`);
-    if (view.interrupted !== null) parts.push(`上次重启中断 ${view.interrupted} 个`);
+    if (uptime) parts.push(t("settings.serverUptime", { uptime }));
+    if (view.listen?.host) parts.push(t("settings.serverListen", { host: view.listen.host, port: view.listen.port ?? "?" }));
+    if (view.liveSessions !== null) parts.push(t("settings.serverLiveSessions", { count: view.liveSessions }));
+    if (view.interrupted !== null) parts.push(t("settings.serverInterrupted", { count: view.interrupted }));
     line.textContent = parts.join(" · ");
     // 本版更新段直接用 `/v1/update` 的 server.currentNotes（旧服务端没有它就只显示版本号）。
     const currentNotes = update?.server?.currentNotes ?? null;
-    title.textContent = currentNotes
-      ? `本版更新（v${currentNotes.version}${currentNotes.date ? ` — ${currentNotes.date}` : ""}）`
-      : `本版更新${view.version ? `（v${view.version}）` : ""}`;
+    if (currentNotes?.date) title.textContent = t("settings.notesTitleWithDate", { version: currentNotes.version, date: currentNotes.date });
+    else if (currentNotes) title.textContent = t("settings.notesTitleWithVersion", { version: currentNotes.version });
+    else if (view.version) title.textContent = t("settings.notesTitleWithVersion", { version: view.version });
+    else title.textContent = t("settings.notesTitlePlain");
     fillNotes(list, currentNotes?.items ?? view.items);
   } catch {
-    line.textContent = "服务端信息读取失败（可能是旧版服务端，升级后可见）";
+    line.textContent = t("settings.serverFailed");
   }
 }
 
 // ---------- 服务端设置：同时存活会话上限（settings.json / PI_HUB_MAX_LIVE） ----------
 
-const MAX_LIVE_SOURCE_LABEL = { settings: "settings.json", env: "PI_HUB_MAX_LIVE", default: "默认值" };
+const MAX_LIVE_SOURCE_LABEL = { settings: "settings.json", env: "PI_HUB_MAX_LIVE" };
+const maxLiveSourceLabel = (source) => (source === "default" ? t("settings.maxLiveSourceDefault") : MAX_LIVE_SOURCE_LABEL[source] ?? source);
 
 /** 上次问 /v1/settings 的时间：会话栏徽标按需刷新，不跟着每条事件抖。 */
 export let liveLimitAt = 0;
@@ -175,19 +207,20 @@ export function applyLiveLimit(view) {
   if (!view?.effective) return;
   const cap = Number(view.effective.value);
   const count = Number(view.live?.count ?? 0);
+  const capLabel = cap > 0 ? String(cap) : t("settings.maxLiveUnlimited");
   const slot = $("live-slot");
   if (slot) {
     slot.hidden = !state.sessionId;
-    slot.textContent = `${count}/${cap}`;
-    slot.title = `活跃会话 ${count}/${cap}：点开看是哪几个；上限来源：${MAX_LIVE_SOURCE_LABEL[view.effective.source] ?? view.effective.source}`;
-    slot.setAttribute("aria-label", `活跃会话 ${count}/${cap}（上限 ${cap}），点开看清单`);
-    slot.classList.toggle("full", count >= cap);
+    slot.textContent = `${count}/${capLabel}`;
+    slot.title = t("settings.liveSlotTitle", { count, cap: capLabel, source: maxLiveSourceLabel(view.effective.source) });
+    slot.setAttribute("aria-label", t("settings.liveSlotAria", { count, cap: capLabel }));
+    slot.classList.toggle("full", cap > 0 && count >= cap);
   }
   const status = $("settings-maxlive-status");
   if (status) {
-    const source = MAX_LIVE_SOURCE_LABEL[view.effective.source] ?? view.effective.source;
+    const source = maxLiveSourceLabel(view.effective.source);
     const err = view.error ? ` · WARN ${view.error}` : "";
-    status.textContent = `当前生效 ${cap}（来源：${source}）· 已用 ${count}/${cap} · 文件：${view.file ?? "settings.json"}${err}`;
+    status.textContent = t("settings.maxLiveStatus", { cap: capLabel, source, count, file: view.file ?? "settings.json", err });
   }
   const input = $("settings-maxlive-input");
   if (input && document.activeElement !== input) input.value = String(cap);
@@ -197,7 +230,7 @@ export function applyLiveLimit(view) {
 function liveRowState(row) {
   // 判活细粒度状态（dispatch-r12 U4）：active/生成中 优先；idle+parked ⇒ 待唤醒；其余 live ⇒ 运行中。
   const liveness = liveLivenessOf({ ...row, live: true });
-  return liveness === "active" ? "生成中" : liveness === "parked" ? "待唤醒" : "运行中";
+  return liveness === "active" ? t("settings.liveStateActive") : liveness === "parked" ? t("settings.liveStateParked") : t("settings.liveStateRunning");
 }
 
 /** 清单行的显示名（与抽屉行同一套回退：name → 首条用户消息 → cwd 末段 → id 前 8 位）。 */
@@ -226,14 +259,14 @@ export async function reclaimSessionSlot(id, button = null) {
     await postSessionInactive(id, true);
   } catch (err) {
     if (button) button.disabled = false;
-    toast(`回收槽位失败：${err.message}`);
+    toast(t("settings.reclaimFailed", { message: tError(err) }));
     return false;
   }
   // 计数（活跃会话 N/M）与抽屉行（live:false + 不活跃徽标）都跟着变：settings 强制刷一次，列表交给 SSE/兜底重拉
   await Promise.all([refreshLiveSettings({ force: true }), loadSessions().catch(() => {})]);
   // 菜单还开着（同一个锚点）就原地重画清单：被回收的那行应当消失
   if (menu && anchor && anchoredMenu.el === menu && anchoredMenu.anchor === anchor) await fillLiveMenu(anchor);
-  toast(`已回收槽位（${id.slice(0, 8)} 已标记不活跃）`);
+  toast(t("settings.reclaimDone", { id: id.slice(0, 8) }));
   return true;
 }
 
@@ -249,7 +282,7 @@ async function fillLiveMenu(anchor) {
       openMenuAt(menu, anchor);
     }
   } catch (err) {
-    if (anchoredMenu.el === menu) $("live-menu-list").textContent = `读取失败：${err.message}`;
+    if (anchoredMenu.el === menu) $("live-menu-list").textContent = t("settings.liveMenuFailed", { message: tError(err) });
   }
 }
 
@@ -261,7 +294,7 @@ function renderLiveMenu(rows) {
   if (!live.length) {
     const empty = document.createElement("div");
     empty.className = "live-menu-empty";
-    empty.textContent = "当前没有存活的会话进程";
+    empty.textContent = t("settings.liveMenuEmpty");
     list.append(empty);
     return;
   }
@@ -273,7 +306,7 @@ function renderLiveMenu(rows) {
     open.type = "button";
     open.className = "live-menu-open";
     const dot = document.createElement("span");
-    dot.className = "live-dot" + (liveRowState(row) === "生成中" ? " busy" : "");
+    dot.className = "live-dot" + (liveRowState(row) === t("settings.liveStateActive") ? " busy" : "");
     const body = document.createElement("span");
     body.className = "live-menu-body";
     const name = document.createElement("span");
@@ -293,9 +326,9 @@ function renderLiveMenu(rows) {
     const reclaim = document.createElement("button");
     reclaim.type = "button";
     reclaim.className = "live-menu-reclaim";
-    reclaim.textContent = "回收槽位";
-    reclaim.title = "标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）";
-    reclaim.setAttribute("aria-label", `回收槽位：${name.textContent}`);
+    reclaim.textContent = t("settings.liveMenuReclaim");
+    reclaim.title = t("settings.liveMenuReclaimTitle");
+    reclaim.setAttribute("aria-label", t("settings.liveMenuReclaimAria", { name: name.textContent }));
     reclaim.addEventListener("click", (event) => {
       event.stopPropagation();
       reclaimSessionSlot(row.id, reclaim);
@@ -312,7 +345,7 @@ export async function toggleLiveMenu(anchor) {
     return;
   }
   $("live-menu-count").textContent = "";
-  $("live-menu-list").textContent = "读取中…";
+  $("live-menu-list").textContent = t("common.reading");
   openMenuAt(menu, anchor);
   await fillLiveMenu(anchor);
 }
@@ -359,8 +392,10 @@ function applyAgentBadge(view) {
     .filter(([, n]) => Number(n) > 0)
     .map(([name, n]) => `${name} ${n}`)
     .join(" · ");
-  slot.title = `子代理 ${total} 个（活跃 ${active}）${detail ? `：${detail}` : ""}；点开看清单`;
-  slot.setAttribute("aria-label", `子代理 ${total} 个（活跃 ${active}），点开看清单`);
+  slot.title = detail
+    ? t("subagent.badgeTitleWithDetail", { total, active, detail })
+    : t("subagent.badgeTitle", { total, active });
+  slot.setAttribute("aria-label", t("subagent.badgeAria", { total, active }));
 }
 
 /** 切会话 / 退出登录时清徽标：旧会话的计数不能留在新会话头上。 */
@@ -423,11 +458,11 @@ function renderAgentPanel(data) {
   $("agent-panel-count").textContent =
     view.unavailable || view.empty ? "" : `（${view.rows.length}${view.truncated ? "+" : ""}）`;
   if (view.unavailable) {
-    renderAgentPanelEmpty("当前服务端无法枚举子代理（旧版 hub，升级后可见）");
+    renderAgentPanelEmpty(t("subagent.panel.unavailable"));
     return;
   }
   if (view.empty) {
-    renderAgentPanelEmpty("暂无子代理");
+    renderAgentPanelEmpty(t("subagent.panel.empty"));
     return;
   }
   const list = $("agent-panel-list");
@@ -438,8 +473,8 @@ function renderAgentPanel(data) {
     const item = document.createElement("div");
     item.className = "agent-row" + (childSessionId ? " clickable" : " unopenable");
     item.title = childSessionId
-      ? `${row.label}：点开只读子会话 ${childSessionId.slice(0, 8)}`
-      : `${row.runId || row.label}：子会话文件还没落盘，暂时点不开`;
+      ? t("subagent.panel.rowOpen", { label: row.label, id: childSessionId.slice(0, 8) })
+      : t("subagent.row.unopenable", { run: row.runId || row.label });
     if (childSessionId) {
       // 面板是锚定菜单：先关菜单再开层，键盘 Enter/Space 与点击走同一条路。
       // dispatch-r4 W3：把本会话完整的 `agents[]` 一起递进去——层内列表栏要在同一层里
@@ -478,7 +513,7 @@ function renderAgentPanel(data) {
     if (row.failure) {
       const failure = document.createElement("div");
       failure.className = "agent-row-failure";
-      failure.textContent = `失败：${row.failure}`;
+      failure.textContent = t("subagent.failure", { reason: row.failure });
       item.append(failure);
     }
     list.append(item);
@@ -495,7 +530,7 @@ export async function toggleAgentPanel(anchor) {
   if (!state.sessionId) return;
   const id = state.sessionId;
   $("agent-panel-count").textContent = "";
-  $("agent-panel-list").textContent = "读取中…";
+  $("agent-panel-list").textContent = t("subagent.panel.reading");
   openMenuAt(panel, anchor);
   try {
     const data = await api(
@@ -508,7 +543,7 @@ export async function toggleAgentPanel(anchor) {
       openMenuAt(panel, anchor);
     }
   } catch (err) {
-    if (anchoredMenu.el === panel) $("agent-panel-list").textContent = `读取失败：${err.message}`;
+    if (anchoredMenu.el === panel) $("agent-panel-list").textContent = t("subagent.panel.loadFailed", { message: err.message });
   }
 }
 
@@ -526,14 +561,14 @@ export async function checkUpdate() {
   try {
     const data = await api(endpointPath("update-check"));
     if (data?.error) {
-      toast(`检查失败：${data.error}`);
+      toast(t("settings.updateCheckFailed", { message: data.error }));
       return;
     }
-    const parts = [`服务端 ${data.server.current} → ${data.server.latest ?? "?"}`];
-    if (data.android?.current) parts.push(`安卓 ${data.android.current} → ${data.android.latest ?? "?"}`);
+    const parts = [t("settings.updateServerLine", { current: data.server.current, latest: data.server.latest ?? "?" })];
+    if (data.android?.current) parts.push(t("settings.updateAndroidLine", { current: data.android.current, latest: data.android.latest ?? "?" }));
     toast(parts.join(" · "));
   } catch (err) {
-    toast(`检查失败：${err.message}`);
+    toast(t("settings.updateCheckFailed", { message: tError(err) }));
   }
 }
 
@@ -657,17 +692,17 @@ export function bindPanels() {
   $("settings-maxlive-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const value = Number($("settings-maxlive-input").value);
-    if (!Number.isInteger(value) || value < 1 || value > 32) {
-      toast("上限需为 1–32 的整数");
+    if (!Number.isInteger(value) || value < 0 || value > 1000000) {
+      toast(t("settings.maxLiveInvalid"));
       return;
     }
     try {
       const view = await api(endpointPath("settings-set"), { method: "POST", body: { maxLive: value } });
       liveLimitAt = Date.now();
       applyLiveLimit(view);
-      toast(`已改为 ${view.effective.value}（立即生效，不用重启 hub）`);
+      toast(t("settings.maxLiveSaved", { value: view.effective.value }));
     } catch (err) {
-      toast(`保存失败：${err.message}`);
+      toast(t("settings.maxLiveSaveFailed", { message: tError(err) }));
     }
   });
   $("btn-settings").addEventListener("click", () => {
@@ -681,17 +716,17 @@ export function bindPanels() {
   $("btn-clear-cache").addEventListener("click", () => {
     const removed = clearHistoryCaches();
     renderSettings();
-    toast(removed ? `已清理 ${removed} 个会话缓存` : "没有可清理的缓存");
+    toast(removed ? t("settings.cacheCleared", { count: removed }) : t("settings.cacheNothing"));
   });
   $("settings-origin-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const target = normalizeOrigin($("settings-origin-input").value);
     if (!target) {
-      toast("地址不合法（需 http(s)://host[:port]）");
+      toast(t("settings.originInvalid"));
       return;
     }
     if (target === location.origin) {
-      toast("已经是当前地址");
+      toast(t("settings.originSame"));
       return;
     }
     location.href = `${target}/`;

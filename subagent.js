@@ -19,6 +19,11 @@ import { api } from "./net.js";
 import { renderItemsInto } from "./messages.js";
 import { subagentChildItems, subagentRow, subagentRunHeader } from "./model.js";
 import { endpointPath } from "./protocol-path.js";
+// dispatch-r15 W-SUB：与主会话 `#messages` 共用的「复制代理 + 折叠记忆」绑定（同一条实现，不另写一份）。
+import { bindMessageInteractions } from "./message-bind.js";
+// 只读页自己的容器也关掉浏览器 scroll anchoring（`#messages` 那套锚/补偿通道不适用于这里）。
+import { bindReadAnchor } from "./scroll-anchor.js";
+import { t } from "./i18n.js";
 
 /** 子会话历史一次拉多少条（子代理一轮对话通常远小于这个数）。 */
 const CHILD_HISTORY_LIMIT = 100;
@@ -32,11 +37,59 @@ const CHILD_BOTTOM_SLACK_PX = 32;
 /** 服务端能力位名：`GET /v1/subagents` 响应的 `caps[]` 含这位才说明 `POST /v1/subagents/:runId/steer` 已接线。 */
 export const SUBAGENT_STEER_CAPABILITY = "subagent-steer";
 
-/** 入口不可用时的文案（能力位未置位 / 旧服务端缺 `caps`；与 index.html 的静态默认一致）。 */
-export const SUBAGENT_STEER_DISABLED_TEXT = "服务端未接线";
+/** 入口不可用时的 i18n 键（能力位未置位 / 旧服务端缺 `caps`；与 index.html 的静态默认一致）。 */
+const STEER_DISABLED_KEY = "subagent.steer.disabled";
+/** 可用时输入框的占位键（dispatch-r6 PLAN §2.3 冻结文案）。 */
+const STEER_PLACEHOLDER_KEY = "subagent.steer.placeholder";
 
-/** 可用时输入框的占位（dispatch-r6 PLAN §2.3 冻结文案）。 */
-export const SUBAGENT_STEER_PLACEHOLDER = "给这个子代理补一句（本轮插话）";
+/** 子代理页底文字前缀：折叠记忆键 = 前缀 + 块/组自己的键（`child:<childSessionId>:`，与父会话隔开）。 */
+export function childFoldPrefix(childSessionId) {
+  const id = typeof childSessionId === "string" ? childSessionId : "";
+  return `child:${id}:`;
+}
+
+/**
+ * 子代理只读页一次渲染的口径位（纯函数，单测 `test/web-subagent.mjs`）：`readOnly: true` ⇒ 用户气泡只留
+ * 复制图钉（**绝不**带 ✎「修改」写入口，审计 O1/P0）；`running: alive` ⇒ 在跑时末轮过程组自动展开；
+ * `foldedAll: false` ⇒ **不**读父会话 `state.processFolded`（R3 串台）；`foldKeyPrefix: child:<id>:`
+ * 折叠态留在只读页自己的键空间里；窗口/模型口径不套父会话。
+ * @param {{alive?: boolean, childSessionId?: string}} [input]
+ */
+export function subagentRenderOpts(input) {
+  const { alive, childSessionId } = input && typeof input === "object" ? input : {};
+  return {
+    contextWindow: null,
+    sessionModel: "",
+    readOnly: true,
+    running: alive === true,
+    foldedAll: false,
+    foldKeyPrefix: childFoldPrefix(childSessionId),
+  };
+}
+
+/** 「↓ 最新」回底键可见性（纯函数）：不贴底才给入口（对齐主会话 `#btn-jump`）；滚不动/坏入参 ⇒ 不可见。
+ * @param {{scrollHeight?:number, scrollTop?:number, clientHeight?:number}} [box] */
+export function subagentJumpVisible(box) {
+  const height = Number(box?.scrollHeight) || 0;
+  const top = Number(box?.scrollTop) || 0;
+  const client = Number(box?.clientHeight) || 0;
+  if (height <= client) return false;
+  return height - top - client > CHILD_BOTTOM_SLACK_PX;
+}
+
+/** 「复制全文」正文（纯函数）：按「角色：文本」拼成纯文本（只读操作）；空/坏入参 ⇒ 空串。
+ * @param {Array<any>} items `subagentChildItems` 的产物 */
+export function subagentCopyAllText(items) {
+  const list = Array.isArray(items) ? items : [];
+  const parts = [];
+  for (const item of list) {
+    const role = item?.role === "user" ? "user" : item?.role === "assistant" ? "assistant" : "";
+    const text = String(item?.text ?? "").trim();
+    if (!role || !text) continue;
+    parts.push(`${role}:\n${text}`);
+  }
+  return parts.join("\n\n");
+}
 
 /**
  * 当前这一层（`null` = 关闭）。一次只开一层，层里可以有多行（本会话的 `agents[]`）。
@@ -102,22 +155,23 @@ export function steerUiState(input) {
     enabled,
     canSend: enabled && run && typed,
     showReadOnlyNote: !enabled,
-    placeholder: enabled ? SUBAGENT_STEER_PLACEHOLDER : SUBAGENT_STEER_DISABLED_TEXT,
-    sendLabel: enabled ? "发送" : `steer · ${SUBAGENT_STEER_DISABLED_TEXT}`,
-    disabledText: SUBAGENT_STEER_DISABLED_TEXT,
+    placeholder: t(enabled ? STEER_PLACEHOLDER_KEY : STEER_DISABLED_KEY),
+    sendLabel: t(enabled ? "subagent.steer.send" : "subagent.steer.button"),
+    disabledText: t(STEER_DISABLED_KEY),
   };
 }
 
 /**
- * HTTP 状态 + 错误码 → 行内文案（PLAN §2.3 的五条，一条不多）：键是 `<status> <code>`，
+ * HTTP 状态 + 错误码 → 行内文案的**键表**（PLAN §2.3 的五条，一条不多）：键是 `<status> <code>`，
  * `clear`/`disable` 也由这条键决定，别在下面再写第二套判断。表外的一律走「带状态码的通用失败」。
+ * 存键不存字：文案在取用时才过 `t()`（模块求值期不能就把文案定死，否则语言切换不了）。
  */
-const STEER_RESULT_TABLE = {
-  202: "已发送（服务端已接受）",
-  "409 not_alive": "这个子代理已经结束了（不能插话）",
-  "409 server_no_steer": SUBAGENT_STEER_DISABLED_TEXT,
-  "400 invalid_text": "内容不能为空",
-  "404 unknown_run": "找不到这个子代理 run",
+const STEER_RESULT_KEY_TABLE = {
+  202: "subagent.steer.sent",
+  "409 not_alive": "subagent.steer.notAlive",
+  "409 server_no_steer": STEER_DISABLED_KEY,
+  "400 invalid_text": "subagent.steer.invalidText",
+  "404 unknown_run": "subagent.steer.unknownRun",
 };
 
 /**
@@ -134,8 +188,8 @@ export function steerResultText(status, body) {
   const raw = body?.error?.code;
   const code = typeof raw === "string" ? raw : "";
   const key = code ? `${status} ${code}` : String(status);
-  const hit = STEER_RESULT_TABLE[key];
-  if (!hit) {
+  const hitKey = STEER_RESULT_KEY_TABLE[key];
+  if (!hitKey) {
     return {
       ok: false,
       clear: false,
@@ -143,10 +197,12 @@ export function steerResultText(status, body) {
       code,
       // 表外码的通用文案：带状态码，且有条件码就一并带上（与安卓 `SUBAGENT_STEER_NETWORK_TEXT` /
       // `"发送失败（HTTP $status $code）"` 两条同拼写；dispatch-r6 复核 P2-3）。
-      text: status ? `发送失败（HTTP ${status}${code ? ` ${code}` : ""}）` : "发送失败（网络错误）",
+      text: status
+        ? t(code ? "subagent.steer.httpErrorCode" : "subagent.steer.httpError", { status, code })
+        : t("subagent.steer.network"),
     };
   }
-  return { ok: key === "202", clear: key === "202", disable: key === "409 server_no_steer", code, text: hit };
+  return { ok: key === "202", clear: key === "202", disable: key === "409 server_no_steer", code, text: t(hitKey) };
 }
 
 /**
@@ -205,7 +261,10 @@ export function subagentSwitchPlan({ agents, currentRunId, runId } = {}) {
 
 /** 页头文案：`子代理 · <agent> · <state>`（agent 缺失时退回 label，再退回「子代理」）。 */
 function headerTitle(header) {
-  return `子代理 · ${header.agent || header.title || "子代理"} · ${header.state}`;
+  return t("subagent.header.titleWithState", {
+    agent: header.agent || header.title || t("subagent.title"),
+    state: header.state,
+  });
 }
 
 /** 页头（标题 / meta / 失败原因）。失败原因只在 failed 时出现（model.js 已把其它状态滤成空串）。 */
@@ -217,7 +276,7 @@ function renderHeader(header) {
   $("subagent-view-sub").textContent = header.meta;
   const failure = $("subagent-view-failure");
   failure.hidden = !header.failure;
-  failure.textContent = header.failure ? `失败：${header.failure}` : "";
+  failure.textContent = header.failure ? t("subagent.failure", { reason: header.failure }) : "";
 }
 
 /** 列表栏：本会话的 `agents[]`，当前行高亮、`alive` 行给在跑标记、无子会话文件的行置灰。 */
@@ -229,7 +288,7 @@ function renderList() {
   if (!rows.length) {
     const empty = document.createElement("div");
     empty.className = "empty subagent-list-empty";
-    empty.textContent = "本会话还没有可切换的子代理。";
+    empty.textContent = t("subagent.list.empty");
     list.append(empty);
     return;
   }
@@ -257,8 +316,8 @@ function renderList() {
       const live = document.createElement("span");
       live.className = "subagent-item-live";
       live.textContent = "●";
-      live.title = "在跑（2 s 轮询子会话历史）";
-      live.setAttribute("aria-label", "在跑");
+      live.title = t("subagent.list.liveTitle");
+      live.setAttribute("aria-label", t("subagent.list.live"));
       top.append(live);
     }
     const detail = document.createElement("div");
@@ -267,7 +326,7 @@ function renderList() {
     item.append(top, detail);
     if (row.openable && row.runId) {
       item.tabIndex = 0;
-      item.title = `切到这个子会话（${row.childSessionId.slice(0, 8)}），不用回父会话`;
+      item.title = t("subagent.list.switchTitle", { id: row.childSessionId.slice(0, 8) });
       const pick = () => switchChildSession(row.runId);
       item.addEventListener("click", pick);
       item.addEventListener("keydown", (event) => {
@@ -277,40 +336,68 @@ function renderList() {
       });
     } else {
       item.setAttribute("aria-disabled", "true");
-      item.title = `${row.runId || row.label}：子会话文件还没落盘，暂时点不开`;
+      item.title = t("subagent.row.unopenable", { run: row.runId || row.label });
     }
     list.append(item);
   }
 }
 
+/** 「↓ 最新」回底键：不贴底才显示；层关着/没内容时隐藏。 */
+function syncJumpLatest(box = $("subagent-view-body")) {
+  const btn = $("subagent-jump-latest");
+  if (!btn) return false;
+  const visible = Boolean(view) && subagentJumpVisible(box);
+  if (btn.hidden !== !visible) btn.hidden = !visible;
+  return visible;
+}
+
+/** 「↓ 最新」：滚回底并重新贴底跟随（只改子代理自己的容器，绝不碰 `#messages`）。 */
+function jumpChildToLatest() {
+  const box = $("subagent-view-body");
+  if (!box) return;
+  box.scrollTop = box.scrollHeight;
+  syncJumpLatest(box);
+}
+
 /** 正文：复用主聊天的渲染项 → DOM；贴底时跟着长，否则保持阅读位置不动。 */
-function renderBody(box, items) {
+function renderBody(box, items, token) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight <= CHILD_BOTTOM_SLACK_PX;
   const keep = box.scrollTop;
   box.textContent = "";
+  if (view) view.lastItems = items;
   if (!items.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = "子会话还没有落盘的对话（子代理刚启动时会话文件可能还是空的）。";
+    empty.textContent = t("subagent.child.empty");
     box.append(empty);
+    syncJumpLatest(box);
     return;
   }
   // 本轮口径用自己的（子代理的窗口/默认模型不归父会话管）：不知道窗口就只报 tokens（不报 %）。
   // 兜底模型给空串 ⇒ 不会把**父会话**的模型名套上去；子代理自己的每轮 model 该显示还显示。
-  renderItemsInto(box, items, { contextWindow: null, sessionModel: "" });
+  // dispatch-r15 W-SUB：只读图钉 / 在跑自动展开 / 独立折叠键空间 / 不读父会话 foldedAll 都在 opts 里。
+  renderItemsInto(box, items, subagentRenderOpts({ alive: token?.alive === true, childSessionId: token?.childSessionId }));
   box.scrollTop = atBottom ? box.scrollHeight : keep;
+  syncJumpLatest(box);
 }
 
-/** 层内错误行（404 / 网络失败都落在这里，不 toast、不把页面崩掉）。 */
-function renderError(box, err) {
-  const empty = document.createElement("div");
-  empty.className = "empty subagent-error";
-  empty.textContent =
+/** 层内顶部错误横幅（404 / 网络失败都落这里，**不清正文**；不 toast、不把页面崩掉）。 */
+function renderErrorBanner(err) {
+  const banner = $("subagent-error");
+  if (!banner) return;
+  banner.textContent =
     err?.status === 404
-      ? "这个子会话还没有落盘（子代理还没写出会话文件）；等它跑起来再点一次。"
-      : `读取子会话失败：${err?.message ?? "未知错误"}`;
-  box.textContent = "";
-  box.append(empty);
+      ? t("subagent.child.notPersisted")
+      : t("subagent.child.loadFailed", { message: err?.message ?? t("subagent.child.unknownError") });
+  banner.hidden = false;
+}
+
+/** 新一页/换行/关层时清掉错误横幅（旧错误不能飘到新内容上）。 */
+function clearErrorBanner() {
+  const banner = $("subagent-error");
+  if (!banner) return;
+  banner.textContent = "";
+  banner.hidden = true;
 }
 
 // ---------- 数据 / 轮询 ----------
@@ -342,11 +429,12 @@ async function loadHistory(token) {
     const signature = `${messages.length}:${last?.entryId ?? ""}:${String(last?.text ?? "").length}`;
     if (signature === token.signature) return;
     token.signature = signature;
-    renderBody(box, subagentChildItems(messages));
+    clearErrorBanner();
+    renderBody(box, subagentChildItems(messages), token);
   } catch (err) {
     if (!stillCurrent(token)) return;
     token.signature = "";
-    renderError(box, err);
+    renderErrorBanner(err);
   }
 }
 
@@ -366,9 +454,20 @@ function schedulePoll(token) {
   }, CHILD_POLL_MS);
 }
 
+/** Esc 只关最内层（审计 E4）：图片查看器/附件预览开着时先让内层消费（`attachments.js` 的 document 监听），
+ * 本层保持在；监听走 **capture** 阶段（先于 attachments.js 的冒泡监听，不管谁先登记都先看到「内层还开着」）。 */
+function innerOverlayOpen() {
+  for (const id of ["image-viewer", "attach-preview"]) {
+    const el = $(id);
+    if (el && el.hidden === false) return true;
+  }
+  return false;
+}
+
 /** Esc 关层（只在层开着时登记，关掉就摘掉监听）。 */
 function onKeydown(event) {
   if (event.key !== "Escape" || !view) return;
+  if (innerOverlayOpen()) return; // 内层先消费：不把整层一起关掉
   event.preventDefault();
   closeChildSession();
 }
@@ -397,8 +496,8 @@ function renderSteerUi() {
     button.disabled = !ui.canSend || Boolean(view?.steer.busy);
     button.textContent = ui.sendLabel;
     button.title = ui.enabled
-      ? "把这句插进正在跑的子代理（服务端已接受 ≠ 已送达）"
-      : `steer 子代理：${ui.disabledText}（服务端没有 POST /v1/subagents/:runId/steer）`;
+      ? t("subagent.steer.titleEnabled")
+      : t("subagent.steer.titleDisabled", { text: ui.disabledText });
   }
 }
 
@@ -450,7 +549,13 @@ export async function sendSteer() {
   });
   if (!plan.ok) {
     // 前置检查失败（按钮本该已禁用）：不发明第六套文案，给理由码本身
-    showSteerResult({ ok: false, clear: false, disable: plan.reason === "server_no_steer", code: plan.reason, text: `发送失败（${plan.reason}）` });
+    showSteerResult({
+      ok: false,
+      clear: false,
+      disable: plan.reason === "server_no_steer",
+      code: plan.reason,
+      text: t("subagent.steer.reason", { reason: plan.reason }),
+    });
     renderSteerUi();
     return plan;
   }
@@ -498,6 +603,55 @@ function bindSteer() {
   }
 }
 
+/** 页头只读键（复制全文 + ↓ 最新）+ 正文容器共用交互绑定（与主会话同一条 `bindMessageInteractions`，
+ * 折叠记忆键前缀 `child:<id>:`）；幂等用元素自己的 `data-ro-bound` 标记（同 `bindSteer` 的理由）。 */
+function bindChildInteractions() {
+  const copyAll = $("subagent-copy-all");
+  if (copyAll && !copyAll.dataset.roBound) {
+    copyAll.dataset.roBound = "1";
+    copyAll.textContent = t("subagent.copyAll");
+    copyAll.title = t("subagent.copyAll");
+    copyAll.setAttribute("aria-label", t("subagent.copyAll"));
+    copyAll.addEventListener("click", async () => {
+      const text = subagentCopyAllText(view?.lastItems);
+      if (!text || typeof navigator === "undefined" || !navigator.clipboard) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyAll.textContent = t("subagent.copied");
+        setTimeout(() => {
+          copyAll.textContent = t("subagent.copyAll");
+        }, 1500);
+      } catch {
+        copyAll.textContent = t("subagent.copyFailed");
+        setTimeout(() => {
+          copyAll.textContent = t("subagent.copyAll");
+        }, 1500);
+      }
+    });
+  }
+  const jump = $("subagent-jump-latest");
+  if (jump && !jump.dataset.roBound) {
+    jump.dataset.roBound = "1";
+    jump.textContent = t("subagent.jumpLatest");
+    jump.title = t("subagent.jumpLatest");
+    jump.addEventListener("click", () => jumpChildToLatest());
+  }
+  const box = $("subagent-view-body");
+  if (box && !box.dataset.toggleBound) {
+    box.dataset.toggleBound = "1";
+    // 只读页的折叠记忆键空间：`child:<childSessionId>:`；`foldedAll` 恒 false（**不**读父会话的
+    // 「收起全部过程」）；不传 `runFold` ⇒ 不碰父会话的「收起本轮」药丸。
+    bindMessageInteractions(box, {
+      foldKeyPrefix: () => childFoldPrefix(view?.token?.childSessionId),
+      foldedAll: () => false,
+    });
+    // 折叠族元素在只读页不进行父会话的位移补偿（`scroll-anchor.js` 只认 `#messages`），
+    // 但浏览器自带的 scroll anchoring 仍要关掉，否则展开长工具卡时阅读位会自己飘（审计 S4）。
+    bindReadAnchor(box);
+    box.addEventListener("scroll", () => syncJumpLatest(box));
+  }
+}
+
 // ---------- 层 / 选中行 ----------
 
 /** 内部行模型 = 纯函数行 + 原始 `agents[]` 项（页头要按原始字段走 `subagentRunHeader`）。 */
@@ -524,13 +678,16 @@ function applySelection(row, plan) {
   };
   view.selectedRunId = row.runId;
   view.token = token;
+  view.lastItems = [];
   renderList();
   renderHeader(subagentRunHeader(row.raw));
   clearSteerUi();
+  clearErrorBanner();
   renderSteerUi();
   const box = $("subagent-view-body");
-  box.textContent = "读取中…";
+  box.textContent = t("subagent.child.loading");
   box.scrollTop = plan.scrollTop;
+  syncJumpLatest(box);
   loadHistory(token).then(() => schedulePoll(token));
 }
 
@@ -576,12 +733,14 @@ export function openChildSession(agent, agents = null, caps = null) {
     rows,
     selectedRunId: "",
     token: null,
+    lastItems: [],
     caps: Array.isArray(caps) ? caps.slice() : [],
     steer: { busy: false, result: null, sent: 0 },
   };
   $("subagent-view").hidden = false;
-  document.addEventListener("keydown", onKeydown);
+  document.addEventListener("keydown", onKeydown, true);
   bindSteer();
+  bindChildInteractions();
   applySelection(row, {
     cancelPoll: true,
     bumpGeneration: true,
@@ -596,7 +755,7 @@ export function closeChildSession() {
   generation += 1;
   const wasOpen = Boolean(view);
   view = null;
-  if (wasOpen) document.removeEventListener("keydown", onKeydown);
+  if (wasOpen) document.removeEventListener("keydown", onKeydown, true);
   const el = $("subagent-view");
   if (el) el.hidden = true;
   const box = $("subagent-view-body");
@@ -604,7 +763,9 @@ export function closeChildSession() {
   const list = $("subagent-view-list");
   if (list) list.textContent = "";
   clearSteerUi();
+  clearErrorBanner();
   renderSteerUi();
+  syncJumpLatest();
 }
 
 /**

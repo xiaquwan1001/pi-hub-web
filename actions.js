@@ -15,6 +15,7 @@ import { startSessionSelection } from "./selection.js";
 // dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表）+「压缩前历史」只读视图入口。
 import { serializePinned, togglePinned } from "./pins.js";
 import { bindEntriesView, openSessionEntries } from "./entries-view.js";
+import { t } from "./i18n.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -381,7 +382,7 @@ export async function deleteSession(target = state.sessionId) {
     fileDeleted = res?.file !== false;
     toast(fileDeleted ? "会话已删除" : "会话已停止，但没找到会话文件（列表已刷新，若还在请再删一次）");
   } catch (err) {
-    if (err.code === "session_locked") showError("会话被其它进程占用，先关闭它再删除");
+    if (err.code === "session_locked") showError(t("error.session_locked"));
     else showError(`删除失败：${err.message}`);
     return;
   }

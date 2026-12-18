@@ -28,6 +28,7 @@ import {
 import { optimisticUserItem } from "./echo.js";
 import { renderDraftAttachments } from "./attachments.js";
 import { endpointPath } from "./protocol-path.js";
+import { t, tError } from "./i18n.js";
 import {
   matchModelValue,
   nativeHelpText,
@@ -189,11 +190,12 @@ export function normalizeStreamingSendMode(value) {
 /** 把当前发送方式画到发送键左边的切换键上（文案与 aria-label 一起改，读屏可读）。 */
 export function renderSendMode() {
   const steer = state.streamingSendMode !== "followUp";
-  const label = `运行中发送方式：${steer ? "插队" : "排队"}`;
+  const mode = steer ? t("composer.steer") : t("composer.queue");
+  const other = steer ? t("composer.queue") : t("composer.steer");
   const btn = $("btn-send-mode");
-  btn.textContent = steer ? "⇥ 插队" : "⏳ 排队";
-  btn.setAttribute("aria-label", label);
-  btn.title = `${label}（点一下改成${steer ? "排队" : "插队"}）`;
+  btn.textContent = steer ? t("composer.sendModeSteer") : t("composer.sendModeQueue");
+  btn.setAttribute("aria-label", t("composer.sendModeAria", { mode }));
+  btn.title = t("composer.sendModeTitle", { mode, other });
 }
 
 export function toggleSendMode() {
@@ -212,7 +214,7 @@ export function autosize() {
 function draftAttachmentList() {
   return [
     ...state.images.map((img, index) => ({
-      name: `图片 ${index + 1}`,
+      name: t("composer.imageName", { index: index + 1 }),
       path: null,
       src: `data:${img.mimeType};base64,${img.data}`,
     })),
@@ -253,13 +255,13 @@ async function compressImage(file) {
 export async function addImages(fileList) {
   for (const file of fileList) {
     if (state.images.length >= 4) {
-      toast("最多 4 张图片");
+      toast(t("composer.imageLimit"));
       break;
     }
     try {
       state.images.push(await compressImage(file));
     } catch (err) {
-      toast(`图片处理失败：${err.message}`);
+      toast(t("composer.imageFailed", { message: tError(err) }));
     }
   }
   renderAttachments();
@@ -276,7 +278,7 @@ export async function addDoc(file) {
     state.docs.push({ name: payload.name ?? file.name, path: payload.path });
     renderAttachments();
   } catch (err) {
-    toast(`上传失败：${err.message}`);
+    toast(t("composer.uploadFailed", { message: tError(err) }));
   }
 }
 
@@ -285,8 +287,8 @@ async function ensureSession() {
   const cwd = store(STORE_KEYS.cwd) || "";
   if (!cwd) {
     openDrawer();
-    toast("先选一个工作区并新建会话");
-    throw new ApiError(400, "no_workspace", "先新建会话");
+    toast(t("composer.noWorkspace"));
+    throw new ApiError(400, "no_workspace", t("composer.noSession"));
   }
   const data = await api(endpointPath("sessions-create"), { method: "POST", body: { cwd } });
   await openSession(data.session.id);
@@ -365,7 +367,7 @@ export async function send() {
         echoItem = null;
       }
       recordQueuedAttachments(id, { text: finalText, images, docs });
-      toast("已排队（正在生成）");
+      toast(t("composer.queued"));
     }
     // 只读会话里发送 = 自己接管（peek-mode-r1）：服务端把 owner 指针升级成 owner 并回 claimed，
     // 本端从此是实时方（becomeLive 已有流时只收提示行，不重连）。
@@ -373,7 +375,7 @@ export async function send() {
     // 所以「已接管」只在**本来就只读**（state.peeking，这次没连流）时弹一次；
     // 否则正常实时会话、或桌面 attach 的会话都会每发一条都弹一次假提示。
     if (data?.claimed === true) {
-      if (state.peeking) toast("已接管");
+      if (state.peeking) toast(t("composer.claimed"));
       becomeLive();
     }
     setStreamingUi(true);
@@ -388,7 +390,7 @@ export async function send() {
     state.images = images;
     state.docs = docs;
     renderAttachments();
-    toast(`发送失败：${err.message}`);
+    toast(t("composer.sendFailed", { message: tError(err) }));
   }
 }
 
@@ -402,7 +404,7 @@ async function runNativeSlash(route, input) {
   const parsed = route.parsed;
   const name = parsed.cmd.name;
   if (route.kind === "unsupported") {
-    toast(parsed.cmd.hint || `/${name} 不能在网页上执行`);
+    toast(parsed.cmd.hint || t("composer.nativeUnsupported", { name }));
     return;
   }
   if (parsed.cmd.source === "builtin" && name === "help") {
@@ -411,7 +413,7 @@ async function runNativeSlash(route, input) {
     return;
   }
   if (!state.sessionId) {
-    toast(`先新建会话再执行 /${name}`);
+    toast(t("composer.nativeNeedSession", { name }));
     return;
   }
   const text = input.value.trim();
@@ -427,7 +429,7 @@ async function runNativeSlash(route, input) {
     await applyNativeResult(result, name);
   } catch (err) {
     // 400 的 code/hint 是契约（unsupported/invalid args）；hint 优于服务端 message
-    toast(`/${name} 失败：${err.hint || err.message}`);
+    toast(t("composer.nativeFailed", { name, message: err.hint || tError(err) }));
   }
 }
 
@@ -438,9 +440,9 @@ async function applyNativeResult(result, name) {
   if (typeof result.text === "string" && result.text) {
     try {
       await navigator.clipboard.writeText(result.text);
-      toast(result.message || "已复制最后一条回答");
+      toast(result.message || t("composer.copiedLast"));
     } catch {
-      toast("复制失败（浏览器不允许）");
+      toast(t("composer.copyFailed"));
     }
     return;
   }
@@ -448,28 +450,28 @@ async function applyNativeResult(result, name) {
     const newId = result.session.id ?? result.session.sessionId;
     await loadSessions().catch(() => {});
     await openSession(newId);
-    toast(result.message || "已新建会话");
+    toast(result.message || t("composer.newSession"));
     return;
   }
   if (result.path) {
     // /export：文件已经在服务端落盘，走现有 /v1/files 下载链路
     const res = await fetch(`${endpointPath("files")}?path=${encodeURIComponent(result.path)}`, { credentials: "same-origin" });
-    if (!res.ok) throw new Error(`下载失败 ${res.status}`);
+    if (!res.ok) throw new Error(t("composer.downloadFailed", { status: res.status }));
     const fileName = result.path.split("/").pop() || "session.html";
     downloadBlob(await res.blob(), fileName);
-    toast(result.message || `已导出 ${fileName}`);
+    toast(result.message || t("composer.exported", { file: fileName }));
     return;
   }
   if (result.stats) {
     applyStats(result.stats);
-    toast(result.message || statsUsageRows(result.stats).map(([k, v]) => `${k} ${v}`).join(" · ") || "会话统计已更新");
+    toast(result.message || statsUsageRows(result.stats).map(([k, v]) => `${k} ${v}`).join(" · ") || t("composer.statsUpdated"));
     return;
   }
   if (command === "model" || command === "thinking" || command === "name") {
     await refreshAfterNativeStateChange(command, result);
     return;
   }
-  toast(result.message || `/${command} 已执行`);
+  toast(result.message || t("composer.commandDone", { command }));
 }
 
 /** /model /thinking /name 改了会话状态：刷新选择器、标题、用量（都是现有函数，不新增状态源）。 */
@@ -491,14 +493,14 @@ async function refreshAfterNativeStateChange(command, result) {
   await refreshStats();
   loadSessions().catch(() => {});
   const modelList = command === "model" && !result.model ? result.list : null;
-  toast(Array.isArray(modelList) && modelList.length ? nativeModelListText(result.message, modelList) : result.message || "已更新");
+  toast(Array.isArray(modelList) && modelList.length ? nativeModelListText(result.message, modelList) : result.message || t("composer.updated"));
 }
 
 export async function stop() {
   try {
     await api(endpointPath("session-abort", { id: state.sessionId }), { method: "POST", body: {} });
   } catch (err) {
-    toast(`停止失败：${err.message}`);
+    toast(t("composer.stopFailed", { message: tError(err) }));
   }
 }
 
@@ -528,7 +530,7 @@ export function selectSessionModel(select, model) {
   if (!label) return;
   const option = document.createElement("option");
   option.value = label;
-  option.textContent = `${label}（不在列表）`;
+  option.textContent = t("composer.notInList", { label });
   option.dataset.current = "1";
   select.append(option);
   select.value = label;
@@ -544,7 +546,7 @@ export async function loadModels() {
   for (const id of ["model-select", "new-model"]) {
     const select = $(id);
     select.textContent = "";
-    select.append(new Option(id === "new-model" ? "默认" : "模型…", ""));
+    select.append(new Option(id === "new-model" ? t("composer.modelDefault") : t("composer.modelPlaceholder"), ""));
     for (const model of state.models) {
       const value = `${model.provider}/${model.id}`;
       select.append(new Option(model.name || model.id, value));
@@ -713,7 +715,7 @@ export function bindComposer() {
       await api(endpointPath("session-model", { id: state.sessionId }), { method: "POST", body: { provider, modelId } });
       setSubText([state.session?.cwd, `${provider}/${modelId}`].filter(Boolean).join(" · "));
     } catch (err) {
-      toast(`切换模型失败：${err.message}`);
+      toast(t("composer.switchModelFailed", { message: tError(err) }));
     }
   });
   $("thinking-select").addEventListener("change", async (event) => {
@@ -721,7 +723,7 @@ export function bindComposer() {
     try {
       await api(endpointPath("session-thinking-set", { id: state.sessionId }), { method: "POST", body: { level: event.target.value } });
     } catch (err) {
-      toast(`切换强度失败：${err.message}`);
+      toast(t("composer.switchThinkingFailed", { message: tError(err) }));
     }
   });
 }

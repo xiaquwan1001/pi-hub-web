@@ -40,14 +40,13 @@ import {
   workspaceOnlyGroups,
   workspaceHotZone,
 } from "./workspaces.js";
-// dispatch-r9 R1 / dispatch-r11 W2：`olderBannerVisible` 是一级提示行的显隐判据（纯函数）；
-// 组内三态判据 `groupPageOf/groupHasOlderSessions` 同属分页纯函数面。
-// 直连叶子模块而不是经 model.js 转出 —— model.js 已顶 800 行模块门（见 web-modules S2）。
+// dispatch-r9 R1 / dispatch-r11 W2：`olderBannerVisible` 是一级提示行显隐判据；组内三态判据 `groupPageOf/groupHasOlderSessions` 同属分页纯函数面。直连叶子模块而不是经 model.js 转出（model.js 已顶 800 行模块门，见 web-modules S2）。
 import { groupHasOlderSessions, groupOlderLabel, groupPageOf, olderBannerVisible } from "./model-view.js";
 // D11（dispatch-r14 W-MULTI）：会话行多选态的视觉挂载（独立叶子模块，避免 drawer↔selection 成环）。
 import { decorateSessionRow } from "./selection-view.js";
 // dispatch-r14 W-PIN：固定会话/工作区在抽屉内稳定置顶（纯逻辑在 pins.js，对齐安卓 Pins.kt）。
 import { pinnedFirst } from "./pins.js";
+import { t } from "./i18n.js";
 // 上行回调（打破 import 环）：这些函数住在更上层（会话生命周期 / 动作 / 弹层）的模块里，
 // 静态 import 会成环，改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection;
@@ -61,8 +60,7 @@ export function link(deps) {
 // 2026-12-13 用户报「搜 netease 没有匹配的会话」：v0.38.2 只让**工作区汇总**参与匹配
 // （`workspaces.js#workspaceHitGroups`），会话行仍然只过滤首屏 `FIRST_PAGE_LIMIT=40` 条 ——
 // netease 那三个工作区的会话排在 rank 71 开外，于是「命中了工作区组头、一条会话行都没有」。
-// 这里把补拉的**判据**做成纯函数（node 可直接 import 单测，见 `test/web-search-backfill.mjs`），
-// 副作用（请求 / 合并 / 重画 / debounce）留在 `sessions.js#scheduleSearchBackfill`。
+// 这里把补拉的**判据**做成纯函数（node 可直接 import 单测，见 `test/web-search-backfill.mjs`），副作用（请求 / 合并 / 重画 / debounce）留在 `sessions.js#scheduleSearchBackfill`。
 // 口径：连续两页对本次 query 零新增命中即停；「最多 5 页 / 400 条」任一先到即停；停了就不再自动补。
 
 /** 输入停顿多久才开补拉（≥250 ms：连续敲键期间不许起请求，否则一个词打十次就十次翻页）。 */
@@ -160,11 +158,12 @@ export function formatTime(iso) {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return "";
   const diff = Date.now() - ts;
-  if (diff < 60_000) return "刚刚";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
+  if (diff < 60_000) return t("time.justNow");
+  if (diff < 3_600_000) return t("time.minutesAgo", { n: Math.floor(diff / 60_000) });
+  if (diff < 86_400_000) return t("time.hoursAgo", { n: Math.floor(diff / 3_600_000) });
   const d = new Date(ts);
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return t("time.dateFormat", { month: d.getMonth() + 1, day: d.getDate(), time });
 }
 
 /**
@@ -300,7 +299,7 @@ function buildLineageLine(row) {
     chip.dataset.act = "lineage-parent";
     chip.dataset.lineageId = badge.parent.id;
     chip.textContent = badge.parent.text;
-    chip.title = `打开父会话 ${badge.parent.id}`;
+    chip.title = t("drawer.openParent", { id: badge.parent.id });
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
       openSession(badge.parent.id);
@@ -316,7 +315,7 @@ function buildLineageLine(row) {
     chip.dataset.lineageId = row.id;
     chip.textContent = `${badge.children.text} ${open ? "▴" : "▾"}`;
     chip.setAttribute("aria-expanded", String(open));
-    chip.title = open ? "收起子会话清单" : "展开子会话清单";
+    chip.title = open ? t("drawer.collapseChildren") : t("drawer.expandChildren");
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
       if (open) state.expandedLineage.delete(row.id);
@@ -334,7 +333,7 @@ function buildLineageLine(row) {
         link.className = "lineage-child";
         link.dataset.lineageId = childId;
         link.textContent = rowLabel(childId);
-        link.title = `打开子会话 ${childId}`;
+        link.title = t("drawer.openChild", { id: childId });
         link.addEventListener("click", (event) => {
           event.stopPropagation();
           openSession(childId);
@@ -517,7 +516,7 @@ export function renderDrawer() {
   if (!filtered.length && !activeGroups.length && !inactiveTotal) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = needle ? "没有匹配的会话" : "还没有会话，下面新建一个";
+    empty.textContent = needle ? t("drawer.emptyMatch") : t("drawer.emptyNone");
     list.append(empty);
   }
   const renderGroup = (group, host) => {
@@ -525,7 +524,7 @@ export function renderDrawer() {
     // 分组头可折叠（R8-F3）：状态按 cwd 存 localStorage，刷新后保持；「未分类」组同权
     // （它的 cwd 是空串，`workspaceHeader("")` 给「(未知工作区)」占位文案）。
     const rowsId = `group-rows-${(groupIndex += 1)}`;
-    const groupLabel = group.cwd || "未分类";
+    const groupLabel = group.cwd || t("drawer.uncategorized");
     // 组头数字口径 = 服务端 `sessions`（磁盘行数）或该组 cwd 分页返回的 total；接口不可达才退回本地行数。
     // 两者不混用、不相加（`sessions + live` 会双计在跑的已落盘会话）。
     const page = groupPageOf(state.groupPages, group.cwd);
@@ -569,8 +568,8 @@ export function renderDrawer() {
     activeDot.className =
       "group-live" + (indicator === "streaming" ? " streaming" : indicator === "unread" ? " unread" : "");
     activeDot.title =
-      indicator === "streaming" ? "该工作区有活跃会话" : indicator === "unread" ? "该工作区有未读更新" : "";
-    activeDot.setAttribute("aria-label", activeDot.title || "无活动状态");
+      indicator === "streaming" ? t("drawer.groupActive") : indicator === "unread" ? t("drawer.groupUnread") : "";
+    activeDot.setAttribute("aria-label", activeDot.title || t("drawer.groupIdle"));
     toggle.append(cwd, path, count, activeDot);
     // 同一仓库直接开新会话：不再弹「再选一次工作区」的表单（目标 cwd 已知）。
     // 行上只写 `data-cwd`，监听挂在稳定的 `#session-list`（见 bindDrawerList）：renderDrawer 每次都把
@@ -580,16 +579,16 @@ export function renderDrawer() {
     add.className = "group-new";
     add.dataset.cwd = group.cwd;
     add.textContent = "＋";
-    add.title = `在 ${groupLabel} 新建会话`;
-    add.setAttribute("aria-label", `在 ${groupLabel} 新建会话`);
+    add.title = t("drawer.newSessionIn", { group: groupLabel });
+    add.setAttribute("aria-label", t("drawer.newSessionIn", { group: groupLabel }));
     // 工作区组头 ⋮（对齐安卓工作区长按菜单）：复用 openMenuAt(anchor) 定点定位；同一个容器同一个重建窗口
     const more = document.createElement("button");
     more.type = "button";
     more.className = "group-more";
     more.textContent = "⋮";
     more.dataset.cwd = group.cwd;
-    more.title = `${groupName} 更多操作`;
-    more.setAttribute("aria-label", `${groupName} 更多操作`);
+    more.title = t("drawer.groupMore", { group: groupName });
+    more.setAttribute("aria-label", t("drawer.groupMore", { group: groupName }));
     head.append(toggle, add, more);
     host.append(head);
 
@@ -598,7 +597,7 @@ export function renderDrawer() {
     rows.id = rowsId;
     const applyCollapsed = (collapsed) => {
       toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      toggle.title = collapsed ? `展开 ${groupLabel}（${groupCollapsedText(groupTotal)}）` : `折叠 ${groupLabel}`;
+      toggle.title = collapsed ? t("drawer.groupExpand", { group: groupLabel, count: groupCollapsedText(groupTotal) }) : t("drawer.groupCollapse", { group: groupLabel });
       rows.hidden = collapsed;
     };
     applyCollapsed(state.collapsedGroups.includes(group.cwd));
@@ -659,7 +658,7 @@ export function renderDrawer() {
         const fresh = document.createElement("span");
         fresh.className = "badge new";
         fresh.textContent = "new";
-        fresh.title = "刚刚出现的新会话";
+        fresh.title = t("drawer.newBadgeTitle");
         line.append(document.createTextNode(" "), fresh);
       }
       body.append(name, line);
@@ -671,7 +670,7 @@ export function renderDrawer() {
       rowMore.className = "session-more";
       rowMore.textContent = "⋮";
       rowMore.dataset.id = row.id;
-      rowMore.title = `${name.textContent} 更多操作`;
+      rowMore.title = t("drawer.rowMore", { name: name.textContent });
       rowMore.setAttribute("aria-label", rowMore.title);
       item.dataset.id = row.id;
       decorateSessionRow(item, { selecting: Boolean(state.sessionSelection), selected: state.selectedSessionIds.has(row.id) });
@@ -689,9 +688,9 @@ export function renderDrawer() {
       all.disabled = groupOlder && page.loading;
       all.textContent = groupOlder
         ? page.loading
-          ? "加载中…"
+          ? t("common.loading")
           : groupOlderLabel(group.rows.length, groupServiceTotal)
-        : `显示全部 ${group.rows.length} 个会话`;
+        : t("drawer.showAll", { count: group.rows.length });
       rows.append(all);
     }
   };
@@ -791,7 +790,7 @@ export function renderSessionCrumbs() {
     btn.className = "crumb";
     btn.dataset.crumbId = seg.id;
     btn.textContent = seg.label;
-    btn.title = `跳到 ${seg.id}`;
+    btn.title = t("drawer.jumpTo", { id: seg.id });
     btn.addEventListener("click", () => {
       openSession(seg.id);
     });

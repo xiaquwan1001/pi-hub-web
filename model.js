@@ -7,6 +7,7 @@
 // 末尾按名转出以保持消费者（9 个 web 模块 + 单测）零改动。
 import { formatContextWindow, formatDuration, formatTokens, formatTurnSeconds } from "./model-format.js";
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 
 /**
  * 每轮用量行（W4/R4）：`turn_end.usage` 的真实字段是
@@ -632,7 +633,7 @@ export function subagentBadgeText(view) {
   const total = Number(view?.total);
   if (!Number.isFinite(total) || total <= 0) return "";
   const active = Number(view?.active);
-  return `子代理 ${total} 个（活跃 ${Number.isFinite(active) ? Math.max(0, active) : 0}）`;
+  return t("subagent.badge", { total, active: Number.isFinite(active) ? Math.max(0, active) : 0 });
 }
 
 /** 失败原因是 failed 专属行：其它状态（含 complete/stopped）即使带了字段也不显示。 */
@@ -669,8 +670,8 @@ export function subagentRow(raw) {
     agent: typeof raw?.agent === "string" ? raw.agent : "",
     state,
     durationText: formatDuration(raw?.durationMs),
-    toolsText: Number.isFinite(tools) ? `工具 ${Math.max(0, tools)} 次` : "",
-    turnsText: Number.isFinite(turns) ? `${Math.max(0, turns)} 轮` : "",
+    toolsText: Number.isFinite(tools) ? t("subagent.row.tools", { n: Math.max(0, tools) }) : "",
+    turnsText: Number.isFinite(turns) ? t("subagent.row.turns", { n: Math.max(0, turns) }) : "",
     failure: state === SUBAGENT_FAILURE_STATE ? reason : "",
   };
 }
@@ -761,8 +762,7 @@ export {
   speechText,
 } from "./model-view.js";
 export {
-  compareVersionText,
-  shouldAutoCheckUpdate,
+  compareVersionText, shouldAutoCheckUpdate,
   updateNoticeText,
   updateBannerView,
   releaseView,

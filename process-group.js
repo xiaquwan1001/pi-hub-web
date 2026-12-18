@@ -49,7 +49,8 @@ function paintGroupOpen(state) {
   const latest = state.latest === true;
   const auto = Boolean(streaming) && (latest || wasAutoShown(key));
   if (auto && latest) markAutoShown(key);
-  const open = resolveFoldOpen(key, {
+  // 折叠记忆键前缀（dispatch-r15 W-SUB）：子代理只读页用 `child:<id>:` 与父会话隔开；父会话为空串。
+  const open = resolveFoldOpen(`${state.foldKeyPrefix ?? ""}${key}`, {
     foldedAll,
     touched: refs.group.dataset.touched === "1",
     auto,
@@ -152,10 +153,11 @@ export function isTurnMetaItem(items, item) {
  *
  * @param {any} item 被 patch 的渲染项
  * @param {{createBlockEl:Function, patchBlock:Function, setDetailsOpen:Function,
- *          foldedAll?:boolean, items?:Array<any>, turnRunning?:boolean}} hooks
+ *          foldedAll?:boolean, foldKeyPrefix?:string, items?:Array<any>, turnRunning?:boolean}} hooks
  *   三个 DOM 钩子住在 `messages.js`（块工厂 / 块填充 / 程序化开合标记），这里注入而不反向 import；
  *   `items` = 渲染项数组（父会话传 `state.items`，子代理只读页传自己那批）；
- *   `turnRunning` = 会话级「本轮还在跑」（`state.streaming`；子代理只读页恒 false）。
+ *   `foldKeyPrefix` = 折叠记忆键前缀（旁路渲染与父会话隔开）；
+ *   `turnRunning` = 会话级「本轮还在跑」（`state.streaming`；子代理只读页传 `alive`）。
  */
 export function placeTurnProcess(item, hooks) {
   const { createBlockEl, patchBlock, setDetailsOpen, foldedAll = false, items = null } = hooks ?? {};
@@ -242,7 +244,7 @@ export function placeTurnProcess(item, hooks) {
       const owner = entry.items[i] ?? item;
       if (owner === item || wasLatest !== block.processLatest) patchBlock(owner, block);
     }
-    const state = { entry, streaming, latest: entry.key === latestKey, foldedAll, runCollapsed, setDetailsOpen, refs: group.refs };
+    const state = { entry, streaming, latest: entry.key === latestKey, foldedAll, runCollapsed, foldKeyPrefix: hooks?.foldKeyPrefix ?? "", setDetailsOpen, refs: group.refs };
     groupState.set(group.el, state);
     paintGroupOpen(state);
     paintGroupLabel(state);

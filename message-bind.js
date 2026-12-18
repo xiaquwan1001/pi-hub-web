@@ -1,0 +1,97 @@
+// 消息容器共用交互绑定（dispatch-r15 W-SUB）：主会话 `#messages` 与子代理只读页
+// `#subagent-view-body` 共用同一条「`[data-copy]` 复制代理 + 折叠意图/记忆」实现。
+//
+// 为什么抽出来：子代理只读页此前只有渲染没有交互绑定 ⇒ 代码块复制键是死链（点了没反应）、
+// 用户展开的思考/工具/过程组每 2 s 轮询重画就被还原。两处各写一份绑定必然会跑偏，所以只有这一份。
+//
+// 只读边界：本模块只读 DOM、只写内存折叠表（`fold-memory.js`）；折叠位移补偿（`compensateFold`）
+// 在 `scroll-anchor.js` 里只认父会话 `#messages`，旁路容器传进来的 box 会被直接跳过 —— 子代理页
+// 任何一次点击都不会改父会话的 `scrollTop`。
+import { refreshProcessGroupHeader } from "./process-group.js";
+import { isAutoToggleEcho, rememberFold } from "./fold-memory.js";
+import { compensateFold } from "./scroll-anchor.js";
+import { t } from "./i18n.js";
+import { toast } from "./net.js";
+
+const FOLD_CLASSES = ["thinking-block", "tool-card", "process-group"];
+
+/** 折叠族元素（过程组 / 思考块 / 工具卡）：与 `scroll-anchor.js#isFoldElement` 同一口径。 */
+function isFoldElement(el) {
+  return Boolean(el?.classList) && FOLD_CLASSES.some((name) => el.classList.contains(name));
+}
+
+/**
+ * 给一个消息容器绑上共用交互（只调一次；重复调用会重复登记监听）：
+ * - `[data-copy]`：代码块复制（写剪贴板 +「已复制」1.5 s 后回文案；剪贴板被禁 ⇒ toast）；
+ * - `click` 捕获：真实点击 `summary` 时标 `dataset.userToggle = "1"`（用户意图的唯一来源）；
+ * - `toggle` 捕获：程序化回声（`dataset.auto` / `autoPending`）不记用户意图；真实点击记
+ *   `rememberFold`（键 = `foldKeyPrefix + dataset.foldKey|key`）、折叠补偿、过程组头刷新。
+ * @param {HTMLElement} box 消息容器（`#messages` 或 `#subagent-view-body`）
+ * @param {{foldKeyPrefix?: string|(()=>string), foldedAll?: ()=>boolean, runFold?: Function}} [opts]
+ *   `foldKeyPrefix`：折叠记忆键前缀（字符串或取值函数）。子代理页用 `child:<childSessionId>:`
+ *   把只读页的折叠态与父会话隔开；`foldedAll` 由调用方给（父会话读 `state.processFolded`，
+ *   只读页恒 false：**不得**读父会话的「收起全部」）；`runFold` = 折叠后刷「收起本轮」药丸的钩子
+ *   （只读页不传 ⇒ 不碰父会话的 `#btn-fold-run`）。
+ */
+export function bindMessageInteractions(box, { foldKeyPrefix = "", foldedAll = () => false, runFold = null } = {}) {
+  if (!box) return;
+  const prefixOf = () => (typeof foldKeyPrefix === "function" ? String(foldKeyPrefix() ?? "") : String(foldKeyPrefix ?? ""));
+
+  box.addEventListener("click", async (event) => {
+    const copy = event.target?.closest?.("[data-copy]");
+    if (!copy) return;
+    const code = copy.closest?.(".code-card")?.querySelector?.("code");
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.textContent ?? "");
+      copy.textContent = t("subagent.copied");
+      setTimeout(() => {
+        copy.textContent = t("subagent.copy");
+      }, 1500);
+    } catch {
+      toast(t("subagent.copyFailed"));
+    }
+  });
+
+  // toggle 捕获阶段：用户意图只认真实点击（`userToggle`）；程序化翻转靠 `dataset.auto`（目标开合值）
+  // + `autoPending`（同 tick 连翻排队的 toggle 数）逐个消费，不把回声误记成用户手动（dispatch-r13 U3）。
+  box.addEventListener(
+    "click",
+    (event) => {
+      const block = event.target?.closest?.("summary")?.parentElement ?? null;
+      if (isFoldElement(block)) block.dataset.userToggle = "1";
+    },
+    true,
+  );
+  box.addEventListener(
+    "toggle",
+    (event) => {
+      const block = event.target;
+      if (!isFoldElement(block)) return;
+      const userToggle = block.dataset.userToggle === "1";
+      delete block.dataset.userToggle;
+      const auto = block.dataset.auto ?? "";
+      const pendingRaw = Number(block.dataset.autoPending ?? "0");
+      const pending = Number.isFinite(pendingRaw) && pendingRaw > 0 ? pendingRaw : 0;
+      if (auto || pending > 0) {
+        delete block.dataset.auto;
+        if (pending > 1) {
+          block.dataset.autoPending = String(pending - 1);
+        } else {
+          delete block.dataset.autoPending;
+        }
+        // 程序化回声（含连翻排队的多个 toggle）一律不记用户意图；真实点击以 userToggle 为准。
+        if (!userToggle && (pending > 0 || isAutoToggleEcho(auto, block.open))) {
+          if (auto === "fold") compensateFold(block, box); // R3：收起全部过程与手动开合同一条补偿通道
+          return;
+        }
+      }
+      block.dataset.touched = "1";
+      rememberFold(`${prefixOf()}${block.dataset.foldKey || block.dataset.key || ""}`, block.open);
+      compensateFold(block, box); // R3：过程组开合按高度变化补一笔（其它折叠元素不量 before，自然是 0）
+      refreshProcessGroupHeader(block, { foldedAll: Boolean(foldedAll?.()) });
+      if (runFold) runFold();
+    },
+    true,
+  );
+}

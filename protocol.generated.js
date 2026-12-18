@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 7ecce891ec9e982e1eb885648dff44aea0a8207890f97902533220eda3fe8ba5）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 f3c2a35b1754266014b18fc9e61ae8b1d5b77265af227e09f96b83a392698174）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -169,6 +169,19 @@ export const ERROR_CODES = Object.freeze([
   "unknown_update_id",
   "unsupported_native_command",
   "web_disabled",
+  "body_too_large",
+  "commands_unavailable",
+  "empty_body",
+  "entries_failed",
+  "export_path_invalid",
+  "fork_failed",
+  "invalid_enabled",
+  "invalid_json",
+  "invalid_level",
+  "invalid_model",
+  "invalid_session_name",
+  "invalid_ui_answer",
+  "models_unavailable",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
@@ -577,6 +590,131 @@ export const EVENT_FIELDS = Object.freeze({
 
 /** 契约 endpoints[].request/response.fields（只含声明了字段面的端点；未声明侧是空数组）。 */
 export const ENDPOINT_FIELDS = Object.freeze({
+  "health": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "ok", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "protocolVersion", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "version", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "installedVersion", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "versionSkew", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "webAssetsVersion", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "webAssetsSkew", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "liveSessions", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "parkedLive", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "liveByLiveness", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "active", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "parked", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "inactive", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "autoStatus", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "liveLimit", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "value", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "source", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "file", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "error", type: "string", required: true, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "idleMs", type: "number", required: true, nullable: false }),
+      Object.freeze({ name: "unknownEvents", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "sessionLock", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "piVersion", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "piVersionCheckedAt", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "startedAt", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "restartId", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "interrupted", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "listen", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "host", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "port", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "tls", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "enabled", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "fingerprint256", type: "string", required: false, nullable: false }),
+          Object.freeze({ name: "subject", type: "string", required: false, nullable: false }),
+          Object.freeze({ name: "validTo", type: "string", required: false, nullable: false }),
+          Object.freeze({ name: "selfSigned", type: "boolean", required: false, nullable: false }),
+        ]) }),
+    ])
+  }),
+  "settings-get": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "settings", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "maxLive", type: "integer", required: true, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "effective", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "value", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "source", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "file", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "error", type: "string", required: true, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "limits", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "min", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "max", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "live", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "count", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "cap", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "file", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "error", type: "string", required: true, nullable: true }),
+    ])
+  }),
+  "settings-set": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "maxLive", type: "integer", required: true, nullable: true }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "settings", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "maxLive", type: "integer", required: true, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "effective", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "value", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "source", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "file", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "error", type: "string", required: true, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "limits", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "min", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "max", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "live", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "count", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "cap", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "file", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "error", type: "string", required: true, nullable: true }),
+    ])
+  }),
+  "models": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "models", type: "array", required: true, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false,
+          fields: Object.freeze([
+            Object.freeze({ name: "provider", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "id", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "contextWindow", type: "integer", required: true, nullable: true }),
+            Object.freeze({ name: "reasoning", type: "boolean", required: true, nullable: false }),
+            Object.freeze({ name: "input", type: "array", required: true, nullable: false,
+              items: Object.freeze({ type: "string", nullable: false }) }),
+            Object.freeze({ name: "cost", type: "object", required: true, nullable: true }),
+            Object.freeze({ name: "maxTokens", type: "integer", required: true, nullable: true }),
+          ]) }) }),
+    ])
+  }),
   "sessions-list": Object.freeze({
     request: Object.freeze([]),
     response: Object.freeze([
@@ -657,6 +795,284 @@ export const ENDPOINT_FIELDS = Object.freeze({
       Object.freeze({ name: "id", type: "string", required: true, nullable: false }),
       Object.freeze({ name: "inactive", type: "boolean", required: true, nullable: false }),
       Object.freeze({ name: "stopped", type: "integer", required: true, nullable: false }),
+    ])
+  }),
+  "subagents": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "session", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "agents", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "limit", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "session", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "total", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "active", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "states", type: "object", required: true, nullable: false }),
+      Object.freeze({ name: "degraded", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "unversioned", type: "integer", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "caps", type: "array", required: true, nullable: false,
+        items: Object.freeze({ type: "string", nullable: false }) }),
+      Object.freeze({ name: "agents", type: "array", required: false, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false,
+          fields: Object.freeze([
+            Object.freeze({ name: "runId", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "stepCount", type: "integer", required: true, nullable: false }),
+            Object.freeze({ name: "label", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "agent", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "state", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "toolCount", type: "integer", required: true, nullable: true }),
+            Object.freeze({ name: "turnCount", type: "integer", required: true, nullable: true }),
+            Object.freeze({ name: "durationMs", type: "integer", required: true, nullable: true }),
+            Object.freeze({ name: "startedAt", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "lastActivityAt", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "failureReason", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "alive", type: "boolean", required: true, nullable: false }),
+            Object.freeze({ name: "childSessionId", type: "string", required: true, nullable: true }),
+          ]) }) }),
+      Object.freeze({ name: "truncated", type: "boolean", required: false, nullable: false }),
+      Object.freeze({ name: "source", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "scannedAt", type: "string", required: false, nullable: false }),
+    ])
+  }),
+  "subagent-steer": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "session", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "text", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "childId", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "accepted", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "runId", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "channel", type: "string", required: true, nullable: false }),
+    ])
+  }),
+  "commands": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "commands", type: "array", required: true, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false,
+          fields: Object.freeze([
+            Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "aliases", type: "array", required: false, nullable: false,
+              items: Object.freeze({ type: "string", nullable: false }) }),
+            Object.freeze({ name: "usage", type: "string", required: false, nullable: false }),
+            Object.freeze({ name: "description", type: "string", required: false, nullable: true }),
+            Object.freeze({ name: "source", type: "string", required: false, nullable: true }),
+            Object.freeze({ name: "supported", type: "boolean", required: false, nullable: false }),
+            Object.freeze({ name: "hint", type: "string", required: false, nullable: true }),
+            Object.freeze({ name: "sourceInfo", type: "any", required: false, nullable: true }),
+            Object.freeze({ name: "subcommands", type: "array", required: false, nullable: false,
+              items: Object.freeze({ type: "object", nullable: false,
+                fields: Object.freeze([
+                  Object.freeze({ name: "value", type: "string", required: true, nullable: false }),
+                  Object.freeze({ name: "description", type: "string", required: false, nullable: false }),
+                ]) }) }),
+          ]) }) }),
+    ])
+  }),
+  "files": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "path", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "session", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "download", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([])
+  }),
+  "workspace": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "path", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "list", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "path", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "exists", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "isDir", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "home", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "entries", type: "array", required: false, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false,
+          fields: Object.freeze([
+            Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "isDir", type: "boolean", required: true, nullable: false }),
+          ]) }) }),
+    ])
+  }),
+  "session-detail": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "session", type: "object", required: true, nullable: true,
+        fields: Object.freeze([
+          Object.freeze({ name: "id", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "cwd", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "name", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "firstUserText", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "model", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "status", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "ready", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "isStreaming", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "isCompacting", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "sessionFile", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "pid", type: "integer", required: true, nullable: true }),
+          Object.freeze({ name: "startedAt", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "lastActivity", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "mode", type: "string", required: false, nullable: false }),
+          Object.freeze({ name: "ownerPid", type: "integer", required: false, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "index", type: "object", required: true, nullable: true,
+        fields: Object.freeze([
+          Object.freeze({ name: "id", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "cwd", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "name", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "preview", type: "string", required: false, nullable: true }),
+          Object.freeze({ name: "model", type: "string", required: false, nullable: true }),
+          Object.freeze({ name: "createdAt", type: "string", required: false, nullable: true }),
+          Object.freeze({ name: "empty", type: "boolean", required: false, nullable: false }),
+          Object.freeze({ name: "lastStatus", type: "string", required: false, nullable: false }),
+          Object.freeze({ name: "parentSessionId", type: "string", required: false, nullable: true }),
+          Object.freeze({ name: "updatedAt", type: "string", required: false, nullable: false }),
+          Object.freeze({ name: "updatedAtMs", type: "number", required: false, nullable: false }),
+          Object.freeze({ name: "size", type: "integer", required: false, nullable: false }),
+          Object.freeze({ name: "projectDir", type: "string", required: false, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "live", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "readOnly", type: "boolean", required: false, nullable: false }),
+      Object.freeze({ name: "viewer", type: "object", required: false, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "pid", type: "integer", required: true, nullable: true }),
+          Object.freeze({ name: "alive", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "mode", type: "string", required: true, nullable: false }),
+        ]) }),
+      Object.freeze({ name: "parentId", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "handedOffTo", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "lineage", type: "object", required: true, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "parentId", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "childIds", type: "array", required: true, nullable: false,
+            items: Object.freeze({ type: "string", nullable: false }) }),
+          Object.freeze({ name: "relation", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "source", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "at", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "depth", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "kind", type: "string", required: true, nullable: true }),
+          Object.freeze({ name: "goal", type: "string", required: false, nullable: true }),
+        ]) }),
+    ])
+  }),
+  "session-history": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "limit", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "before", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "around", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "source", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "fromFile", type: "boolean", required: false, nullable: false }),
+      Object.freeze({ name: "messages", type: "array", required: true, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false,
+          fields: Object.freeze([
+            Object.freeze({ name: "entryId", type: "string", required: false, nullable: true }),
+            Object.freeze({ name: "role", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "text", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "thinking", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "toolCallId", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "toolName", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "isError", type: "boolean", required: true, nullable: false }),
+            Object.freeze({ name: "toolCalls", type: "array", required: true, nullable: false,
+              items: Object.freeze({ type: "object", nullable: false,
+                fields: Object.freeze([
+                  Object.freeze({ name: "id", type: "string", required: false, nullable: true }),
+                  Object.freeze({ name: "name", type: "string", required: false, nullable: true }),
+                  Object.freeze({ name: "args", type: "any", required: true, nullable: true }),
+                ]) }) }),
+            Object.freeze({ name: "blocks", type: "array", required: true, nullable: false,
+              items: Object.freeze({ type: "object", nullable: false,
+                fields: Object.freeze([
+                  Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
+                  Object.freeze({ name: "index", type: "integer", required: true, nullable: false }),
+                  Object.freeze({ name: "turnIndex", type: "integer", required: true, nullable: false }),
+                  Object.freeze({ name: "messageIndex", type: "integer", required: true, nullable: false }),
+                  Object.freeze({ name: "text", type: "string", required: false, nullable: false }),
+                  Object.freeze({ name: "id", type: "string", required: false, nullable: true }),
+                  Object.freeze({ name: "name", type: "string", required: false, nullable: true }),
+                  Object.freeze({ name: "args", type: "any", required: false, nullable: true }),
+                ]) }) }),
+            Object.freeze({ name: "turnIndex", type: "integer", required: true, nullable: false }),
+            Object.freeze({ name: "messageIndex", type: "integer", required: true, nullable: false }),
+            Object.freeze({ name: "ts", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "usage", type: "object", required: true, nullable: true }),
+            Object.freeze({ name: "model", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "provider", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "durationMs", type: "number", required: true, nullable: true }),
+            Object.freeze({ name: "stopReason", type: "string", required: true, nullable: true }),
+          ]) }) }),
+      Object.freeze({ name: "hasMore", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "total", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "nextBefore", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "anchorIndex", type: "integer", required: false, nullable: false }),
+      Object.freeze({ name: "hasOlder", type: "boolean", required: false, nullable: false }),
+      Object.freeze({ name: "hasNewer", type: "boolean", required: false, nullable: false }),
+    ])
+  }),
+  "session-entries": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "since", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "limit", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "entries", type: "array", required: true, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false }) }),
+      Object.freeze({ name: "leafId", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "nextSince", type: "string", required: true, nullable: true }),
+    ])
+  }),
+  "session-prompt": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "text", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "images", type: "array", required: false, nullable: false,
+        items: Object.freeze({ type: "object", nullable: false,
+          fields: Object.freeze([
+            Object.freeze({ name: "type", type: "string", required: false, nullable: false }),
+            Object.freeze({ name: "data", type: "string", required: true, nullable: false }),
+            Object.freeze({ name: "mimeType", type: "string", required: true, nullable: false }),
+          ]) }) }),
+      Object.freeze({ name: "streamingBehavior", type: "string", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "disposition", type: "string", required: true, nullable: true }),
+      Object.freeze({ name: "claimed", type: "boolean", required: true, nullable: false }),
+      Object.freeze({ name: "mode", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "owner", type: "integer", required: false, nullable: true }),
+      Object.freeze({ name: "forwarded", type: "boolean", required: false, nullable: false }),
+    ])
+  }),
+  "session-abort": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "ok", type: "boolean", required: true, nullable: false }),
+    ])
+  }),
+  "session-model": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "provider", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "modelId", type: "string", required: true, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "model", type: "string", required: true, nullable: false }),
+    ])
+  }),
+  "session-name": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+    ])
+  }),
+  "session-compact": Object.freeze({
+    request: Object.freeze([]),
+    response: Object.freeze([
+      Object.freeze({ name: "ok", type: "boolean", required: true, nullable: false }),
     ])
   }),
 });

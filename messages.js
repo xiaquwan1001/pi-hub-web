@@ -1,7 +1,6 @@
 // 消息渲染：历史条 → DOM、流式增量 patch、工具卡 / 思考块 / 本轮操作行、滚动跟随。
 
 import { $, DELTA_FLUSH_MS, state } from "./state.js";
-import { toast } from "./net.js";
 import { renderMarkdown } from "./markdown.js";
 import {
   notifyTagOf,
@@ -15,12 +14,14 @@ import {
 } from "./model.js";
 import { turnActionRewindLabel } from "./model-view.js";
 // web-fix-r2 P7b：折叠态内存表（整屏重画后回放用户展开态；键 = 组 key / 条目身份+块下标 / tool callId）。
-import { blockFoldKey, isAutoToggleEcho, rememberFold, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
+import { blockFoldKey, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
 // 一轮过程组（process-group.js）/ 附件卡片（attachments.js）/ 滚动锚（scroll-anchor.js）/ 收起本轮（run-fold.js）。
-import { isTurnMetaItem, placeTurnProcess, refreshProcessGroupHeader } from "./process-group.js";
+import { isTurnMetaItem, placeTurnProcess } from "./process-group.js";
 import { syncUserAttachments } from "./attachments.js";
-import { beginAnchorBatch, beginAnchorWrite, bindReadAnchor, compensateFold, endAnchorBatch } from "./scroll-anchor.js";
+import { beginAnchorBatch, beginAnchorWrite, bindReadAnchor, endAnchorBatch } from "./scroll-anchor.js";
 import { bindRunFold, refreshRunFoldRow } from "./run-fold.js";
+// dispatch-r15 W-SUB：`[data-copy]` 复制代理 + 折叠记忆的共用绑定（主会话与子代理只读页同一份）。
+import { bindMessageInteractions } from "./message-bind.js";
 import { thinkingHint, toolSections } from "./message-parts.js";
 
 // 上行回调（打破 import 环）：由 app.js 在 boot() 之前用 link() 注入。
@@ -293,18 +294,27 @@ function createBlockEl(block) {
 }
 
 /**
- * 用户气泡旁的两个常显图钉：复制原文 + 回到此处编辑（用户反馈：提问侧原先只能靠右键/长按才发现）。
- * 图标而非文字条是为了不占行高；大小按触控下限用 padding 撑。
- * @param {any} item 渲染项
+ * 用户气泡旁的图钉定义（纯函数，单测 `test/web-subagent.mjs` 直接断言）：复制原文 + 回到此处编辑。
+ * **只读渲染（子代理只读页）不得出现 ✎「修改」**：那一条走 `dialogs.js#rewindTo → inline-edit.js`，
+ * 提交后会在**父会话**上发 `POST /v1/sessions/<parent>/command {text:"/tree <子会话 entryId>"}`
+ * ⇒ 只读旁路里带出一个跨会话写入口（dispatch-r15 审计 O1/P0）。
+ * @param {{readOnly?: boolean}} [opts]
  */
-function createUserTools(item) {
+export function userToolDefs({ readOnly = false } = {}) {
+  const defs = [{ act: "copy", glyph: "⧉", label: "复制这条提问" }];
+  if (!readOnly) defs.push({ act: "rewind", glyph: "✎", label: "修改" });
+  return defs;
+}
+
+/**
+ * 用户气泡旁的图钉行（图标而非文字条是为了不占行高；大小按触控下限用 padding 撑）。
+ * @param {any} item 渲染项
+ * @param {{readOnly?: boolean}} [opts] 只读渲染只留复制图钉（见 `userToolDefs`）
+ */
+function createUserTools(item, { readOnly = false } = {}) {
   const row = document.createElement("div");
   row.className = "msg-tools";
-  const defs = [
-    { act: "copy", glyph: "⧉", label: "复制这条提问" },
-    { act: "rewind", glyph: "✎", label: "修改" },
-  ];
-  for (const def of defs) {
+  for (const def of userToolDefs({ readOnly })) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.act = def.act;
@@ -325,7 +335,7 @@ function buildItemEl(item) {
     item.editing = false;
     const bubble = document.createElement("div");
     bubble.className = "bubble md";
-    const tools = createUserTools(item);
+    const tools = createUserTools(item, { readOnly: renderOverride?.readOnly === true });
     wrap.append(bubble, tools);
     item.refs = { bubble, tools };
     item.el = wrap;
@@ -475,8 +485,8 @@ function patchBlock(item, block) {
     // 过程组内默认只展开「最近一次」（processLatest）；用户手动/收起本轮/收起全部仍优先。
     const thinkKey = blockFoldKey(item, block);
     block.refs.thinking.dataset.foldKey = thinkKey;
-    const thinkOpen = resolveFoldOpen(thinkKey, {
-      foldedAll: processFoldedNow(),
+    const thinkOpen = resolveFoldOpen(`${renderOverride?.foldKeyPrefix ?? ""}${thinkKey}`, {
+      foldedAll: foldedAllNow(),
       touched: block.refs.thinking.dataset.touched === "1",
       auto: block.processLatest === true,
     });
@@ -499,8 +509,8 @@ function patchBlock(item, block) {
   // 与思考块同一套口径：只有组内最新块（最近一次思考/工具调用）默认展开，其余折叠
   const cardKey = blockFoldKey(item, block);
   block.refs.card.dataset.foldKey = cardKey;
-  const cardOpen = resolveFoldOpen(cardKey, {
-    foldedAll: processFoldedNow(),
+  const cardOpen = resolveFoldOpen(`${renderOverride?.foldKeyPrefix ?? ""}${cardKey}`, {
+    foldedAll: foldedAllNow(),
     touched: block.refs.card.dataset.touched === "1",
     auto: block.processLatest === true,
   });
@@ -569,7 +579,8 @@ export function patchItem(item) {
   const refs = item.refs;
   if (!refs) return;
   // R1：块重贴可能改高度（流式正文/思考变长、工具卡新增）⇒ 先记锚，纠正合帧到本任务末尾。
-  beginAnchorWrite();
+  // 旁路渲染（`renderItemsInto` 画子代理页）：进程里 `#messages` 不是本次渲染的容器，不进父会话锚通道。
+  if (!renderOverride) beginAnchorWrite();
   // 内容变了：窗口块按「可见刻度范围」重画（刻度位置与像素无关，不用重量高度）。
   // 旁路渲染（`renderItemsInto` 画子代理页）不碰父会话的刻度轨道：那批 item 不属于 `progress.entryIndex`。
   if (!renderOverride) progressInvalidate();
@@ -584,7 +595,7 @@ export function patchItem(item) {
   item.thinking = ordered.filter((b) => b.kind === "thinking").map((b) => b.text).join("\n");
   // 依序摆位：只挪位置、不整段重画（重画会丢工具卡/思考块的折叠状态与滚动位置）。
   // 分组是**轮级**的（process-group.js#placeTurnProcess）：一轮所有思考/工具块进同一个组，正文与 usage 行在组外。
-  placeTurnProcess(item, { createBlockEl, patchBlock, setDetailsOpen, foldedAll: processFoldedNow(), items: renderOverride?.items ?? state.items, turnRunning: renderOverride ? false : Boolean(state.streaming) });
+  placeTurnProcess(item, { createBlockEl, patchBlock, setDetailsOpen, foldedAll: foldedAllNow(), foldKeyPrefix: renderOverride?.foldKeyPrefix ?? "", items: renderOverride?.items ?? state.items, turnRunning: renderOverride ? Boolean(renderOverride.running) : Boolean(state.streaming) });
   // 每轮一行（R4 用户口径）：`模型（仅变化时） · 耗时 · 缓存命中 · 本轮上下文 216.2k/1M · 速率 · 费用`。
   // stopReason 一律不上屏（`toolUse` 那种值只是个流式阶段的内部标记，用户看到的却是「本轮状态」）。
   // 字段顺序与四舍五入都由 model.js#turnUsageText 定，这里只决定「模型名要不要出现」。
@@ -612,14 +623,23 @@ export function patchItem(item) {
 }
 
 /**
- * 只读旁路（子代理页）渲染时的「本轮口径覆盖」：只在 `renderItemsInto` 期间有效。
+ * 旁路渲染时的「本轮口径覆盖」：只在 `renderItemsInto(box, items, opts)` 期间有效。
  *
  * 为什么需要：每轮 meta 行的上下文窗口原来只认 `state.stats.contextUsage`（父会话），
  * 模型兜底也只认 `state.session.model`。把别处的 items 画进另一个容器时会串台：
  * 子代理页会显示**父会话**的模型名与窗口分母。这里给这批渲染显式带上自己的口径。
- * @type {{items:Array<any>, contextWindow:number|null, sessionModel:any}|null}
+ * 只读旁路的另外四个口径位（dispatch-r15 W-SUB）：`readOnly`（用户图钉只留复制）、
+ * `running`（在跑 ⇒ 末轮过程组自动展开）、`foldKeyPrefix`（折叠记忆键前缀，与父会话隔开）、
+ * `foldedAll`（只读页恒 false：**不**读父会话的「收起全部过程」）。
+ * @type {{items:Array<any>, contextWindow:number|null, sessionModel:any, readOnly:boolean,
+ *        running:boolean, foldKeyPrefix:string, foldedAll:boolean}|null}
  */
 let renderOverride = null;
+
+/** 这一帧的「全部过程是否收起」：父会话读 `state.processFolded[state.sessionId]`；旁路渲染不碰父会话。 */
+function foldedAllNow() {
+  return renderOverride ? Boolean(renderOverride.foldedAll) : processFoldedNow();
+}
 
 /** 上一条已渲染轮次的模型（模型名只在变时出现，见 model.js#turnModelLabel）：
  * 先找它前面最近一条带模型的渲染项，本轮是第一条时用会话默认模型做基准。
@@ -649,11 +669,23 @@ function previousTurnModel(item) {
 export function renderItemsInto(box, items, opts) {
   const outer = renderOverride;
   renderOverride = opts
-    ? { items, contextWindow: opts.contextWindow ?? null, sessionModel: opts.sessionModel ?? "" }
+    ? {
+        items,
+        contextWindow: opts.contextWindow ?? null,
+        sessionModel: opts.sessionModel ?? "",
+        // dispatch-r15 W-SUB：只读旁路的四个口径位
+        readOnly: opts.readOnly === true,
+        running: opts.running === true,
+        foldKeyPrefix: opts.foldKeyPrefix ?? "",
+        foldedAll: opts.foldedAll === true,
+      }
     : null;
-  // R1/R4：整批重画（首屏 / 换会话 / prepend / 子代理页）期间的每一帧都不许自己改滚动 ——
+  // R1/R4：整批重画（首屏 / 换会话 / prepend）期间的每一帧都不许自己改滚动 ——
   // prepend 的落点由 timeline.js#restoreScrollAnchor 负责，别的路径一律不碰。
-  beginAnchorBatch();
+  // 旁路渲染（`opts` 给出 = 画进子代理页的容器）与父会话 `#messages` 无关，不进这条批闸
+  // （否则每 2 s 重画会把父会话正在进行的折叠补偿/阅读锚清掉）。
+  const batch = !opts;
+  if (batch) beginAnchorBatch();
   try {
     const frag = document.createDocumentFragment();
     for (const item of items ?? []) {
@@ -662,7 +694,7 @@ export function renderItemsInto(box, items, opts) {
     }
     box.append(frag);
   } finally {
-    endAnchorBatch();
+    if (batch) endAnchorBatch();
     renderOverride = outer;
   }
 }
@@ -741,58 +773,10 @@ export function relocateFor(reason, { grewByBlock = false } = {}) {
 // - 只有右缘 18px 内起手才接管（容器本身就是那 18px 宽的透明命中区），其它区域照常滚动/选字；
 // - 纯视觉辅助（容器 aria-hidden），内容可读性不押在它身上。
 
-/** #messages 的「最新」跳转键 + 代码块「复制」+ 思考卡/工具卡的手动折叠记录（由 app.js#wire 调用）。 */
+/** #messages 的「最新」跳转键 + 共用消息交互（复制代理 / 折叠记忆 / 折叠补偿）+ 阅读锚（由 app.js#wire 调用）。 */
 export function bindMessages() {
   $("btn-jump").addEventListener("click", scrollToBottom);
-  $("messages").addEventListener("click", async (event) => {
-    const copy = event.target.closest("[data-copy]");
-    if (!copy) return;
-    const code = copy.closest(".code-card")?.querySelector("code");
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code.textContent ?? "");
-      copy.textContent = "已复制";
-      setTimeout(() => {
-        copy.textContent = "复制";
-      }, 1500);
-    } catch {
-      toast("复制失败（浏览器不允许）");
-    }
-  });
-  // toggle 捕获阶段：用户意图只认真实点击（`userToggle`）；程序化翻转靠 `dataset.auto`（目标开合值）
-  // + `autoPending`（同 tick 连翻排队的 toggle 数）逐个消费，不把回声误记成用户手动（dispatch-r13 U3）。
-  $("messages").addEventListener("click", (event) => {
-    const block = event.target instanceof Element ? event.target.closest("summary")?.parentElement : null;
-    if (block?.classList?.contains("thinking-block") || block?.classList?.contains("tool-card") || block?.classList?.contains("process-group")) block.dataset.userToggle = "1";
-  }, true);
-  $("messages").addEventListener(
-    "toggle",
-    (event) => {
-      const block = event.target;
-      const isFold = block?.classList?.contains("thinking-block") || block?.classList?.contains("tool-card") || block?.classList?.contains("process-group");
-      if (!isFold) return;
-      const userToggle = block.dataset.userToggle === "1";
-      delete block.dataset.userToggle;
-      const auto = block.dataset.auto ?? "";
-      const pendingRaw = Number(block.dataset.autoPending ?? "0");
-      const pending = Number.isFinite(pendingRaw) && pendingRaw > 0 ? pendingRaw : 0;
-      if (auto || pending > 0) {
-        delete block.dataset.auto;
-        if (pending > 1) block.dataset.autoPending = String(pending - 1); else delete block.dataset.autoPending;
-        // 程序化回声（含连翻排队的多个 toggle）一律不记用户意图；真实点击以 userToggle 为准。
-        if (!userToggle && (pending > 0 || isAutoToggleEcho(auto, block.open))) {
-          if (auto === "fold") compensateFold(block); // R3：收起全部过程与手动开合同一条补偿通道
-          return;
-        }
-      }
-      block.dataset.touched = "1";
-      rememberFold(block.dataset.foldKey || block.dataset.key || "", block.open);
-      compensateFold(block); // R3：过程组开合按高度变化补一笔（其它折叠元素不量 before，自然是 0）
-      refreshProcessGroupHeader(block, { foldedAll: processFoldedNow() });
-      refreshRunFoldRow();
-    },
-    true,
-  );
+  bindMessageInteractions($("messages"), { foldedAll: processFoldedNow, runFold: refreshRunFoldRow });
   // R1/R3 的启动接线：关掉浏览器自带的 scroll anchoring + 在 click 捕获阶段量折叠前的高度
   bindReadAnchor($("messages"));
   /* intent:I-5 */

@@ -333,13 +333,18 @@ function forgetFoldBatch() {
   anchorGate.compensating = false;
 }
 
+/** 锚 + 折叠补偿通道只对父会话 `#messages` 定义：旁路容器（子代理只读页 `#subagent-view-body`）直接跳过。 */
+const isAnchorBox = (box) => Boolean(box) && box.id === "messages";
+
 /**
  * 展开/折叠**前**量一次（用户点击走 `click` 捕获阶段；「收起全部过程」走 `setDetailsOpen`）。
  * 同一次动作的多组 toggle（`#btn-process-fold`）共用一份快照：toggle 是异步任务，攒齐了再补一次总量。
+ * @param {HTMLElement} el 折叠族元素
+ * @param {HTMLElement} [box] 该元素所在的消息容器（只认 `#messages`）
  */
-export function noteFoldBefore(el) {
-  const box = $("messages");
-  if (!box || !isProcessGroup(el) || anchorGate.jumping > 0 || anchorGate.dragging) return;
+export function noteFoldBefore(el, box = $("messages")) {
+  if (!isAnchorBox(box)) return;
+  if (!isProcessGroup(el) || anchorGate.jumping > 0 || anchorGate.dragging) return;
   el.__foldBefore = foldBodyOf(el).offsetHeight;
   if (!foldBatch) {
     // `headerTop` = 组头距视口顶的距离（正 = 在视口内）：用户点的就是它时（≈0 或正）**不补**，见 compensateFold
@@ -369,9 +374,12 @@ export function noteFoldBefore(el) {
  * 展开/折叠**后**补偿（toggle 捕获监听器调用）：按组体高度变化补一笔，第二笔只补残差（最多两笔）。
  * 只在「实测位移与组体高度变化对得上」时发（`foldGrowthTrusted`）：用户点的就是自己正在读的那个组的组头时，
  * 组头不动 ⇒ 不该把内容往上甩一屏 —— 这条就是安卓 `expandGrowthMatchesMeasured` 的 web 对应物。
+ * @param {HTMLElement} el 折叠族元素
+ * @param {HTMLElement} [box] 该元素所在的消息容器（只认 `#messages`；旁路容器不写任何 `scrollTop`）
  * @returns {number} 这一批实际写进 `scrollTop` 的像素（0 = 没写）
  */
-export function compensateFold(el) {
+export function compensateFold(el, box = $("messages")) {
+  if (!isAnchorBox(box)) return 0;
   if (!foldBatch || typeof (el?.__foldBefore) !== "number") return 0;
   const startH = el.__foldBefore;
   delete el.__foldBefore;
@@ -380,8 +388,6 @@ export function compensateFold(el) {
   if (foldBatch.pending > 0) return 0; // 还有同批的组没 toggle 完：等最后一件一起补
   const { anchor, growth, startTop, headerTop } = foldBatch;
   forgetFoldBatch();
-  const box = $("messages");
-  if (!box) return 0;
   let wrote = 0;
   const report = { growth, headerTop: Math.round(headerTop), measured: 0, first: 0, residual: 0, second: 0, rollback: false };
   const first = compensationFor(growth, null);
@@ -428,7 +434,7 @@ export function bindReadAnchor(box) {
     "click",
     (event) => {
       const el = event.target?.closest?.("summary")?.parentElement;
-      if (el && isFoldElement(el)) noteFoldBefore(el);
+      if (el && isFoldElement(el)) noteFoldBefore(el, box);
     },
     true,
   );

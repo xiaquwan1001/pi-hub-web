@@ -528,6 +528,23 @@ export function normalizeTheme(mode) {
   return mode === "light" || mode === "dark" ? mode : "auto";
 }
 
+/** 语言档位（i18n-r1 §6.2 / dispatch-r15 §0.1）：follow（跟随系统）/ zh-CN / en；坏值退回 follow。 */
+export const LOCALE_MODES = ["follow", "zh-CN", "en"];
+export function normalizeLocaleMode(mode) {
+  return mode === "zh-CN" || mode === "en" ? mode : "follow";
+}
+/**
+ * 档位 + 系统语言列表 → 生效 locale（`"zh-CN" | "en"`）：
+ * 显式档位直接返回；follow 取首个语言子标签 `zh*` → zh-CN，其余（含空/坏值）一律 en。
+ */
+export function resolveLocale(mode, systemLanguages = []) {
+  const normalized = normalizeLocaleMode(mode);
+  if (normalized !== "follow") return normalized;
+  const list = Array.isArray(systemLanguages) ? systemLanguages : systemLanguages ? [systemLanguages] : [];
+  const first = String(list[0] ?? "").trim().toLowerCase();
+  return first === "zh" || first.startsWith("zh-") || first.startsWith("zh_") ? "zh-CN" : "en";
+}
+
 /**
  * 服务端地址重配：接受 `host:port` / `http(s)://host[:port][/path]`，返回同源根地址；
  * 非法（非 http(s)、空、带凭证）返回 null。网页本身由服务端托管，换地址 = 跳到新源重新登录。

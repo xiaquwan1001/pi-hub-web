@@ -5,6 +5,7 @@ import { historyPageQuery, liveMessageKey, oldestEntryId } from "./model.js";
 import { historyTsFloor } from "./model-view.js";
 import { createStream } from "./stream.js";
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -517,7 +518,7 @@ export async function login(event) {
     else if (err.code === "bad_totp") {
       $("login-totp-wrap").hidden = false;
       $("login-totp").focus();
-      showLogin("需要验证器 6 位码（TOTP）");
+      showLogin(t("error.bad_totp"));
       return;
     } else if (err.status === 410) showLogin("一次性码已过期或已用过，请在主机上重新生成");
     else if (err.status === 401) showLogin("令牌错误");

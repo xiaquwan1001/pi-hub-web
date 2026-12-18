@@ -14,9 +14,9 @@ import { api, showError, toast } from "./net.js";
 import { patchItem, renderMessages } from "./messages.js";
 import { isPinned } from "./compose.js";
 import { endpointPath } from "./protocol-path.js";
-// R4 互斥（PLAN web-scroll-anchor-r1）：跳转 / prepend 恢复 / 进度轨手势期间，Restore 与折叠补偿都跳过（同安卓 barActive）。
+import { t } from "./i18n.js";
+// R4 互斥（PLAN web-scroll-anchor-r1）：跳转 / prepend 恢复 / 进度轨手势期间 Restore 与折叠补偿都跳过；「↑ 最早 / ↓ 最新」行判据与 DOM 在 jump-row.js。
 import { anchorGate, followGateTransition, forgetReadAnchor, withoutAnchor } from "./scroll-anchor.js";
-// 「↑ 最早 / ↓ 最新」行（jump-reach-r2 / web-fix-r2 P7）：判据在模型层，DOM 副作用、合帧与悬浮几何在 jump-row.js。
 import { bindJumpRow, refreshJumpRow, scheduleJumpRow } from "./jump-row.js";
 import {
   HISTORY_CACHE_PREFIX,
@@ -386,7 +386,7 @@ async function loadMarkNeighborhood(entryId) {
     return true;
   } catch (err) {
     if (err.code === "unknown_entry") {
-      toast("该检查点已不存在");
+      toast(t("error.unknown_entry"));
       loadMarks(id).catch(() => {});
       return false;
     }
@@ -670,7 +670,7 @@ export async function loadOlderHistory() {
   } catch (err) {
     if (err.code === "stale_history_cursor") {
       // 会话被压缩/分叉后游标失效：清空重拉最新一页（不装作「没有更早」）。
-      toast("历史游标已失效，正在重新加载");
+      toast(t("error.stale_history_cursor"));
       unstore(historyCacheKey(id));
       state.historyRaw = [];
       state.historyNextBefore = null;

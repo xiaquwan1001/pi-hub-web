@@ -36,6 +36,8 @@ export const STORE_KEYS = {
   /** 设置面（X4）：字号档位与主题，跨刷新保持。 */
   fontScale: "pihub.fontScale",
   theme: "pihub.theme",
+  /** 语言档位（i18n-r1 X15）：follow / zh-CN / en，坏值归一成 follow（见 model-view.js#normalizeLocaleMode）。 */
+  locale: "pihub.locale",
   /** 会话已读时间戳（id → epoch ms，JSON）：抽屉「完成未读」蓝点用（对齐安卓 readAt）。 */
   readAt: "pihub.readAt",
   /** 已「收起全部过程」的会话（id → 1，JSON）：顶栏 ⋯ 那一条的开关状态（见 model.js#parseProcessFolded）。 */

@@ -811,6 +811,40 @@ body.creating-session .group-new {
   color: var(--ok);
 }
 
+/* 顶部错误横幅（dispatch-r15 W-SUB，审计 E3）：只报错、不清正文；关掉/换行/下一页成功时由 JS 隐藏。 */
+.subagent-error-banner {
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.subagent-error-banner[hidden] {
+  display: none;
+}
+
+/* 只读页的「复制全文」：同 .btn 家族，页头 flex-wrap 时允许换行。 */
+.subagent-copy-all {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+/* 「↓ 最新」回底键：尺寸/配色全走 `.jump`，这里只管浮在正文栏右下（与主会话 #btn-jump 同形）。 */
+.subagent-jump-latest {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2;
+}
+
+.subagent-jump-latest[hidden] {
+  display: none;
+}
+
 .subagent-failure {
   flex: none;
   padding: 6px 12px;
@@ -823,6 +857,8 @@ body.creating-session .group-new {
   min-height: 0;
   display: flex;
   flex-direction: row;
+  /* 「↓ 最新」回底键的定位参系（dispatch-r15 W-SUB：浮在正文栏右下，不占纵向空间） */
+  position: relative;
 }
 
 .subagent-list {

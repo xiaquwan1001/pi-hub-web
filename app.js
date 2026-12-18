@@ -15,6 +15,7 @@ import { nextLiveUserKey, planUserEcho } from "./echo.js";
 import { insertSessionRow, parseCollapsedGroups, parseProcessFolded } from "./model.js";
 import { applySessionDeleted } from "./session-delete.js";
 import { endpointPath } from "./protocol-path.js";
+import { t, tError } from "./i18n.js";
 
 export function handleEvent(ev) {
   switch (ev.type) {
@@ -122,7 +123,7 @@ export function handleEvent(ev) {
     }
     case "status": {
       const busy = ev.status === "starting" || ev.status === "running" || ev.status === "thinking" || ev.status === "compacting" || ev.isStreaming === true || ev.isCompacting === true;
-      net.setConn(busy ? "busy" : "", busy ? `状态：${ev.status}` : "空闲");
+      net.setConn(busy ? "busy" : "", busy ? t("app.statusBusy", { status: ev.status }) : t("app.statusIdle"));
       composer.setStreamingUi(busy); // 细粒度：只 patch 当前会话行徽标 + 所属组头蓝转圈（不整表重拉）
       sessions.applyLocalLiveStatus({ id: state.sessionId, status: ev.status ?? (busy ? "running" : "idle"), streaming: busy, compacting: ev.isCompacting === true });
       break;
@@ -140,7 +141,7 @@ export function handleEvent(ev) {
       break;
     }
     case "compaction_end": {
-      net.toast("上下文已压缩");
+      net.toast(t("app.compactionEnd"));
       net.refreshStats();
       break;
     }
@@ -153,7 +154,7 @@ export function handleEvent(ev) {
       break;
     }
     case "error": {
-      net.toast(`会话错误：${ev.message ?? "未知"}`);
+      net.toast(t("app.sessionError", { message: ev.message ?? t("app.unknown") }));
       break;
     }
     case "session_added": {
@@ -172,7 +173,7 @@ export function handleEvent(ev) {
       sessions.renderDrawer();
       if (ev.reason === "handoff") {
         const parentId = ev.parentSessionId ?? lineage?.parentId ?? null;
-        net.toast(`交棒已建立：${drawer.rowLabel(parentId)} → ${drawer.rowLabel(evRow.id, evRow)}`);
+        net.toast(t("app.handoffEstablished", { parent: drawer.rowLabel(parentId), child: drawer.rowLabel(evRow.id, evRow) }));
       }
       break;
     }
@@ -186,12 +187,12 @@ export function handleEvent(ev) {
       const nextId = ev.session?.id ?? ev.session?.sessionId;
       if (nextId && nextId !== state.sessionId) {
         sessions.loadSessions().catch(() => {});
-        sessions.openSession(nextId).catch((err) => net.toast(`切到分叉会话失败：${err.message}`));
+        sessions.openSession(nextId).catch((err) => net.toast(t("app.forkSwitchFailed", { message: tError(err) })));
       }
       break;
     }
     case "closed": {
-      net.setConn("off", "子进程已退出");
+      net.setConn("off", t("app.childExited"));
       composer.setStreamingUi(false); sessions.applyLocalLiveStatus({ id: state.sessionId, status: "idle", streaming: false, compacting: false });
       break;
     }
@@ -259,23 +260,16 @@ async function logout() {
 
 function wire() {
   linkModules(); // 必须最先（模块里的上行回调是 let，注入前调用会抛）
-  bindLoginForm();
-  net.bindNet();
-  messages.bindMessages();
-  timeline.bindTimeline();
-  sessions.bindSessions();
-  composer.bindComposer();
-  panels.bindPanels();
-  actions.bindSessionActions();
-  dialogs.bindDialogs();
+  bindLoginForm(); net.bindNet(); messages.bindMessages(); timeline.bindTimeline(); sessions.bindSessions(); composer.bindComposer(); panels.bindPanels(); actions.bindSessionActions(); dialogs.bindDialogs();
 }
 
 // ---------- 启动 ----------
 
 async function boot() {
-  // 设置面（X4）先落主题/字号再画首屏，避免先闪默认样式。
+  // 设置面（X4）先落主题/字号/语言再画首屏，避免先闪默认样式/英文用户闪中文。
   panels.applyTheme();
   panels.applyFontScale();
+  panels.applyLocale();
   // 抽屉分组折叠态跨刷新保持（F3）：坏数据由 parseCollapsedGroups 吃掉
   state.collapsedGroups = parseCollapsedGroups(store(STORE_KEYS.collapsedGroups));
   // 已读时间戳（未读蓝点）与「收起全部过程」开关也从 localStorage 回放：坏值由 loadReadAt / parseProcessFolded 吃掉
@@ -291,8 +285,7 @@ async function boot() {
   composer.autosize();
   // 首屏草稿（F7）：还没开会话时用「上次工作区」的新会话键；记住的会话在 openSession 里换副本
   composer.switchDraft(draftKeyOf(null, store(STORE_KEYS.cwd) ?? ""));
-  // 首帧定屏：两屏在 HTML 里都带 hidden，若等 `web-session` 往返结束才显示，首次访问会先看到一片纯背景色
-  // （这就是「第一次进来闪一下」）；这里同步按上次登录态先画一屏骨架，拿到真实结果再纠正。
+  // 首帧定屏：两屏在 HTML 里都带 hidden，若等 `web-session` 往返结束才显示，首次访问会先看到一片纯背景色；这里同步按上次登录态先画一屏骨架，拿到真实结果再纠正。
   if (net.wasAuthed()) showApp();
   else showLogin();
   if ("serviceWorker" in navigator) {
@@ -319,7 +312,7 @@ async function boot() {
       await start();
       return;
     } catch (err) {
-      showLogin(err.status === 410 ? "一次性码已过期或已用过，请在主机上重新生成" : `一次性码登录失败：${err.message}`);
+      showLogin(err.status === 410 ? t("app.oneTimeCodeExpired") : t("app.oneTimeCodeFailed", { message: tError(err) }));
       return;
     }
   }
