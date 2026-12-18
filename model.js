@@ -7,6 +7,7 @@
 // 末尾按名转出以保持消费者（9 个 web 模块 + 单测）零改动。
 import { formatContextWindow, formatDuration, formatTokens, formatTurnSeconds } from "./model-format.js";
 import { endpointPath } from "./protocol-path.js";
+import { normalizeWorkspacePath } from "./workspaces.js";
 import { t } from "./i18n.js";
 
 /**
@@ -559,6 +560,18 @@ export function insertSessionRow(sessions, row) {
   return [row, ...list.filter((r) => r?.id !== row.id)];
 }
 
+/**
+ * `session_added`（reason:"handoff"）要不要弹「交棒已建立」全局 toast（dispatch-r17）：
+ * 只在事件会话 cwd 与**当前观察工作区**（当前会话 cwd；无当前会话时 activeCwd/工作区选择）
+ * 经 normalize 相等时弹；其它工作区的交棒只插抽屉行，不弹全局浮窗。缺 cwd 一律不弹。
+ * @param {any} evRow 事件里的 `session`
+ * @param {string} observedCwd 当前观察工作区
+ */
+export function handoffToastVisible(evRow, observedCwd) {
+  const cwd = normalizeWorkspacePath(evRow?.cwd);
+  return Boolean(cwd) && cwd === normalizeWorkspacePath(observedCwd);
+}
+
 // ---------- peek：这会话能不能实时（peek-mode-r1） ----------
 
 /** 另一处打开（owner 指针 `mode:"viewer"`）时的输入区提示：只读，发送即接管。 */
@@ -781,20 +794,7 @@ export { LIVENESS_STATES, liveLivenessOf, rowIsBusy, sessionBadgeText, sessionIn
 // dispatch-r7 W1：`session_deleted` 帧的摘行口径（`model.js` 已顶 800 行门，实现搬进叶子模块）。
 export { SESSION_DELETED_NOTE, removeSessionRow } from "./model-delete.js";
 export {
-  workspacePreviewLimit,
-  normalizeWorkspacePath,
-  WORKSPACE_SORT_MODES,
-  DEFAULT_WORKSPACE_SORT,
-  workspaceSortModeOf,
-  nextWorkspaceSortMode,
-  workspaceSortLabel,
-  workspaceSortShortLabel,
-  touchRecentWorkspace,
-  compareWorkspaceGroupsBy,
-  compareWorkspaceGroups,
-  sortWorkspaceGroups,
-  workspaceIsInactive,
-  inactiveSectionTitle,
-  inactiveMenuLabel,
-  inactiveWorkspaceGroups,
+  workspacePreviewLimit, normalizeWorkspacePath, WORKSPACE_SORT_MODES, DEFAULT_WORKSPACE_SORT, workspaceSortModeOf,
+  nextWorkspaceSortMode, workspaceSortLabel, workspaceSortShortLabel, touchRecentWorkspace, compareWorkspaceGroupsBy,
+  compareWorkspaceGroups, sortWorkspaceGroups, workspaceIsInactive, inactiveSectionTitle, inactiveMenuLabel, inactiveWorkspaceGroups,
 } from "./workspaces.js";

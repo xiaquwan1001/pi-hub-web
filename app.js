@@ -12,7 +12,7 @@ import * as actions from "./actions.js";
 import * as dialogs from "./dialogs.js";
 import { draftKeyOf } from "./compose.js";
 import { nextLiveUserKey, planUserEcho } from "./echo.js";
-import { insertSessionRow, parseCollapsedGroups, parseProcessFolded } from "./model.js";
+import { handoffToastVisible, insertSessionRow, parseCollapsedGroups, parseProcessFolded } from "./model.js";
 import { applySessionDeleted } from "./session-delete.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
@@ -173,7 +173,11 @@ export function handleEvent(ev) {
       sessions.renderDrawer();
       if (ev.reason === "handoff") {
         const parentId = ev.parentSessionId ?? lineage?.parentId ?? null;
-        net.toast(t("app.handoffEstablished", { parent: drawer.rowLabel(parentId), child: drawer.rowLabel(evRow.id, evRow) }));
+        // 只在当前观察工作区匹配事件会话 cwd 时弹全局 toast（dispatch-r17）；别的只插抽屉行
+        const curCwd = state.session?.cwd ?? state.sessions.find((r) => r.id === state.sessionId)?.cwd ?? "";
+        if (handoffToastVisible(evRow, state.sessionId ? curCwd : store(STORE_KEYS.cwd))) {
+          net.toast(t("app.handoffEstablished", { parent: drawer.rowLabel(parentId), child: drawer.rowLabel(evRow.id, evRow) }));
+        }
       }
       break;
     }
