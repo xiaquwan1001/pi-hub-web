@@ -4,7 +4,9 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
-## v0.61.1 — 2026-12-18（新建会话恢复本地草稿态，首次发送才建服务端会话；无会话选模型随建会话生效）
+## v0.61.2 — 2026-12-18（新建会话恢复本地草稿态，首次发送才建服务端会话；无会话选模型随建会话生效）
+
+> 注：`v0.61.1` tag 误打在 `package.json` 仍为 0.61.0 的提交上（发版时版本号替换未生效）；按「已发布 tag 不移动」保留为历史，改发 `0.61.2` 修正版本号，内容相同。
 
 > 用户 2026-12-18 反馈回归：「每次新建会话没有发送，侧边出现一个空会话和默认名；且会出现多次」。
 > 同步消费协议包 `pi-hub-protocol@1.10.1`（`boot_config_invalid` 标 legacy；`protocol.lock.json` `packageVersion` = 1.10.1）。
