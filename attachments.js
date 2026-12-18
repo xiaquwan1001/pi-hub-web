@@ -11,6 +11,8 @@ import { $ } from "./state.js";
 import { endpointPath } from "./protocol-path.js";
 import { getLocale, t } from "./i18n.js";
 import { formatFileSize as formatFileSizeOf } from "./locale-format.js";
+// B-5：点击去向的唯一判据在模型层纯函数里（本文件是 DOM 渲染层，只按返回值分派）。
+import { attachmentTapAction, ATTACHMENT_TAP_ACTIONS } from "./model-attachments.js";
 
 /** 服务端回显里文档附件的尾注前缀（= 安卓 `ATTACHMENT_PATH_PREFIX`，线上协议标记不翻译）。 */
 const PATH_PREFIX = t("attachment.tag");
@@ -116,6 +118,12 @@ function fileUrl(path, { download = false } = {}) {
 
 // ---------- DOM：输入区 / 行内编辑共用的附件卡片 ----------
 
+/** 按 `attachmentTapAction` 的分派结果打开全屏查看器 / 右侧预览面板（输入区与已发送卡片共用）。 */
+function openAttachmentByAction(att, action) {
+  if (action === ATTACHMENT_TAP_ACTIONS.PREVIEW_IMAGE || action === ATTACHMENT_TAP_ACTIONS.OPEN_LOCAL) openImageViewer(att);
+  else void openAttachmentPreview(att);
+}
+
 /**
  * 点一张输入区/编辑框里的附件卡片：图片（本地 data URL 或已上传路径）→ 全屏查看器；
  * 文档/其它 → 右侧预览面板（不可预览时面板内给明确文案/下载入口）。
@@ -123,8 +131,8 @@ function fileUrl(path, { download = false } = {}) {
  * @param {{name: string, path?: string|null, src?: string}} att
  */
 export function openDraftAttachment(att) {
-  if (att?.src || attachmentKind(att?.path) === "image") openImageViewer(att);
-  else void openAttachmentPreview(att);
+  const action = attachmentTapAction({ isImage: attachmentKind(att?.path) === "image", src: att?.src, path: att?.path });
+  openAttachmentByAction(att, action);
 }
 
 /**
@@ -230,8 +238,7 @@ function createCard(att) {
   line.append(icon, name, meta);
   card.append(line);
   card.addEventListener("click", () => {
-    if (kind === "image") openImageViewer(att);
-    else void openAttachmentPreview(att);
+    openAttachmentByAction(att, attachmentTapAction({ isImage: kind === "image", path: att.path }));
   });
   if (att.path) fillCardSize(meta, att.path);
   return card;

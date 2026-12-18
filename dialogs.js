@@ -21,6 +21,8 @@ import { bindSelection, startTurnSelection } from "./selection.js";
 // drawer.js 的行单击回调由 app.js 从 dialogs 取（app.js 撞 400 行门，不新增 import 行）。
 export { toggleSessionSelection } from "./selection.js";
 import { turnKeyOfItem } from "./selection-model.js";
+// B-8：桌面快捷键匹配的唯一判据在模型层纯函数里（这里只按返回值分派）。
+import { HOTKEY_ACTIONS, hotkeyAction } from "./model-hotkeys.js";
 // dispatch-r14 W-PIN：固定工作区（本地 prefs 有序列表，纯逻辑/文案在 pins.js）。
 import { pinSessionMenuLabel, pinWorkspaceMenuLabel, serializePinned, togglePinned } from "./pins.js";
 import {
@@ -654,18 +656,19 @@ export function bindDialogs() {
       if (!isWideScreen() && !$("drawer").hidden) closeDrawer();
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    const action = hotkeyAction(event);
+    if (action) {
       event.preventDefault();
-      openDrawer();
-      const search = $("session-search");
-      search.focus();
-      search.select();
+      if (action === HOTKEY_ACTIONS.SEARCH) {
+        openDrawer();
+        const search = $("session-search");
+        search.focus();
+        search.select();
+      } else {
+        // Ctrl/⌘+B：折叠/展开侧栏（与参考端 DSH 的 sidebar.left.toggle 同一个键位习惯）
+        toggleSidebar();
+      }
       return;
-    }
-    // Ctrl/⌘+B：折叠/展开侧栏（与参考端 DSH 的 sidebar.left.toggle 同一个键位习惯）
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
-      event.preventDefault();
-      toggleSidebar();
     }
   });
   $("btn-menu").addEventListener("click", () => toggleMenuAt($("btn-menu")));
