@@ -4,6 +4,16 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.63.0 — 2026-12-18（工作区 cwd 文件系统联想 + 文件夹选择器）
+
+- **新建会话 cwd 联想扩到整个文件系统**：`#new-cwd` 输入时按 `/v1/workspace?path=<dir>&list=1` 列一级目录做前缀补全
+  （新模块 `cwd-picker.js`，替换只列已建工作区的 `<datalist>`），同时把已有工作区（`/v1/workspaces` + 会话 cwd）
+  混在候选里并标「已有工作区」；支持 ↑/↓/Enter/Tab/Esc 键盘选择、点击补全、防抖与失败静默降级。
+- **新增文件夹选择器**：输入框右侧「选择文件夹」按钮打开 `#cwd-picker-modal`，逐级浏览目录
+  （只列子目录、隐藏点目录）→ 上一级 / 主目录 / 选择此文件夹写回 `#new-cwd`；Esc / 点背景关闭。
+- **i18n**：新增 `cwdPicker.*` 键 8 条（zh-CN = en 对称，硬编码 CJK 保持 0）。
+- 回归探针：`pi-hub-server/test/web-cwd-picker.mjs`（静态 + 真 Firefox + 真 server，已接 `scripts/gate.sh --all`）。
+
 ## v0.62.0 — 2026-12-18（i18n 全量清零 + locale 格式化 + 交互 X18 同步；解耦兼容门/包身份校订）
 
 > 计划：套件根 `.pi/plans/suite-decouple-ui-i18n-r1/`。消费协议包 `pi-hub-protocol@1.11.0`
