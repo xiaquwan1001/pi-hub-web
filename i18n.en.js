@@ -56,6 +56,16 @@ export const EN = {
   "drawer.modelOptional": "Model (optional)",
   "drawer.defaultModel": "Default",
   "drawer.start": "Start",
+
+  // ---------- cwdPicker (workspace path autocomplete + folder picker) ----------
+  "cwdPicker.browse": "Choose folder",
+  "cwdPicker.title": "Choose workspace folder",
+  "cwdPicker.up": "Up",
+  "cwdPicker.home": "Home",
+  "cwdPicker.select": "Use this folder",
+  "cwdPicker.empty": "No subfolders",
+  "cwdPicker.loadFailed": "Cannot read folder: {message}",
+  "cwdPicker.knownTag": "Existing workspace",
   "drawer.loadOlder": "Load older workspaces",
   "drawer.loadOlderClose": "Dismiss load-older notice",
   "drawer.emptyMatch": "No matching sessions",

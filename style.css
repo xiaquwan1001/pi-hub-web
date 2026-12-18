@@ -3061,6 +3061,166 @@ body.creating-session .group-new {
   display: none;
 }
 
+/* 工作区 cwd：输入框 + 选择文件夹按钮 + 路径候选下拉（候选在文档流内，不遮下面字段）。 */
+.cwd-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.cwd-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cwd-browse {
+  flex: none;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cwd-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-raise);
+  padding: 4px;
+}
+
+.cwd-suggestions[hidden] {
+  display: none;
+}
+
+.cwd-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  padding: 7px 8px;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cwd-suggestion:hover,
+.cwd-suggestion.active {
+  background: var(--bg-soft);
+}
+
+.cwd-suggestion-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cwd-suggestion-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-dim);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+/* 工作区文件夹选择器（模态）：路径条 + 上一级/主目录 + 可滚动目录清单。 */
+.cwd-picker-card {
+  width: min(480px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cwd-picker-toolbar {
+  display: flex;
+  gap: 8px;
+}
+
+.cwd-picker-toolbar .btn {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.cwd-picker-path {
+  font-size: 12px;
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--bg-soft);
+  min-height: 30px;
+}
+
+.cwd-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.cwd-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  padding: 8px;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cwd-picker-item:hover,
+.cwd-picker-item:focus-visible {
+  background: var(--bg-soft);
+}
+
+.cwd-picker-icon {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.cwd-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cwd-picker-empty {
+  padding: 10px 8px;
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+
+.cwd-picker-card .error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .scrim {
   position: fixed;
   /* 从**顶栏下沿**开始，不盖顶栏：窄屏抽屉开着时顶栏的 ＋ / ⋯ 必须可点（dispatch-r3 WN2 H3）。

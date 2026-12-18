@@ -14,6 +14,7 @@ import { draftKeyOf } from "./compose.js";
 import { nextLiveUserKey, planUserEcho } from "./echo.js";
 import { handoffToastVisible, insertSessionRow, parseCollapsedGroups, parseProcessFolded } from "./model.js";
 import { applySessionDeleted } from "./session-delete.js";
+import { bindCwdPicker } from "./cwd-picker.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
 
@@ -264,7 +265,7 @@ async function logout() {
 
 function wire() {
   linkModules(); // 必须最先（模块里的上行回调是 let，注入前调用会抛）
-  bindLoginForm(); net.bindNet(); messages.bindMessages(); timeline.bindTimeline(); sessions.bindSessions(); composer.bindComposer(); panels.bindPanels(); actions.bindSessionActions(); dialogs.bindDialogs();
+  bindLoginForm(); net.bindNet(); messages.bindMessages(); timeline.bindTimeline(); sessions.bindSessions(); composer.bindComposer(); panels.bindPanels(); actions.bindSessionActions(); dialogs.bindDialogs(); bindCwdPicker();
 }
 
 // ---------- 启动 ----------

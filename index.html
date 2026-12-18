@@ -288,11 +288,16 @@
         <!-- 这里只留「选一个还没开过的工作区」这条低频路径：顶栏 ＋ / 分组 ＋ 在目标工作区
              已知时直接建会话，不再弹这张表单让人二次确认路径（早期遗留）。 -->
         <form id="new-session" class="new-session" autocomplete="off" hidden>
-          <label class="field">
-            <span data-i18n="drawer.cwdLabel"></span>
-            <input id="new-cwd" list="cwd-options" placeholder="/home/me/project" spellcheck="false" required />
-            <datalist id="cwd-options"></datalist>
-          </label>
+          <div class="field">
+            <label for="new-cwd" data-i18n="drawer.cwdLabel"></label>
+            <div class="cwd-input-row">
+              <input id="new-cwd" placeholder="/home/me/project" spellcheck="false" autocomplete="off"
+                     role="combobox" aria-autocomplete="list" aria-controls="cwd-suggestions" aria-expanded="false" required />
+              <button id="btn-cwd-browse" class="btn cwd-browse" type="button"
+                      data-i18n="cwdPicker.browse" data-i18n-attr="aria-label:cwdPicker.browse;title:cwdPicker.browse"></button>
+            </div>
+            <div id="cwd-suggestions" class="cwd-suggestions" role="listbox" hidden></div>
+          </div>
           <label class="field">
             <span data-i18n="drawer.modelOptional"></span>
             <select id="new-model"><option value="" data-i18n="drawer.defaultModel"></option></select>
@@ -403,6 +408,25 @@
       <!-- dispatch-r14 W-PIN：压缩前历史只读视图（GET /v1/sessions/:id/entries，含压缩前与被放弃分支）。 -->
       <button id="btn-open-entries" type="button" data-i18n="entries.title"></button>
     </div>
+
+    <!-- 工作区文件夹选择器（`#new-cwd` 右侧「选择文件夹」按钮打开）：逐级浏览服务端一级目录，确认写回输入框。
+         路径列举走 `GET /v1/workspace?path=<dir>&list=1`；默认隐藏点目录，选择器在抽屉(z-index:40)之上。 -->
+    <section id="cwd-picker-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cwd-picker-title" hidden>
+      <div class="modal-card cwd-picker-card">
+        <h2 id="cwd-picker-title" data-i18n="cwdPicker.title"></h2>
+        <div class="cwd-picker-toolbar">
+          <button id="cwd-picker-up" class="btn" type="button" data-i18n="cwdPicker.up"></button>
+          <button id="cwd-picker-home" class="btn" type="button" data-i18n="cwdPicker.home"></button>
+        </div>
+        <div id="cwd-picker-path" class="cwd-picker-path"></div>
+        <div id="cwd-picker-list" class="cwd-picker-list" role="listbox"></div>
+        <p id="cwd-picker-error" class="error" hidden></p>
+        <div class="modal-actions">
+          <button id="cwd-picker-cancel" class="btn" type="button" data-i18n="common.cancel"></button>
+          <button id="cwd-picker-select" class="btn primary" type="button" data-i18n="cwdPicker.select"></button>
+        </div>
+      </div>
+    </section>
 
     <!-- 首次运行向导（新手友好）：还没配对过设备时自动弹出，讲清「从易到难」怎么连。
          内容由 app.js 用 /v1/reach 的真实地址填充，关一次就不再自动弹（localStorage）。 -->

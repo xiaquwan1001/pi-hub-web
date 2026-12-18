@@ -59,6 +59,16 @@ export const ZH_CN = {
   "drawer.modelOptional": "模型（可选）",
   "drawer.defaultModel": "默认",
   "drawer.start": "开始",
+
+  // ---------- cwdPicker（工作区路径联想 + 文件夹选择器） ----------
+  "cwdPicker.browse": "选择文件夹",
+  "cwdPicker.title": "选择工作区文件夹",
+  "cwdPicker.up": "上一级",
+  "cwdPicker.home": "主目录",
+  "cwdPicker.select": "选择此文件夹",
+  "cwdPicker.empty": "没有子文件夹",
+  "cwdPicker.loadFailed": "无法读取目录：{message}",
+  "cwdPicker.knownTag": "已有工作区",
   "drawer.loadOlder": "加载更早工作区",
   "drawer.loadOlderClose": "关闭加载更早提示",
   "drawer.emptyMatch": "没有匹配的会话",

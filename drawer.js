@@ -720,14 +720,6 @@ export function renderDrawer() {
   // 搜索态不记：否则搜索一次就把「上一版组序」压成命中子集，清空搜索后组序会抖。
   if (!searching) state.workspaceOrder = visiblePaths;
 
-  const datalist = $("cwd-options");
-  datalist.textContent = "";
-  for (const cwd of [...new Set(state.sessions.map((s) => s.cwd).filter(Boolean))]) {
-    const option = document.createElement("option");
-    option.value = cwd;
-    datalist.append(option);
-  }
-
   // 一级横幅：dispatch-r11 D2/W2 —— 改语义为「加载更早工作区（不活跃 N 个）」（会话翻页已下沉到组内）。
   // 隐藏单位仍是整行 `#load-older-row`（右侧 ×）；`dismissed` 只在显式刷新与搜索词变化时清（D3）。
   const older = $("btn-load-older");
