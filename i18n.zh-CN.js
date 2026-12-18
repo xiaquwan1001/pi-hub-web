@@ -395,6 +395,7 @@ export const ZH_CN = {
   "pins.unpinSession": "取消固定会话",
   "pins.pinWorkspace": "固定工作区",
   "pins.unpinWorkspace": "取消固定工作区",
+  "pins.pinned": "已固定",
   "session.deletedNote": "这个会话已被删除",
 
   // ---------- dev（开发者诊断：报错 / 告警，默认 zh-CN 与旧文案逐字一致） ----------
@@ -638,10 +639,7 @@ export const ZH_CN = {
   // ---------- sessionMenu（会话行 ⋮ 菜单静态项） ----------
   "sessionMenu.rename": "重命名",
   "sessionMenu.fork": "复制为新分支",
-  "sessionMenu.export": "导出（HTML）",
-  "sessionMenu.share": "分享",
   "sessionMenu.delete": "删除",
-  "sessionMenu.compact": "压缩上下文",
   "sessionMenu.reclaim": "回收槽位（标记不活跃）",
   "sessionMenu.reclaimTitle": "标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）",
   "sessionMenu.multiSelect": "多选（选择会话）",

@@ -507,6 +507,7 @@ export function renderDrawer() {
     const { name: groupName, path: groupPath } = workspaceHeader(group.cwd, home);
     const head = document.createElement("div");
     head.className = "group-title";
+    const groupPinned = Boolean(group.path) && state.pinnedWorkspaces.includes(group.path);
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "group-toggle";
@@ -555,6 +556,8 @@ export function renderDrawer() {
     more.title = t("drawer.groupMore", { group: groupName });
     more.setAttribute("aria-label", t("drawer.groupMore", { group: groupName }));
     head.append(toggle, add, more);
+    // 固定工作区：组头行尾小图钉（android WorkspaceHeader 同位置：⋮ 之后）。
+    if (groupPinned) head.append(pinMark("group-pin"));
     host.append(head);
 
     const rows = document.createElement("div");
@@ -640,6 +643,8 @@ export function renderDrawer() {
       item.dataset.id = row.id;
       decorateSessionRow(item, { selecting: Boolean(state.sessionSelection), selected: state.selectedSessionIds.has(row.id) });
       item.append(body, rowMore);
+      // 固定会话：行尾小图钉（android SessionRow 同语义；放在 ⋮ 之前，不改变状态槽位/标题起点）。
+      if (state.pinnedSessions.includes(row.id)) rowMore.before(pinMark("row-pin"));
       rows.append(item);
     }
 
@@ -753,4 +758,29 @@ export function renderSessionCrumbs() {
     });
     box.append(btn);
   });
+}
+
+/**
+ * 「已固定」标记（web-pin-menu-r1 U1）：对齐安卓 `Ui.kt` 的 PushPin 行尾徽标（工作区组头 13dp /
+ * 会话行 12dp，primary 色，`contentDescription = ui.pinned` = 已固定）。只造 DOM、不改排序/分组；
+ * 尺寸与颜色落在 style.css 的 `.pin-mark`（不挤标题：行主体仍 flex:1 + min-width:0 + ellipsis）。
+ * @param {"group-pin"|"row-pin"} kind
+ * @returns {HTMLElement}
+ */
+function pinMark(kind) {
+  const wrap = document.createElement("span");
+  wrap.className = `pin-mark ${kind}`;
+  wrap.setAttribute("role", "img");
+  wrap.title = t("pins.pinned");
+  wrap.setAttribute("aria-label", t("pins.pinned"));
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  // Material push_pin（与安卓 Icons.Outlined.PushPin 同一语义）
+  path.setAttribute("d", "M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z");
+  svg.append(path);
+  wrap.append(svg);
+  return wrap;
 }

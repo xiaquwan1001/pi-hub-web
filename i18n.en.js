@@ -393,6 +393,7 @@ export const EN = {
   "pins.unpinSession": "Unpin session",
   "pins.pinWorkspace": "Pin workspace",
   "pins.unpinWorkspace": "Unpin workspace",
+  "pins.pinned": "Pinned",
   "session.deletedNote": "This session has been deleted",
 
   // ---------- dev ----------
@@ -636,10 +637,7 @@ export const EN = {
   // ---------- sessionMenu ----------
   "sessionMenu.rename": "Rename",
   "sessionMenu.fork": "Copy into a new branch",
-  "sessionMenu.export": "Export (HTML)",
-  "sessionMenu.share": "Share",
   "sessionMenu.delete": "Delete",
-  "sessionMenu.compact": "Compact context",
   "sessionMenu.reclaim": "Reclaim slot (mark inactive)",
   "sessionMenu.reclaimTitle": "Mark inactive and stop this session's live process (reclaims a slot; the session file is kept)",
   "sessionMenu.multiSelect": "Multi-select (choose sessions)",

@@ -373,10 +373,10 @@ function syncGroupMenuPin() {
 let sessionMenuId = null;
 
 /**
- * 会话行 ⋮（W3）：复用同一个 openMenuAt(anchor) 定位器（不另写一套）。
- * 菜单项顺序固定：重命名 / 复制为新分支 / 导出（HTML）/ 分享 / 删除 / 压缩上下文（PLAN §3）。
- * 注意 `rename/export/fork/compact` 走服务端 `requireLive()`：对**非当前会话**操作会 spawn
- * 一个 pi 子进程（秒级 + 占会话锁）；`delete` 不 spawn（只删文件，live 时才 stop）。
+ * 会话行 ⋮（W3；web-pin-menu-r1 U2 精简）：复用同一个 openMenuAt(anchor) 定位器（不另写一套）。
+ * 只保留列表级项：重命名 / 删除 / 回收槽位（标记不活跃）/ 多选（选择会话）/ 固定会话。
+ * 内容级操作（复制为新分支 / 导出分享 / 压缩上下文 / 压缩前历史）已移到会话内入口
+ * （顶栏 `#session-actions` 的压缩 + 顶栏 ⋯ `#menu`），不再对非当前会话 spawn pi 子进程。
  */
 export function toggleSessionMenu(anchor, id) {
   const menu = $("session-menu");

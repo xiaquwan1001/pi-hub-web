@@ -2720,6 +2720,33 @@ body.creating-session .group-new {
   cursor: pointer;
 }
 
+/* 已固定标记（web-pin-menu-r1 U1 / 对齐安卓 PushPin 徽标）：工作区组头 13px、会话行 12px，primary 色；
+   flex:none 且不参与标题宽度计算（标题仍 ellipsis），不改变排序/分组/状态槽位布局。 */
+.pin-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.pin-mark svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.group-title .pin-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+.session-item .pin-mark {
+  margin-top: 3px;
+}
+
 .session-item {
   display: flex;
   align-items: flex-start;

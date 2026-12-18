@@ -89,11 +89,17 @@
       <!-- 顶栏 ⋯ 只放**本会话级**的低频入口：压缩/用量已经在顶栏右侧图标区（`#session-actions`），
            分叉/回滚在每轮回答末尾，菜单里不再重复一份（同一动作全屏只留一个入口）。
            导出与分享是同一件事（导出 HTML → 支持系统分享就分享、否则下载）：只留这一条「导出 / 分享 HTML」。
+           web-pin-menu-r1 U2：内容级操作（复制为新分支 / 导出分享 / 压缩（顶栏 `act-compact`）/
+           压缩前历史）从会话列表 ⋮ 移入本会话入口（对齐安卓 ChatTopBar 的会话内菜单）。
            「设置」是全局的 ⇒ 在侧边栏搜索行右侧 `#btn-settings`（dispatch-r13 U6 从 `#global-settings` 搬来）；
            「检查更新」在 `#settings` 弹层（dispatch-r9 R3）——⋮ 里不再有全局项。 -->
       <div id="menu" class="menu" hidden>
         <button id="btn-rename" type="button" data-i18n="menu.renameSession"></button>
+        <!-- 复制当前会话为新分支（clone）：原列表 ⋮ 的 btn-session-fork（U2 移入会话内）。 -->
+        <button id="btn-session-fork" type="button" data-i18n="sessionMenu.fork"></button>
         <button id="btn-export" type="button" data-i18n="menu.exportShare"></button>
+        <!-- 压缩前历史只读视图（GET /v1/sessions/:id/entries，含压缩前与被放弃分支）：原列表 ⋮ 移入。 -->
+        <button id="btn-open-entries" type="button" data-i18n="entries.title"></button>
         <!-- 「收起全部过程」：思考块 + 工具卡一次性收成一行行标题，再次点是「展开全部过程」。
              文案由 processFoldLabel(folded) 给，状态落 localStorage（pihub.processFolded，按会话记）。 -->
         <!-- intent:I-4 -->
@@ -385,19 +391,16 @@
       <div id="agent-panel-list" class="live-menu-list agent-panel-list"></div>
     </div>
 
-    <!-- 会话行 ⋮ 的菜单（W3）：与顶栏 ⋯ / 组头 ⋮ 共用同一个 openMenuAt(anchor) 定位器。
-         项顺序固定：重命名 / 复制为新分支 / 导出（HTML）/ 分享 / 删除 / 压缩上下文 / 回收槽位。
-         它们都作用于**该行**会话，非当前会话也能操作；注意 rename/export/fork/compact
-         在服务端走 requireLive()，对非当前会话会 spawn 一个 pi 子进程（秒级 + 占锁），删除不 spawn。
+    <!-- 会话行 ⋮ 的菜单（W3；web-pin-menu-r1 U2 精简）：与顶栏 ⋯ / 组头 ⋮ 共用同一个 openMenuAt(anchor) 定位器。
+         只保留**列表级**操作，顺序固定：重命名 / 删除 / 回收槽位（标记不活跃）/ 多选（选择会话）/ 固定会话
+         （与安卓 ActionSheetTarget.SessionTarget 菜单同序）。
+         内容级操作（复制为新分支、导出/分享、压缩上下文、压缩前历史）已移到会话内入口：
+         顶栏 `#session-actions`（压缩）与顶栏 ⋯ `#menu`（分叉/导出分享/压缩前历史）。
          「回收槽位（标记不活跃）」= dispatch-r12 U1：POST /v1/sessions/:id/inactive {inactive:true}
          （停掉 live 进程 + 写不活跃标记、只换槽不删文件）；只对 live 会话可见/可用。 -->
     <div id="session-menu" class="menu" hidden>
       <button id="btn-session-rename" type="button" data-i18n="sessionMenu.rename"></button>
-      <button id="btn-session-fork" type="button" data-i18n="sessionMenu.fork"></button>
-      <button id="btn-session-export" type="button" data-i18n="sessionMenu.export"></button>
-      <button id="btn-session-share" type="button" data-i18n="sessionMenu.share"></button>
       <button id="btn-session-delete" type="button" class="danger" data-i18n="sessionMenu.delete"></button>
-      <button id="btn-session-compact" type="button" data-i18n="sessionMenu.compact"></button>
       <button id="btn-session-inactive" type="button" hidden disabled data-i18n="sessionMenu.reclaim" data-i18n-attr="title:sessionMenu.reclaimTitle"></button>
       <!-- D11（dispatch-r14 W-MULTI）：进入会话多选态（对齐安卓会话行菜单「多选（选择会话）」）。
            id 不叫 btn-session-*：web-crossalign 按 `btn-session-[a-z-]+` 扫 #session-menu 的既有项顺序。 -->
@@ -405,8 +408,6 @@
       <!-- dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表，文案按 state.pinnedSessions 切
            「固定会话 / 取消固定会话」）；id 不叫 btn-session-*：web-crossalign 按该前缀扫既有项顺序。 -->
       <button id="btn-pin-session" type="button" data-i18n="pins.pinSession"></button>
-      <!-- dispatch-r14 W-PIN：压缩前历史只读视图（GET /v1/sessions/:id/entries，含压缩前与被放弃分支）。 -->
-      <button id="btn-open-entries" type="button" data-i18n="entries.title"></button>
     </div>
 
     <!-- 工作区文件夹选择器（`#new-cwd` 右侧「选择文件夹」按钮打开）：逐级浏览服务端一级目录，确认写回输入框。

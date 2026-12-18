@@ -564,36 +564,22 @@ export function bindSessionActions() {
       setCreateBusy(false);
     }
   });
-  // 会话行 ⋮ 菜单（W3）：每一项都作用于**该行**会话；顶栏 ⋯ 仍作用于当前会话
+  // 会话行 ⋮ 菜单（W3；web-pin-menu-r1 U2 精简）：只保留**列表级**操作（重命名/删除/回收槽位/多选/固定），
+  // 每一项都作用于**该行**会话；顶栏 ⋯ / 会话内入口作用于当前会话。
   $("btn-session-rename").addEventListener("click", async () => {
     const id = sessionMenuTarget();
     closeAnchoredMenu();
     await renameSession(id);
-  });
-  $("btn-session-fork").addEventListener("click", async () => {
-    const id = sessionMenuTarget();
-    closeAnchoredMenu();
-    await forkSession({ id, clone: true });
-  });
-  $("btn-session-export").addEventListener("click", async () => {
-    const id = sessionMenuTarget();
-    closeAnchoredMenu();
-    await exportSession(id);
-  });
-  $("btn-session-share").addEventListener("click", async () => {
-    const id = sessionMenuTarget();
-    closeAnchoredMenu();
-    await shareSession(id);
   });
   $("btn-session-delete").addEventListener("click", async () => {
     const id = sessionMenuTarget();
     closeAnchoredMenu();
     await deleteSession(id);
   });
-  $("btn-session-compact").addEventListener("click", async () => {
-    const id = sessionMenuTarget();
+  // 内容级操作（U2 移入会话内入口）：顶栏 ⋯ 的「复制为新分支」= clone 当前会话（不再对非当前会话 spawn pi）。
+  $("btn-session-fork").addEventListener("click", async () => {
     closeAnchoredMenu();
-    await compactSession(id);
+    await forkSession({ clone: true });
   });
   // 回收槽位（dispatch-r12 U1）：POST session-inactive {inactive:true}（停 live 进程 + 写不活跃标记）
   $("btn-session-inactive").addEventListener("click", async () => {
@@ -613,10 +599,10 @@ export function bindSessionActions() {
     closeAnchoredMenu();
     togglePinSession(id);
   });
+  // 压缩前历史（U2 移入会话内入口）：只读当前会话。
   $("btn-open-entries").addEventListener("click", () => {
-    const id = sessionMenuTarget();
     closeAnchoredMenu();
-    openSessionEntries(id);
+    openSessionEntries(state.sessionId);
   });
   // 会话操作直达条（顶栏下方）：**只留本会话级**的键 —— 分叉/回滚是「某一轮」的动作，
   // 在每轮回答末尾（messages.js#TURN_ACTION_DEFS）；导出/分享收在 ⋯ 里（btn-export）。
