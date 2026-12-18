@@ -3,6 +3,8 @@
 // 只落「新固定追加末尾 / 幂等 toggle / 坏值回空表 / pinnedFirst 稳定置顶」这一组口径。
 // 不碰 DOM / localStorage / 网络，node 可直接 import 单测（test/web-ui.mjs §27 W-PIN）。
 
+import { t } from "./i18n.js";
+
 /**
  * 本轮不出拖拽手势（对齐安卓 `Pins.kt#REORDER_GESTURE_ENABLED`）：`movePinned` 作为下一轮拖拽
  * 落定后的唯一写入口先落好并单测；当前 UI 没有任何 pointer/drag 监听。
@@ -83,10 +85,10 @@ export function serializePinned(list) {
 
 /** 会话行菜单的固定项文案（对齐任务口径：固定会话 / 取消固定会话）。 */
 export function pinSessionMenuLabel(pinned) {
-  return pinned ? "取消固定会话" : "固定会话";
+  return pinned ? t("pins.unpinSession") : t("pins.pinSession");
 }
 
 /** 工作区组菜单的固定项文案（固定工作区 / 取消固定工作区）。 */
 export function pinWorkspaceMenuLabel(pinned) {
-  return pinned ? "取消固定工作区" : "固定工作区";
+  return pinned ? t("pins.unpinWorkspace") : t("pins.pinWorkspace");
 }

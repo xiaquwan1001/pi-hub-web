@@ -1,8 +1,9 @@
 // pi hub 网页端的底座：跨模块共享的常量 / 可变状态 / localStorage 封装。
 // 这一层不 import 兄弟业务模块（其余模块都 import 它，反过来会成环）；
-// 唯一例外是只读生成物端点表的叶子 `protocol-path.js`（它不 import 任何业务模块）。
+// 例外两个**叶子**：只读生成物端点表 `protocol-path.js` 与只依赖两张纯数据键表的 `i18n.js`。
 
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -218,6 +219,12 @@ export const state = {
   expandedGroups: new Set(),
   /** 上一次 scroll 事件的 scrollTop：用来区分「用户主动上滑」和「内容变长」。 */
   lastScrollTop: 0,
+  /**
+   * 最近一次**真实**滚动帧的方向（X18，对齐 android `JumpControls.kt#JumpDirection`）：
+   * `none` = 还没滚过 / 被显式跳转重置；`older` = 往上滚；`newer` = 往下滚。
+   * 跳转双键显隐由 `model-view.js#jumpControlsVisibility` 按它裁决。
+   */
+  jumpDirection: "none",
   /** 输入框当前对应的草稿键（会话 id / `n:<cwd>`）：切会话时换副本，发送成功后清掉。 */
   draftKey: "",
   /**
@@ -345,7 +352,7 @@ export function queueRows(queue) {
 }
 
 /** 排队消息附件尾注前缀（与 composer.send 拼进文本、attachments.splitAttachments 剥的是同一个）。 */
-const QUEUE_ATTACH_PREFIX = "[附件]";
+const QUEUE_ATTACH_PREFIX = t("attachment.tag");
 
 /**
  * 队列项文本 → `{text, docs}`：剥掉尾部连续的 `[附件] <path>` 行（连同其前空行）并把路径还原成文档附件。
@@ -463,7 +470,7 @@ function restoreRestoredAttachments(plan) {
 
 function syncQueueSubText() {
   const n = queueCount(state.queue);
-  queueDeps.setSubText?.(n ? `排队 ${n} 条` : "");
+  queueDeps.setSubText?.(n ? t("state.queueSubText", { n }) : "");
 }
 
 /** SSE `queue` 帧落地：更新 state.queue、重画排队条与会话副标题；返回排队条数（测试夹具也走这里）。 */
@@ -546,7 +553,7 @@ export function renderQueueBar() {
     item.dataset.index = String(row.index);
     const tag = document.createElement("span");
     tag.className = "queue-kind";
-    tag.textContent = row.kind === "steering" ? "插队" : "排队";
+    tag.textContent = row.kind === "steering" ? t("state.queueKindSteering") : t("state.queueKindQueue");
     const text = document.createElement("span");
     text.className = "queue-text";
     text.textContent = row.text;
@@ -554,16 +561,16 @@ export function renderQueueBar() {
     edit.type = "button";
     edit.className = "queue-edit-one";
     edit.textContent = "✎";
-    edit.title = "撤回这条并放回输入框编辑";
-    edit.setAttribute("aria-label", `编辑这条排队消息：${row.text}`);
+    edit.title = t("state.queueEditTitle");
+    edit.setAttribute("aria-label", t("state.queueEditAria", { text: row.text }));
     edit.style.cssText = "flex:none;padding:0 4px;background:none;border:none;color:var(--fg-dim);cursor:pointer;font-size:12px;line-height:1.2";
     edit.addEventListener("click", () => editQueuedItem(row.kind, row.index));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "queue-remove";
     remove.textContent = "×";
-    remove.title = "撤回这条排队消息";
-    remove.setAttribute("aria-label", `撤回这条排队消息：${row.text}`);
+    remove.title = t("state.queueRemoveTitle");
+    remove.setAttribute("aria-label", t("state.queueRemoveAria", { text: row.text }));
     remove.addEventListener("click", () => removeQueuedItem(row.kind, row.index));
     item.append(tag, text, edit, remove);
     box.append(item);
@@ -573,8 +580,8 @@ export function renderQueueBar() {
     edit.type = "button";
     edit.id = "btn-queue-edit";
     edit.className = "queue-edit";
-    edit.textContent = "撤回并编辑";
-    edit.title = "撤回全部排队消息并放回输入框（Alt+↑）";
+    edit.textContent = t("state.queueEditAll");
+    edit.title = t("state.queueEditAllTitle");
     edit.addEventListener("click", dequeueAll);
     box.append(edit);
   }
@@ -603,7 +610,7 @@ export async function removeQueuedItem(kind, index) {
     renderQueueBar();
     syncQueueSubText();
   } catch (err) {
-    queueDeps.toast?.(`撤回排队消息失败：${err.message}`);
+    queueDeps.toast?.(t("state.queueRemoveFailed", { message: err.message }));
   }
 }
 
@@ -643,9 +650,9 @@ export async function editQueuedItem(kind, index) {
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus?.();
     }
-    queueDeps.toast?.("已取回 1 条排队消息");
+    queueDeps.toast?.(t("state.queueRestoredOne"));
   } catch (err) {
-    queueDeps.toast?.(`撤回排队消息失败：${err.message}`);
+    queueDeps.toast?.(t("state.queueRemoveFailed", { message: err.message }));
   }
 }
 
@@ -655,7 +662,7 @@ export async function editQueuedItem(kind, index) {
  */
 export async function dequeueAll() {
   if (!state.sessionId) {
-    queueDeps.toast?.("没有可撤回的排队消息");
+    queueDeps.toast?.(t("state.queueNone"));
     return;
   }
   const input = $("prompt");
@@ -670,7 +677,7 @@ export async function dequeueAll() {
     syncQueueSubText();
     const plan = dequeuePlan(data, input?.value ?? "", records);
     if (plan.count === 0) {
-      queueDeps.toast?.("没有可撤回的排队消息");
+      queueDeps.toast?.(t("state.queueNone"));
       return;
     }
     dropQueuedAttachments(sessionId, records.map((record) => record.text));
@@ -680,8 +687,8 @@ export async function dequeueAll() {
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus?.();
     }
-    queueDeps.toast?.(`已取回 ${plan.count} 条排队消息`);
+    queueDeps.toast?.(t("state.queueRestored", { count: plan.count }));
   } catch (err) {
-    queueDeps.toast?.(`撤回排队消息失败：${err.message}`);
+    queueDeps.toast?.(t("state.queueRemoveFailed", { message: err.message }));
   }
 }

@@ -14,6 +14,7 @@
 // 连接常量不手写：从契约生成物取（契约唯一真源 `protocol/endpoints.json`，
 // `scripts/gen-protocol.mjs` 把它落成 `protocol.generated.js`，三端同一份数字）。
 import { CONNECTION } from "./protocol.generated.js";
+import { t } from "./i18n.js";
 
 /** 连续这么久没有任何帧 → 判链路半开，主动断开重连（与安卓同值）。 */
 export const FRAME_SILENCE_MS = CONNECTION.silenceMs;
@@ -56,7 +57,7 @@ export function createStream({
   clearTimeoutImpl = (id) => clearTimeout(id),
   handlers = {},
 } = {}) {
-  if (typeof EventSourceImpl !== "function") throw new Error("createStream 需要 EventSourceImpl");
+  if (typeof EventSourceImpl !== "function") throw new Error(t("dev.streamNeedsEventSource"));
   const {
     onEvent = () => {},
     onReplay = () => {},

@@ -2,6 +2,8 @@
 // 单独成文件是为了能在 node 里直接 import 单测（`test/markdown.mjs`），app.js 只负责挂载。
 "use strict";
 
+import { t } from "./i18n.js";
+
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
 export function escapeHtml(value) {
@@ -135,7 +137,7 @@ export function renderMarkdown(source) {
       }
       out.push(
         `<div class="code-card"><div class="code-head"><span>${escapeHtml(lang || "code")}</span>` +
-          `<button type="button" class="copy" data-copy>复制</button></div>` +
+          `<button type="button" class="copy" data-copy>${t("markdown.copy")}</button></div>` +
           `<pre><code>${escapeHtml(body.join("\n"))}</code></pre></div>`,
       );
       continue;

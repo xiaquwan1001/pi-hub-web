@@ -323,7 +323,7 @@ export async function send() {
   const docs = state.docs.slice();
   let finalText = text;
   for (const doc of docs) {
-    finalText += `${finalText ? "\n\n" : ""}[附件] ${doc.path}`;
+    finalText += `${finalText ? "\n\n" : ""}${t("composer.attachmentRef", { path: doc.path })}`;
   }
   let echoItem = null;
   try {

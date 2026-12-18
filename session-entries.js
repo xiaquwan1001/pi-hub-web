@@ -3,6 +3,8 @@
 // `GET /v1/sessions/:id/entries?since=&limit=`（契约 session-entries）看得到。
 // 这里不发起网络请求、不碰 DOM：网络在 `entries-view.js`，纯口径可在 node 直接单测。
 
+import { t } from "./i18n.js";
+
 /** `limit` 缺省值 = 不传 limit（服务端 `limit>0` 才取尾部 N 条，否则全量）。 */
 export const ENTRIES_LIMIT_NONE = 0;
 
@@ -12,23 +14,23 @@ export const STALE_CURSOR_MAX_RELOADS = 1;
 /** 预览单行上限（字）：超出截断加 `…`，只读列表一行放得下（同安卓 `ENTRY_PREVIEW_MAX`）。 */
 export const ENTRY_PREVIEW_MAX = 60;
 
-/** 条目类型中文标签（服务端条目的 `type`；不认识的照原样显示，不猜）。 */
-export const ENTRY_TYPE_LABELS = Object.freeze({
-  message: "消息",
-  compaction: "压缩摘要",
-  branch_summary: "被放弃分支摘要",
-  model_change: "模型切换",
-  thinking_level_change: "推理档位切换",
-  session_info: "会话信息",
-  label: "标签",
-  entry: "条目",
-  "": "条目",
+/** 条目类型 → 键表键（服务端条目的 `type`；不认识的照原样显示，不猜）。 */
+const ENTRY_TYPE_KEYS = Object.freeze({
+  message: "sessionEntries.typeMessage",
+  compaction: "sessionEntries.typeCompaction",
+  branch_summary: "sessionEntries.typeBranchSummary",
+  model_change: "sessionEntries.typeModelChange",
+  thinking_level_change: "sessionEntries.typeThinkingLevelChange",
+  session_info: "sessionEntries.typeSessionInfo",
+  label: "sessionEntries.typeLabel",
+  entry: "sessionEntries.typeEntry",
+  "": "sessionEntries.typeEntry",
 });
 
-/** 条目类型标签：认识的中文化、不认识的照原样（空 → 「条目」）。 */
+/** 条目类型标签：认识的按当前 locale 取键表、不认识的照原样（空 → 「条目」）。 */
 export function entryTypeLabel(type) {
   const key = typeof type === "string" ? type : "";
-  return Object.prototype.hasOwnProperty.call(ENTRY_TYPE_LABELS, key) ? ENTRY_TYPE_LABELS[key] : key || "条目";
+  return Object.prototype.hasOwnProperty.call(ENTRY_TYPE_KEYS, key) ? t(ENTRY_TYPE_KEYS[key]) : key || t("sessionEntries.typeEntry");
 }
 
 /** 条目角色（message.role；非消息条目为空串）。只读列表用它区分 user / assistant / toolResult 等。 */
@@ -149,9 +151,9 @@ export async function withStaleCursorRetry(since, fetchPage) {
 
 /** 读原始条目失败的提示（对齐安卓 `ViewModel.kt#entriesErrorText`）。 */
 export function entriesErrorText(err) {
-  if (isStaleCursorError(err)) return "这段历史又变了（游标连续失效两次），重开这个视图即可";
-  if (err?.status === 404 || err?.code === "unknown_session") return "会话已不存在（可能刚被删除）";
-  return `拉取原始条目失败：${err?.message || "未知错误"}`;
+  if (isStaleCursorError(err)) return t("sessionEntries.staleCursor");
+  if (err?.status === 404 || err?.code === "unknown_session") return t("sessionEntries.sessionGone");
+  return t("sessionEntries.fetchFailed", { message: err?.message || t("sessionEntries.unknownError") });
 }
 
 /** 追加 `since` 查询串（`since` 空 → 无查询串；调用方负责拼 endpointPath）。 */

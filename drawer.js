@@ -46,7 +46,8 @@ import { groupHasOlderSessions, groupOlderLabel, groupPageOf, olderBannerVisible
 import { decorateSessionRow } from "./selection-view.js";
 // dispatch-r14 W-PIN：固定会话/工作区在抽屉内稳定置顶（纯逻辑在 pins.js，对齐安卓 Pins.kt）。
 import { pinnedFirst } from "./pins.js";
-import { t } from "./i18n.js";
+import { getLocale, t } from "./i18n.js";
+import { formatDateParts, relativeTimeSlot } from "./locale-format.js";
 // 上行回调（打破 import 环）：这些函数住在更上层（会话生命周期 / 动作 / 弹层）的模块里，
 // 静态 import 会成环，改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection;
@@ -154,16 +155,15 @@ export function recordSearchBackfillPage(progress, pageRows, knownIds = []) {
   return { progress: verdict.proceed ? next : { ...next, stopped: true, reason: verdict.reason }, hits, added };
 }
 
+/** 会话行的更新时间：24h 内走相对时间分档（`locale-format.js#relativeTimeSlot`），更早走日期时刻模板。 */
 export function formatTime(iso) {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return "";
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return t("time.justNow");
-  if (diff < 3_600_000) return t("time.minutesAgo", { n: Math.floor(diff / 60_000) });
-  if (diff < 86_400_000) return t("time.hoursAgo", { n: Math.floor(diff / 3_600_000) });
-  const d = new Date(ts);
-  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return t("time.dateFormat", { month: d.getMonth() + 1, day: d.getDate(), time });
+  const slot = relativeTimeSlot(Date.now() - ts);
+  if (slot.slot === "justNow") return t("time.justNow");
+  if (slot.slot === "minutes") return t("time.minutesAgo", { n: slot.n });
+  if (slot.slot === "hours") return t("time.hoursAgo", { n: slot.n });
+  return t("time.dateFormat", { ...formatDateParts(ts, getLocale()) });
 }
 
 /**
@@ -229,7 +229,7 @@ export function applyWorkspaceSortButton() {
   const mode = workspaceSortModeOf(state.workspaceSortMode);
   const label = workspaceSortLabel(mode);
   btn.setAttribute("aria-label", label);
-  btn.title = `${label}（点一下切换：最近活跃 / 客户端交互 / 工作区体积）`;
+  btn.title = t("drawer.sortTitle", { label });
   btn.dataset.mode = mode;
 }
 

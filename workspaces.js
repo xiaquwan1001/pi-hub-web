@@ -2,6 +2,8 @@
 // 拆自 web/model.js：跨端对齐（安卓 Ui.kt / WorkspaceSort.kt）的一组独立口径，单独成模块后两端对照只读这一份文件。
 "use strict";
 
+import { onLocaleChange, t } from "./i18n.js";
+
 // ---------- 跨端对齐 R1（crossalign-r1 §3）：工作区截断 / 排序 / 每轮用量 ----------
 
 /**
@@ -204,7 +206,7 @@ export function workspaceHotZone(groups, limit = WORKSPACE_PAGE_SIZE, ctx = {}) 
  */
 export function workspaceOlderLabel(dormantCount) {
   const n = Number.isFinite(Number(dormantCount)) ? Math.max(0, Math.trunc(Number(dormantCount))) : 0;
-  return n > 0 ? `加载更早工作区（不活跃 ${n} 个）` : "加载更早工作区";
+  return n > 0 ? t("workspaces.loadOlderDormant", { n }) : t("workspaces.loadOlder");
 }
 
 /** 工作区是否还有更早（`/v1/workspaces` 的 total/truncated 与已放下的条数对比）。 */
@@ -244,9 +246,9 @@ export function workspaceOnlyGroups(workspaces, existingPaths = []) {
  * 循环顺序固定：最近活跃 → 客户端交互 → 工作区体积；默认 = 客户端交互（保持 R4「组序不自己跳」）。
  */
 export const WORKSPACE_SORT_MODES = [
-  { id: "recent", label: "最近活跃" },
-  { id: "interaction", label: "客户端交互" },
-  { id: "size", label: "工作区体积" },
+  { id: "recent", key: "workspaces.sortRecent" },
+  { id: "interaction", key: "workspaces.sortInteraction" },
+  { id: "size", key: "workspaces.sortSize" },
 ];
 
 export const DEFAULT_WORKSPACE_SORT = "interaction";
@@ -268,13 +270,13 @@ export function nextWorkspaceSortMode(mode) {
 export function workspaceSortLabel(mode) {
   const id = workspaceSortModeOf(mode);
   const found = WORKSPACE_SORT_MODES.find((m) => m.id === id) ?? WORKSPACE_SORT_MODES[1];
-  return `排序：${found.label}`;
+  return t("workspaces.sortLabel", { label: t(found.key) });
 }
 
 /** 当前档位短标签（按钮旁边的小字）。 */
 export function workspaceSortShortLabel(mode) {
   const id = workspaceSortModeOf(mode);
-  return (WORKSPACE_SORT_MODES.find((m) => m.id === id) ?? WORKSPACE_SORT_MODES[1]).label;
+  return t((WORKSPACE_SORT_MODES.find((m) => m.id === id) ?? WORKSPACE_SORT_MODES[1]).key);
 }
 
 /**
@@ -362,18 +364,21 @@ export function sortWorkspaceGroups(groups, mode = DEFAULT_WORKSPACE_SORT, ctx =
 
 // ---------- 工作区「不活跃」标记（mobile-ux-r1 契约 A，服务端 `/v1/workspaces.inactive`） ----------
 
-/** 不活跃折叠段的标题前缀（逐字冻结：`已标记不活跃（N）`）。 */
-export const INACTIVE_SECTION_LABEL = "已标记不活跃";
+/** 不活跃折叠段的标题前缀（`已标记不活跃（N）`）；`let` 是活绑定，语言切换时由 `onLocaleChange` 刷新。 */
+export let INACTIVE_SECTION_LABEL = t("workspaces.inactiveSection");
+onLocaleChange(() => {
+  INACTIVE_SECTION_LABEL = t("workspaces.inactiveSection");
+});
 
 /** 折叠段标题：逐字 `已标记不活跃（N）`，N = 段内工作区数（坏值按 0）。 */
 export function inactiveSectionTitle(count) {
   const n = Number.isFinite(Number(count)) ? Math.max(0, Math.trunc(Number(count))) : 0;
-  return `${INACTIVE_SECTION_LABEL}（${n}）`;
+  return t("workspaces.inactiveSectionTitle", { n });
 }
 
 /** 工作区组头 ⋮ 菜单项文案：未标记时「标记为不活跃」，已标记时「取消不活跃标记」。 */
 export function inactiveMenuLabel(inactive) {
-  return inactive ? "取消不活跃标记" : "标记为不活跃";
+  return inactive ? t("workspaces.unmarkInactive") : t("workspaces.markInactive");
 }
 
 /**

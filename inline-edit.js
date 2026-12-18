@@ -14,6 +14,7 @@ import { splitAttachments, renderDraftAttachments } from "./attachments.js";
 import { rewindSessionAt } from "./actions.js";
 import { setStreamingUi } from "./composer.js";
 import { REWIND_BUSY_HINT, planInlineEdit, planInlineSubmit } from "./rewind-pending.js";
+import { t } from "./i18n.js";
 
 /** 当前行内编辑态：`{ item, entryId, sessionId, editor, textarea, sendBtn, cancelBtn, attachments }` 或 null。 */
 let active = null;
@@ -74,8 +75,8 @@ export function startInlineEdit(item) {
   });
   if (plan.action === "drop") {
     if (plan.reason === "streaming") toast(REWIND_BUSY_HINT);
-    else if (plan.reason === "no_session") toast("先打开一个会话再修改消息");
-    else if (plan.reason === "no_entry") toast("这条提问没有 entryId，无法定位回滚点（请先刷新会话）");
+    else if (plan.reason === "no_session") toast(t("inline.openSessionFirst"));
+    else if (plan.reason === "no_entry") toast(t("inline.noEntryAnchor"));
     return false;
   }
   if (plan.action === "cancel") {
@@ -84,7 +85,7 @@ export function startInlineEdit(item) {
   }
   const target = item;
   if (!target?.el || !target.refs?.bubble) {
-    toast("这条消息暂时无法进入编辑");
+    toast(t("inline.notEditable"));
     return false;
   }
   // 同一时刻只允许一条消息处于编辑态：先恢复上一条
@@ -104,13 +105,13 @@ export function startInlineEdit(item) {
   textarea.className = "inline-edit-input";
   textarea.rows = 2;
   textarea.value = split.text;
-  textarea.placeholder = "修改这条消息…";
-  textarea.setAttribute("aria-label", "编辑消息");
+  textarea.placeholder = t("inline.placeholder");
+  textarea.setAttribute("aria-label", t("inline.ariaLabel"));
   const row = document.createElement("div");
   row.className = "inline-edit-actions";
   const label = document.createElement("label");
   label.className = "inline-edit-attach";
-  label.title = "添加附件";
+  label.title = t("inline.addAttachment");
   const fileInput = document.createElement("input");
   fileInput.type = "file";
   fileInput.multiple = true;
@@ -121,11 +122,11 @@ export function startInlineEdit(item) {
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.className = "inline-edit-cancel";
-  cancelBtn.textContent = "取消";
+  cancelBtn.textContent = t("common.cancel");
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.className = "inline-edit-send";
-  sendBtn.textContent = "发送";
+  sendBtn.textContent = t("composer.send");
   row.append(label, cancelBtn, sendBtn);
   // dispatch-r13 U2：编辑框输入区里的附件卡片容器 —— 与底部发送框共用 `attachments.js#renderDraftAttachments`
   // （可点预览 + ✕ 移除），不再只把附件存在 `edit.attachments` 里不显示/不可删。
@@ -173,7 +174,7 @@ export function startInlineEdit(item) {
         edit.attachments.push({ name: payload?.name ?? file.name, path });
         renderEditAttachments();
       } catch (err) {
-        toast(`上传失败：${err.message}`);
+        toast(t("composer.uploadFailed", { message: err.message }));
       }
     }
   });
@@ -215,20 +216,20 @@ export async function submitInlineEdit() {
     return false;
   }
   if (plan.action === "stale") {
-    toast("会话已切换，编辑已取消");
+    toast(t("inline.editCancelled"));
     restoreAndClear(edit.item);
     return false;
   }
   if (plan.action === "no_entry") {
-    toast("这条提问没有 entryId，无法定位回滚点（请先刷新会话）");
+    toast(t("inline.noEntryAnchor"));
     return false;
   }
   if (plan.action === "empty") {
-    toast("消息不能为空");
+    toast(t("inline.empty"));
     return false;
   }
   const bodyText = split.text.trim();
-  const finalText = [bodyText, ...allAttachments.map((att) => (att.path ? `[附件] ${att.path}` : `📎 ${att.name}`))]
+  const finalText = [bodyText, ...allAttachments.map((att) => (att.path ? t("composer.attachmentRef", { path: att.path }) : `📎 ${att.name}`))]
     .filter(Boolean)
     .join("\n\n");
   edit.sendBtn.disabled = true;
@@ -254,13 +255,13 @@ export async function submitInlineEdit() {
     const data = await api(endpointPath("session-prompt", { id }), { method: "POST", body: { text: finalText } });
     if (data?.disposition === "queued") {
       if (echoItem.pending !== false) removeItem(echoItem);
-      toast("已排队（正在生成）");
+      toast(t("composer.queued"));
     } else {
       setStreamingUi(true);
     }
   } catch (err) {
     removeItem(echoItem);
-    showError(`发送失败：${err.message}`);
+    showError(t("composer.sendFailed", { message: err.message }));
     return false;
   }
   return true;

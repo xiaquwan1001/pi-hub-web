@@ -1,6 +1,10 @@
 // 展示文案与数字口径（时长 / token / 上下文窗口 / 会话标题 / 工具卡状态与参数文本）。
-// 拆自 web/model.js（1635 行纯函数大杂烩）：这些函数只做「中文文案 + 数字格式」，无状态、无 DOM，独立成叶子模块后其余 web 模块与单测可直接 import。
+// 拆自 web/model.js（1635 行纯函数大杂烩）：这些函数只做「文案 + 数字格式」，无状态、无 DOM。
+// 文案走 `i18n.js` 键表（`modelFormat.*`）；数字/百分比/金额/时长小数位走 `locale-format.js`（按 locale 排版）。
 "use strict";
+
+import { t } from "./i18n.js";
+import { formatCost, formatDecimal, formatPercent } from "./locale-format.js";
 
 /** 毫秒 → 人读时长（`320ms` / `2.4s` / `1m05s`），历史回放与流式同一套口径。 */
 export function formatDuration(ms) {
@@ -15,34 +19,35 @@ export function formatDuration(ms) {
 }
 
 /**
- * 推理强度的中文标签（`off` → 关 …）。`#thinking-select` 的 option **value 仍是原始 level**，
- * 只换 label，否则 `POST /v1/sessions/:id/thinking` 会收到中文串。
+ * 推理强度的标签（`off` → 关 …）。`#thinking-select` 的 option **value 仍是原始 level**，
+ * 只换 label，否则 `POST /v1/sessions/:id/thinking` 会收到本地化串。
  */
-const THINKING_LEVEL_LABELS = {
-  off: "关",
-  minimal: "极简",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "极高",
-  max: "最大",
+const THINKING_LEVEL_KEY = {
+  off: "modelFormat.thinkingOff",
+  minimal: "modelFormat.thinkingMinimal",
+  low: "modelFormat.thinkingLow",
+  medium: "modelFormat.thinkingMedium",
+  high: "modelFormat.thinkingHigh",
+  xhigh: "modelFormat.thinkingXHigh",
+  max: "modelFormat.thinkingMax",
 };
 
 export function thinkingLevelLabel(level) {
   const raw = String(level ?? "");
-  return THINKING_LEVEL_LABELS[raw.trim().toLowerCase()] ?? raw;
+  const key = THINKING_LEVEL_KEY[raw.trim().toLowerCase()];
+  return key ? t(key) : raw;
 }
 
 /** 工具卡右侧状态文案：耗时一律带上（只有「完成」看不出这条命令跑了多久）。 */
 export function toolStateText(tool, now = Date.now()) {
   const took = formatDuration(tool.durationMs);
-  if (tool.isError) return took ? `失败 · ${took}` : "失败";
-  if (tool.state === "done") return took ? `完成 · ${took}` : "完成";
+  if (tool.isError) return took ? t("modelFormat.toolFailedWith", { took }) : t("modelFormat.toolFailed");
+  if (tool.state === "done") return took ? t("modelFormat.toolDoneWith", { took }) : t("modelFormat.toolDone");
   if (tool.state === "running") {
     const elapsed = tool.startedAt ? formatDuration(now - tool.startedAt) : "";
-    return elapsed ? `运行中… ${elapsed}` : "运行中…";
+    return elapsed ? t("modelFormat.toolRunningWith", { elapsed }) : t("modelFormat.toolRunning");
   }
-  return "排队中";
+  return t("modelFormat.toolQueued");
 }
 
 /**
@@ -86,7 +91,7 @@ export function formatTurnSeconds(ms) {
   if (ms === null || ms === undefined || ms === "") return "";
   const v = Number(ms);
   if (!Number.isFinite(v) || v < 0) return "";
-  if (v < 60_000) return `${(v / 1000).toFixed(1)}s`;
+  if (v < 60_000) return `${formatDecimal(v / 1000, 1)}s`;
   return formatDuration(v);
 }
 
@@ -96,8 +101,8 @@ export function formatTurnSeconds(ms) {
  */
 export function formatTokens(n) {
   const v = Number(n) || 0;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1000) return `${(v / 1000).toFixed(1)}k`;
+  if (v >= 1_000_000) return `${formatDecimal(v / 1_000_000, 2)}M`;
+  if (v >= 1000) return `${formatDecimal(v / 1000, 1)}k`;
   return String(v);
 }
 
@@ -113,24 +118,28 @@ export function usageLines(stats, usage) {
   const narrow = [];
   const ctx = stats?.contextUsage ?? null;
   if (ctx && Number.isFinite(ctx.percent)) {
-    const pct = `${Math.round(ctx.percent)}%`;
-    parts.push(`上下文 ${pct}`);
+    const pct = formatPercent(ctx.percent / 100, 0);
+    parts.push(t("modelFormat.usageContext", { pct }));
     narrow.push(pct);
     if (Number.isFinite(ctx.tokens)) {
       const window = Number.isFinite(ctx.contextWindow) ? `/${formatTokens(ctx.contextWindow)}` : "";
       parts.push(`${formatTokens(ctx.tokens)}${window}`);
     }
   } else if (usage?.totalTokens) {
-    parts.push(`本机累计 ${formatTokens(usage.totalTokens)} tokens`);
+    parts.push(t("modelFormat.usageLocalTotal", { tokens: formatTokens(usage.totalTokens) }));
   }
   const rate = stats?.tokensPerSecond;
-  if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) parts.push(`速率 ${rate.toFixed(1)} tok/s`);
+  if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+    parts.push(t("modelFormat.usageRate", { rate: formatDecimal(rate, 1) }));
+  }
   const hit = stats?.cacheHitRate;
-  if (typeof hit === "number" && Number.isFinite(hit)) parts.push(`缓存命中 ${(hit * 100).toFixed(1)}%`);
+  if (typeof hit === "number" && Number.isFinite(hit)) {
+    parts.push(t("modelFormat.usageCacheHit", { hit: formatPercent(hit, 1) }));
+  }
   const cost = stats?.cost ?? usage?.cost ?? null;
   if (typeof cost === "number" && cost > 0) {
-    parts.push(`$${cost.toFixed(3)}`);
-    narrow.push(`$${cost.toFixed(2)}`);
+    parts.push(formatCost(cost, 3));
+    narrow.push(formatCost(cost, 2));
   }
   return { full: parts.join(" · "), narrow: narrow.join(" · ") };
 }

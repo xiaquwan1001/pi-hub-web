@@ -13,6 +13,7 @@ import {
 } from "./sessions.js";
 import { resetToEmptyView } from "./session-delete.js";
 import { endpointPath } from "./protocol-path.js";
+import { getLocale, t } from "./i18n.js";
 import { forkSession, renameSession, resetSessionView } from "./actions.js";
 import { cancelInlineEdit, startInlineEdit } from "./inline-edit.js";
 // D11（dispatch-r14 W-MULTI）：消息菜单「选择此轮」→ 轮次多选态；工具条/预览面板绑定在这里接入（app.js 不动）。
@@ -65,18 +66,18 @@ function ensureCtxMenu() {
 
 function msgMenuItems(item) {
   // 文案对齐安卓（`messageMenuActions`）：复制全文 / 朗读 / 分叉会话 / 回滚 / 用量统计 / 选择此轮
-  const items = [{ act: "copy", label: "复制全文" }];
+  const items = [{ act: "copy", label: t("dialogs.copyAll") }];
   if (item.role === "assistant") {
     const speaking = state.speakingItem === item;
-    items.push({ act: "speak", label: speaking ? "停止朗读" : "朗读" });
-    items.push({ act: "fork", label: "分叉会话" });
-    items.push({ act: "rewind", label: "回滚这一轮（编辑上一条提问）" });
+    items.push({ act: "speak", label: speaking ? t("dialogs.speakStop") : t("dialogs.speak") });
+    items.push({ act: "fork", label: t("dialogs.fork") });
+    items.push({ act: "rewind", label: t("dialogs.rewindEditPrev") });
   } else if (item.role === "user") {
-    items.push({ act: "rewind", label: "回滚并编辑这条" });
+    items.push({ act: "rewind", label: t("dialogs.rewindEditThis") });
   }
-  if (item.usage) items.push({ act: "usage", label: "用量统计" });
+  if (item.usage) items.push({ act: "usage", label: t("dialogs.usageStats") });
   // D11（dispatch-r14 W-MULTI）：选择此轮（对齐安卓 messageMenuActions 的 `onSelectTurn != null` 项）
-  if (turnKeyOfItem(item, state.items)) items.push({ act: "selectTurn", label: "选择此轮" });
+  if (turnKeyOfItem(item, state.items)) items.push({ act: "selectTurn", label: t("dialogs.selectTurn") });
   return items;
 }
 
@@ -101,7 +102,7 @@ async function rewindTo(item) {
   if (!state.sessionId) return;
   const userItem = turnUserFor(item);
   if (!userItem) {
-    toast("这条回答之前没有用户消息，无法回滚");
+    toast(t("dialogs.noUserMessage"));
     return;
   }
   startInlineEdit(userItem);
@@ -115,14 +116,14 @@ export function rewindLastTurn() {
       return;
     }
   }
-  toast("还没有可回滚的提问");
+  toast(t("dialogs.nothingToRewind"));
 }
 
 /** 朗读/停止一条 assistant 消息（TTS；与安卓同一交互：进行中再点即停）。 */
 function toggleSpeak(item) {
   const synth = window.speechSynthesis;
   if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
-    toast("当前浏览器不支持朗读");
+    toast(t("dialogs.speakUnsupported"));
     return;
   }
   if (state.speakingItem === item) {
@@ -132,12 +133,12 @@ function toggleSpeak(item) {
   }
   const text = speechText(item.text);
   if (!text) {
-    toast("这条回答没有可朗读的正文");
+    toast(t("dialogs.speakNoText"));
     return;
   }
   synth.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "zh-CN";
+  utterance.lang = getLocale();
   utterance.onend = () => {
     if (state.speakingItem === item) state.speakingItem = null;
   };
@@ -185,9 +186,9 @@ export async function runMsgAction(act, item) {
   if (act === "copy") {
     try {
       await navigator.clipboard.writeText(item.text ?? "");
-      toast("已复制全文");
+      toast(t("dialogs.copiedAll"));
     } catch {
-      toast("复制失败（浏览器不允许）");
+      toast(t("dialogs.copyFailed"));
     }
     return;
   }
@@ -210,7 +211,7 @@ export async function runMsgAction(act, item) {
   if (act === "usage") {
     const u = item.usage;
     if (!u) {
-      toast("这条回答没有用量数据");
+      toast(t("dialogs.noUsage"));
       return;
     }
     // 字段名以 `turn_end.usage` 的真实 JSON 为准（input/output/cacheRead/cacheWrite/cost.total），
@@ -219,7 +220,7 @@ export async function runMsgAction(act, item) {
       durationMs: item.durationMs,
       contextWindow: state.stats?.contextUsage?.contextWindow ?? null,
     });
-    toast(text ? `本轮用量：${text}` : "这条回答没有用量数据");
+    toast(text ? t("dialogs.turnUsage", { text }) : t("dialogs.noUsage"));
   }
 }
 
@@ -344,7 +345,7 @@ export function toggleGroupMenu(anchor) {
   }
   groupMenuCwd = anchor.dataset.cwd ?? null;
   const collapsed = state.collapsedGroups.includes(groupMenuCwd);
-  $("btn-group-toggle").textContent = collapsed ? "展开该组" : "折叠该组";
+  $("btn-group-toggle").textContent = collapsed ? t("dialogs.expandGroup") : t("dialogs.collapseGroup");
   // 「未分类」（cwd 空串）不是一个真实工作区：没有可删的 cwd，删除项直接不出
   $("btn-group-delete").hidden = !groupMenuCwd;
   // 契约 A：未标记时「标记为不活跃」，已标记时「取消不活跃标记」（服务端 inactive 字段为准）
@@ -443,18 +444,16 @@ export async function deleteWorkspace() {
   if (!cwd) return;
   let rows;
   try {
-    toast("正在统计该工作区的会话…");
+    toast(t("dialogs.countingSessions"));
     rows = await fetchAllSessions();
   } catch (err) {
-    showError(`统计会话失败：${err.message}`);
+    showError(t("dialogs.countFailed", { message: err.message }));
     return;
   }
   const ids = rows.filter((row) => normalizeWorkspacePath(row.cwd) === cwd).map((row) => row.id);
-  const ok = window.confirm(
-    `删除工作区「${cwd}」下的 ${ids.length} 个会话？\n\n会话文件会一并删除且不可恢复；不会删除磁盘上的目录/文件。`,
-  );
+  const ok = window.confirm(t("dialogs.deleteWorkspaceConfirm", { cwd, count: ids.length }));
   if (!ok) return;
-  if (ids.length) toast(`正在删除 ${ids.length} 个会话…`);
+  if (ids.length) toast(t("dialogs.deletingSessions", { count: ids.length }));
   const deletedIds = new Set();
   let failed = 0;
   for (const id of ids) {
@@ -483,8 +482,8 @@ export async function deleteWorkspace() {
   const done = deletedIds.size;
   toast(
     failed
-      ? `已删除 ${done} 个会话，${failed} 个失败（可能被其它进程持锁；工作区未移除）`
-      : `已删除 ${done} 个会话（磁盘目录/文件未动）`,
+      ? t("dialogs.deletedSomeFailed", { done, failed })
+      : t("dialogs.deletedOk", { done }),
   );
 }
 
@@ -503,7 +502,7 @@ export async function toggleWorkspaceInactive() {
   try {
     await postWorkspaceInactive(cwd, inactive);
   } catch (err) {
-    showError(`标记工作区失败：${err.message}`);
+    showError(t("dialogs.markWorkspaceFailed", { message: err.message }));
     return;
   }
   const currentPath = normalizeWorkspacePath(
@@ -514,7 +513,7 @@ export async function toggleWorkspaceInactive() {
   }
   await loadSessions().catch(() => {});
   renderDrawer();
-  toast(inactive ? `已将「${cwd}」标记为不活跃` : `已取消「${cwd}」的不活跃标记`);
+  toast(inactive ? t("dialogs.markedInactive", { cwd }) : t("dialogs.unmarkedInactive", { cwd }));
 }
 
 /**
@@ -530,7 +529,7 @@ export function toggleWorkspacePin() {
   state.pinnedWorkspaces = next;
   store(STORE_KEYS.pinnedWorkspaces, serializePinned(next));
   renderDrawer();
-  toast(next.includes(path) ? "已固定工作区" : "已取消固定工作区");
+  toast(next.includes(path) ? t("dialogs.pinnedWorkspace") : t("dialogs.unpinnedWorkspace"));
 }
 
 export function toggleGroupCollapsed() {

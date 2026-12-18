@@ -3,6 +3,7 @@
 "use strict";
 
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 
 /**
  * 锚定菜单的落点（F1）：菜单必须从**被点的那一个按钮**旁长出，且永不出窗口。
@@ -82,7 +83,7 @@ export function displayPathLabel(path, home) {
  */
 export function workspaceHeader(cwd, home) {
   const raw = String(cwd ?? "").trim();
-  if (!raw) return { name: "(未知工作区)", path: "" };
+  if (!raw) return { name: t("model.unknownWorkspace"), path: "" };
   const trimmed = raw.replace(/[/\\]+$/, "");
   const name = trimmed.split(/[/\\]/).pop()?.trim() || raw;
   const path = displayPathLabel(raw, home);
@@ -134,7 +135,7 @@ export function setProcessFolded(map, sessionId, folded) {
 
 /** 顶栏 ⋯ 那一条「一下收起/展开所有过程」的文案（按当前是否全折叠取反）。 */
 export function processFoldLabel(folded) {
-  return folded ? "展开全部过程" : "收起全部过程";
+  return folded ? t("model.unfoldAll") : t("model.foldAll");
 }
 
 /**
@@ -167,7 +168,7 @@ export function turnGroupAuto(input) {
 
 /** 折叠态分组头右侧的会话数（展开态不显示：列表本身就是答案）。 */
 export function groupCollapsedText(count) {
-  return `${Number(count) || 0} 个会话`;
+  return t("model.groupCollapsedCount", { count: Number(count) || 0 });
 }
 
 /**
@@ -318,10 +319,10 @@ export function groupHasOlderSessions(group, page = {}, { globalHasOlder = false
 export function groupOlderLabel(loaded, total) {
   const n = Number(loaded);
   const loadedCount = Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
-  if (total === null || total === undefined) return "加载更早会话";
-  const t = Number(total);
-  if (!Number.isFinite(t)) return "加载更早会话";
-  return `加载更早会话（${loadedCount}/${Math.trunc(t)}）`;
+  if (total === null || total === undefined) return t("model.loadOlder");
+  const totalN = Number(total);
+  if (!Number.isFinite(totalN)) return t("model.loadOlder");
+  return t("model.loadOlderCount", { loaded: loadedCount, total: Math.trunc(totalN) });
 }
 
 /**
@@ -348,31 +349,49 @@ export function olderBannerVisible(input = {}) {
 }
 
 /**
- * 「↑ 最早」的显隐判据（WJ，用户 2026-12-13：「点一次就消失，必须切换会话才回来」）。
- *
- * 旧判据只看 `total > loaded`：一旦全量拉到手里，「↑ 最早」就被永久隐藏 —— 可此时用户滚到正文
- * 深处，仍然需要一键回开头，于是按钮只能靠重开会话才回来。现在的口径把滚动位置也算进去：
- *   - 还有更早未载入（`total > loaded`）⇒ 显示（不管贴不贴顶）；
- *   - 全量已在手 ⇒ `scrollTop > tolerancePx`（还滚在正文里）**仍显示**，只有贴顶才隐藏；
- *   - 无会话 / 零条 ⇒ 隐藏（列表空着时没有「最早」可回）。
- * 纯函数：调用方（`timeline.js#refreshJumpRow`）只喂状态、只写 DOM。
- *
- * @param {{sessionId?:string|null, loaded?:number, total?:number, scrollTop?:number}} [input]
- * @param {number} [tolerancePx] 贴顶判定阈值（与滚动容器的布局 px 同单位）
- * @returns {boolean} 是否显示
+ * 跳转双键的**滚动方向**（X18；对齐 android 0.52.0 `JumpControls.kt#JumpDirection`）：
+ * `none` = 还没滚过 / 被跳转重置；`older` = 往上滚（看更早内容）；`newer` = 往下滚（看更晚/更新内容）。
  */
-export function jumpOldestVisibility(input = {}, tolerancePx = 24) {
-  const { sessionId, loaded, total, scrollTop } = input ?? {};
-  if (!sessionId) return false;
-  const totalN = Number(total);
-  if (!Number.isFinite(totalN) || totalN <= 0) return false;
-  const loadedN = Number(loaded);
-  const inHand = Number.isFinite(loadedN) ? Math.max(0, loadedN) : 0;
-  if (totalN > inHand) return true; // 还有更早没载入
-  const top = Number(scrollTop);
-  if (!Number.isFinite(top)) return false;
-  const tol = Number.isFinite(Number(tolerancePx)) ? Number(tolerancePx) : 0;
-  return top > tol;
+export const JUMP_DIRECTIONS = Object.freeze(["none", "older", "newer"]);
+
+/**
+ * 由前后两帧 `scrollTop` 推最近一次**真实**滚动方向（纯函数，X18 / android `Ui.kt` 同口径）：
+ * - `next > prev + eps`（往下滚）⇒ `newer`；
+ * - `next < prev - eps`（往上滚）⇒ `older`；
+ * - 其余（内容增长引起的被动 scroll / 程序化纠正 / 坏入参）⇒ **原方向保持**（`current` 坏值回落 `none`）。
+ * `eps` 默认 2px，与 `scroll-anchor.js#followGateTransition` 同阈值。
+ * @param {number} prevTop 上一帧 `scrollTop`
+ * @param {number} nextTop 这一帧 `scrollTop`
+ * @param {string} [current] 当前方向
+ * @param {number} [eps] 最小位移阈值（px）
+ * @returns {"none"|"older"|"newer"}
+ */
+export function jumpDirectionAfter(prevTop, nextTop, current = "none", eps = 2) {
+  const prev = Number(prevTop);
+  const next = Number(nextTop);
+  if (!Number.isFinite(prev) || !Number.isFinite(next)) return "none";
+  const tol = Math.max(0, Number(eps) || 0);
+  if (next > prev + tol) return "newer";
+  if (next < prev - tol) return "older";
+  return JUMP_DIRECTIONS.includes(current) ? current : "none";
+}
+
+/**
+ * 「↑ 最早 / ↓ 最新」双键显隐（X18；与 android 0.52.0 `JumpControls.kt#jumpControlsVisibility` 同表）：
+ *   `showOldest = !following && !atBottom && direction === "older"`
+ *   `showLatest = !following && !atBottom && direction === "newer"`
+ * 即：离开贴底后只显示**当前滚动方向**那一边的胶囊；方向不匹配 / 未滚动 / 贴底 / 跟随中一律收起。
+ * 纯函数：调用方（`jump-row.js#refreshJumpRow`）只喂状态、只写 DOM。
+ * @param {{following?:boolean, atBottom?:boolean, direction?:string}} [input]
+ * @returns {{showOldest:boolean, showLatest:boolean}}
+ */
+export function jumpControlsVisibility(input = {}) {
+  const { following = false, atBottom = false, direction = "none" } = input ?? {};
+  const away = !following && !atBottom;
+  return {
+    showOldest: away && direction === "older",
+    showLatest: away && direction === "newer",
+  };
 }
 
 /**
@@ -394,14 +413,43 @@ export function lastTurnItems(items) {
 }
 
 /**
- * 「收起本轮」的可见性（client-intent-r1 §3.1；mobile-ux-r1 F2 侧边落点）：
- * 当前会话**最后一轮**只要存在至少一个展开态过程组（流式自动展开也算）就显示 pill，
- * 全部折叠 / 没有过程组 / 空会话则隐藏。不看流式状态、不写 prefs、不跨会话记忆。
- * @param {Array<{open?:boolean}>} [groups] 最后一轮的过程组（`<details>` 元素或等价对象）
+ * 「视野落在某个展开过程组的中部」判据（X18；与 android 0.52.0
+ * `ProcessViewport.kt#viewportInExpandedProcessMiddle` 同表）：
+ * 某个展开态过程组（`expandedKeys` 命中）的两端都越过视口
+ * （`offsetPx < viewportStartOffset` 且 `offsetPx + sizePx > viewportEndOffset`）
+ * ⇒ 组头/组尾都在视口外，视野落在其中部。
+ * 坐标与调用方布局同一空间：每个可见条目 `[offsetPx, offsetPx + sizePx)`，视口 `[viewportStartOffset, viewportEndOffset)`。
+ * @param {{expandedKeys?:Iterable<any>|Array<any>, visible?:Array<{key:any, offsetPx:number, sizePx:number}>,
+ *   viewportStartOffset?:number, viewportEndOffset?:number}} [input]
  * @returns {boolean}
  */
-export function collapseRunVisibility(groups) {
-  return (Array.isArray(groups) ? groups : []).some((group) => Boolean(group?.open));
+export function viewportInExpandedProcessMiddle(input = {}) {
+  const { expandedKeys = [], visible = [], viewportStartOffset = 0, viewportEndOffset = 0 } = input ?? {};
+  const keys = expandedKeys instanceof Set ? expandedKeys : new Set(Array.isArray(expandedKeys) ? expandedKeys : []);
+  if (!keys.size) return false;
+  const start = Number(viewportStartOffset);
+  const end = Number(viewportEndOffset);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+  return (Array.isArray(visible) ? visible : []).some((span) => {
+    if (!span || !keys.has(span.key)) return false;
+    const offset = Number(span.offsetPx);
+    const size = Number(span.sizePx);
+    if (!Number.isFinite(offset) || !Number.isFinite(size)) return false;
+    return offset < start && offset + size > end;
+  });
+}
+
+/**
+ * 「收起本轮」的可见性（client-intent-r1 §3.1 / X18；与 android 0.52.0
+ * `RunCollapse.kt#collapseRunVisibility(turnHasExpandedGroup, viewportInProcessMiddle)` 同表）：
+ * 当前会话**最后一轮**存在至少一个展开态过程组 **且** 视野正落在该展开过程的中部才显示 pill；
+ * 组头/组尾可见时本就有就地入口，pill 不占视野 ⇒ 隐藏。不看流式状态、不写 prefs、不跨会话记忆。
+ * @param {boolean} turnHasExpandedGroup 最后一轮是否有展开态过程组
+ * @param {boolean} viewportInProcessMiddle 视野是否落在某个展开过程组的中部
+ * @returns {boolean}
+ */
+export function collapseRunVisibility(turnHasExpandedGroup, viewportInProcessMiddle) {
+  return Boolean(turnHasExpandedGroup) && Boolean(viewportInProcessMiddle);
 }
 
 // ---------- 会话历史分页 / 本地缓存（X5，对齐安卓 HistoryPaging.kt） ----------
@@ -500,14 +548,9 @@ export function historyCacheExpired(at, now, ttlMs) {
 
 // ---------- 设置面（X4） ----------
 
-/** 字号档位（对齐安卓 Api.kt fontScale：small/normal/large/xlarge/xxlarge）。 */
-export const FONT_SCALE_CHOICES = [
-  ["small", "小"],
-  ["normal", "标准"],
-  ["large", "大"],
-  ["xlarge", "特大"],
-  ["xxlarge", "特大+"],
-];
+/** 字号档位（对齐安卓 Api.kt fontScale：small/normal/large/xlarge/xxlarge）；
+ * 文案由 `panels.js` 按 `settings.font*` 键本地化（这里只给档位值，不存文案）。 */
+export const FONT_SCALE_CHOICES = [["small"], ["normal"], ["large"], ["xlarge"], ["xxlarge"]];
 
 /** 网页的缩放只作用于阅读区（`.messages`），不缩放固定层/侧栏。 */
 const FONT_SCALE_ZOOM = { small: 0.9, normal: 1, large: 1.12, xlarge: 1.25, xxlarge: 1.4 };
@@ -518,32 +561,15 @@ export function fontScaleZoom(mode) {
   return FONT_SCALE_ZOOM[normalizeFontScale(mode)];
 }
 
-/** 主题：auto（跟随系统）/ light / dark；未知值退回 auto。 */
-export const THEME_CHOICES = [
-  ["auto", "跟随系统"],
-  ["light", "浅色"],
-  ["dark", "深色"],
-];
+/** 主题：auto（跟随系统）/ light / dark；未知值退回 auto。文案由 `panels.js` 按 `settings.theme*` 键本地化。 */
+export const THEME_CHOICES = [["auto"], ["light"], ["dark"]];
 export function normalizeTheme(mode) {
   return mode === "light" || mode === "dark" ? mode : "auto";
 }
 
-/** 语言档位（i18n-r1 §6.2 / dispatch-r15 §0.1）：follow（跟随系统）/ zh-CN / en；坏值退回 follow。 */
-export const LOCALE_MODES = ["follow", "zh-CN", "en"];
-export function normalizeLocaleMode(mode) {
-  return mode === "zh-CN" || mode === "en" ? mode : "follow";
-}
-/**
- * 档位 + 系统语言列表 → 生效 locale（`"zh-CN" | "en"`）：
- * 显式档位直接返回；follow 取首个语言子标签 `zh*` → zh-CN，其余（含空/坏值）一律 en。
- */
-export function resolveLocale(mode, systemLanguages = []) {
-  const normalized = normalizeLocaleMode(mode);
-  if (normalized !== "follow") return normalized;
-  const list = Array.isArray(systemLanguages) ? systemLanguages : systemLanguages ? [systemLanguages] : [];
-  const first = String(list[0] ?? "").trim().toLowerCase();
-  return first === "zh" || first.startsWith("zh-") || first.startsWith("zh_") ? "zh-CN" : "en";
-}
+/** 语言档位（i18n-r1 §6.2 / dispatch-r15 §0.1）：follow（跟随系统）/ zh-CN / en；坏值退回 follow。
+ * 规则本体住在叶子模块 `i18n.js`（web-modules S3 无环：i18n 只 import 两张键表），这里再导出同一份。 */
+export { LOCALE_MODES, normalizeLocaleMode, resolveLocale } from "./i18n.js";
 
 /**
  * 服务端地址重配：接受 `host:port` / `http(s)://host[:port][/path]`，返回同源根地址；
@@ -605,7 +631,7 @@ export function searchClearVisible(value) {
  * @returns {string}
  */
 export function turnActionRewindLabel({ isLast = false, hasText = false } = {}) {
-  return isLast && !hasText ? "撤回本轮" : "回滚";
+  return isLast && !hasText ? t("model.rewindWithdraw") : t("model.rewind");
 }
 
 /**

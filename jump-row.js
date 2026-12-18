@@ -1,7 +1,7 @@
 // 「↑ 最早 / ↓ 最新」两条跳转条的显隐（jump-reach-r2；client-intent-r1 拆成两条；
 // web-layout-r1 §2 B/D 把每条改成**两件并排**；web-fix-r2 P7 改成真悬浮）。
 //
-// 为什么单独一个模块：判据在 `model-view.js#jumpOldestVisibility`（纯函数，node 可测），这里只做三件副作用——
+// 为什么单独一个模块：判据在 `model-view.js#jumpControlsVisibility`（纯函数，node 可测），这里只做三件副作用——
 // ① 滚动事件合帧（一帧最多写一次 DOM）② 显隐 ③ 悬浮几何（行容器零高，top/bottom 按实测写入）。
 // 抽出来的直接原因：timeline.js 加完这段后 826 行，撞 `test/web-modules.mjs` 的 800 行上限
 // （口径是「就地拆域，不许回填基线」）。
@@ -11,9 +11,12 @@
 // pointer-events:none（见 style.css），胶囊 `.jump` 自身 pointer-events:auto。
 //
 // 行本身的显隐由**子元素决定**，不再由 JS 折叠：两件各自按自己的判据 hidden（非激活态不可见）。
+// X18（android 0.52.0 同口径）：两键跟 `state.jumpDirection`（最近一次真实滚动方向）走 ——
+// 上滚只弹「↑ 最早」、下滚只弹「↓ 最新」，贴底 / 跟随中 / 未滚动一律收起。
 // `#peek-note` 已搬出 `#jump-row`（长文案不能跟着浮，改住 footer.composer 内一条流内行）。
 import { $, state } from "./state.js";
-import { jumpOldestVisibility } from "./model.js";
+import { isPinned } from "./compose.js";
+import { jumpControlsVisibility } from "./model.js";
 
 /** 合帧句柄：0 = 本帧没有待跑的刷新。 */
 let frame = 0;
@@ -65,28 +68,34 @@ export function bindJumpRow() {
 }
 
 /**
- * 「↑ 最早」的显隐缝：判据在 `model-view.js#jumpOldestVisibility`（纯函数，可 node 单测），
- * 这里只读状态 + 写 DOM。核心：全量已在手但用户还滚在正文深处 ⇒ **仍显示**
- * （用户 2026-12-13 报「点一次就消失，必须切换会话才回来」的病根是旧判据只看 total>loaded）。
+ * 「↑ 最早 / ↓ 最新」的显隐缝：判据在 `model-view.js#jumpControlsVisibility`（纯函数，可 node 单测；
+ * 与 android 0.52.0 `JumpControls.kt#jumpControlsVisibility` 同表，X18），这里只读状态 + 写 DOM：
+ * `following = state.pinned`、`atBottom = isPinned(box)`、`direction = state.jumpDirection`。
  *
  * 两个槽位各一个容器、各自装两件（web-layout-r1 §2 B/D）：
  *   - `#jump-oldest-row`（消息区之上，I-1）：「↑ 最早」+ 「加载更早」（后者由 timeline.js#renderHistoryMore 控制）；
  *   - `#jump-row`（消息区之下，I-2）：「↓ 最新」（`#peek-note` 已搬回 composer 流内行）。
  *
- * 本函数只写「↑ 最早」的 hidden / disabled；行容器不隐藏（零高浮层，不占纵向空间）。
+ * 本函数只写两颗胶囊的 hidden / disabled；行容器不隐藏（零高浮层，不占纵向空间）。
  */
 export function refreshJumpRow() {
   const box = $("messages");
   const oldest = $("btn-jump-oldest");
+  const latest = $("btn-jump");
+  const visibility = jumpControlsVisibility({
+    following: Boolean(state.pinned),
+    atBottom: isPinned(box),
+    direction: state.jumpDirection,
+  });
+  const hasItems = (state.items?.length ?? 0) > 0;
   if (oldest) {
-    const show = jumpOldestVisibility({
-      sessionId: state.sessionId,
-      loaded: state.historyRaw.length,
-      total: state.historyTotal,
-      scrollTop: box?.scrollTop ?? 0,
-    });
+    const show = hasItems && Boolean(state.sessionId) && visibility.showOldest;
     if (oldest.hidden !== !show) oldest.hidden = !show;
     const disabled = Boolean(state.historyLoadingOlder);
     if (oldest.disabled !== disabled) oldest.disabled = disabled;
+  }
+  if (latest) {
+    const show = hasItems && visibility.showLatest;
+    if (latest.hidden !== !show) latest.hidden = !show;
   }
 }

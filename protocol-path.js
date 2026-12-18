@@ -4,6 +4,7 @@
 // 查询串仍由调用点显式拼在路径后（`+ "?..."`）；本模块只管 path 模板与占位符。
 
 import { ENDPOINTS } from "./protocol.generated.js";
+import { t } from "./i18n.js";
 
 /** path 模板里的 `:name` 占位符名（按模板顺序）。 */
 function placeholdersOf(path) {
@@ -20,21 +21,21 @@ function placeholdersOf(path) {
  */
 export function endpointPath(id, params = {}) {
   const ep = Object.prototype.hasOwnProperty.call(ENDPOINTS, id) ? ENDPOINTS[id] : null;
-  if (!ep) throw new RangeError(`[pi-hub-web] 未知端点 id：${JSON.stringify(id)}`);
+  if (!ep) throw new RangeError(t("dev.protocolPath.unknownId", { id: JSON.stringify(id) }));
   if (params === null || typeof params !== "object" || Array.isArray(params)) {
-    throw new RangeError(`[pi-hub-web] endpointPath(${JSON.stringify(id)}) 的 params 必须是对象`);
+    throw new RangeError(t("dev.protocolPath.badParams", { id: JSON.stringify(id) }));
   }
   const names = placeholdersOf(ep.path);
   const missing = names.filter((n) => params[n] === undefined || params[n] === null || params[n] === "");
   if (missing.length) {
     throw new RangeError(
-      `[pi-hub-web] 端点 ${id} 缺占位参数：${missing.join(", ")}（path ${ep.path}，需要 ${names.join(", ")}）`,
+      t("dev.protocolPath.missingParams", { id, missing: missing.join(", "), path: ep.path, names: names.join(", ") }),
     );
   }
   const extra = Object.keys(params).filter((k) => !names.includes(k));
   if (extra.length) {
     throw new RangeError(
-      `[pi-hub-web] 端点 ${id} 多余参数：${extra.join(", ")}（path ${ep.path} 的占位符是 ${names.join(", ") || "无"}）`,
+      t("dev.protocolPath.extraParams", { id, extra: extra.join(", "), path: ep.path, names: names.join(", ") || t("dev.protocolPath.none") }),
     );
   }
   return ep.path

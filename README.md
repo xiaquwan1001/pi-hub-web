@@ -1,88 +1,86 @@
-# web/：pi hub 的浏览器端
+# pi-hub-web
 
-原生 ES module 单页应用（无框架、无 CDN、无运行时依赖）。本目录是**源码**；
-`web/dist/` 是由 `web/scripts/build.mjs` 生成的构建产物，**不入库**（`.gitignore`），发布前构建。
-构建/打包工具住在 `web/scripts/` 里（decouple-r3 起 web 自包含）；仓根 `scripts/build-web.mjs` /
-`scripts/pack-web.mjs` 只剩 ≤30 行薄壳，供既有入口（package.json / 测试 / CI）不断链。
+pi-hub 的浏览器端 SPA 的 **npm 发布包**（独立仓：[xiaquwan1001/pi-hub-web](https://github.com/xiaquwan1001/pi-hub-web)）。
+
+- **只发构建产物 `dist/`**（`files: ["dist/"]`）：包里没有源码、没有构建工具链；源码与构建器只在源码仓里。
+- 原生 ES module 单页应用：无框架、无 CDN、零运行时依赖。
+- i18n 三档语言：`follow`（跟随系统）/ `zh-CN` / `en`，默认 `follow`。
+- 许可：**MIT**，见 [LICENSE](LICENSE)（Copyright (c) 2026 Qianhui Xu）。
+
+## 怎么用（服务端已带 / 显式挂载）
+
+`pi-hub-server` 把本包声明为**精确版本 pin 的依赖**，`npm i -g pi-hub-server` 会一并装上；
+服务端 `src/static.mjs` 按下列顺序解析 web root：
+
+```
+PI_HUB_WEB_ROOT（显式，最优先）
+  > <pkg>/node_modules/pi-hub-web/dist      （npm 安装形态）
+  > <pkg>/../pi-hub-web/dist                （hoisted 兄弟包）
+  > 旧单仓布局兜底（仅历史兼容，不是发布路径）
+```
+
+**在 server 之外显式挂载**（容器 / 反代 / 多实例，指向 `dist/` 目录即可）：
 
 ```bash
-node web/scripts/build.mjs            # web/ → web/dist/
-node web/scripts/build.mjs --check    # 临时目录重建并与 web/dist 逐字节比对（漂移/缺失 exit 1）
-node test/web-build.mjs               # 构建契约测试（可重复性 / ?v= / modulepreload / --check）
-node test/web-modules.mjs             # 模块结构门（入口 ≤400 行 / 模块 ≤800 / 无环 / 无孤儿 / 不 import ../src）
-node test/web-compose.mjs             # 输入缓冲区纯逻辑（草稿键 / 附件按会话隔离）
-node test/web-drafts.mjs              # 真 Firefox：切会话后文字 + 附件按会话保留（--selftest 阴性控制）
+PI_HUB_WEB_ROOT=/srv/pi-hub-web/node_modules/pi-hub-web/dist pi-hub start
+# 或：npm install pi-hub-web，再把 PI_HUB_WEB_ROOT 指到 node_modules/pi-hub-web/dist
 ```
 
-## 本目录就是一个独立包（decouple-r4）
+- 无 web 形态也合法：服务端 `/v1/health` 照常 200，静态面明确 404（`pi-hub-server/scripts/check-pack-install.mjs` R2 实测）；
+  `PI_HUB_WEB_ROOT` 指 `dist` 时静态面 200（R3 实测）。
+- 外置同源反向代理（nginx root 指向 `dist/`、`PI_HUB_WEB=off` 只出 API）见服务端文档
+  [WEB-SURFACE.md](https://github.com/xiaquwan1001/pi-hub/blob/master/docs/WEB-SURFACE.md)；
+  `PI_HUB_WEB=off` 时 `/`、`/index.html`、`/v1/web/*` 全部 404。
 
-- `package.json` 的 `name` = `pi-hub-web`，`files` 只有 `dist/`；`tag v*` 的 CI 构建后 `npm pack ./web`
-  并附 Release（`pi-hub-web-<ver>.tgz`），npm 正式发布人工 `npm-pub`。
-- 版本可独立于根包（`serverMin` ≤ 根包 version 即可）；`piHub.protocolVersion` 必须等于
-  `protocol.generated.js` 的 `PROTOCOL_VERSION`（`test/web-build.mjs` 机检）。
-- `protocol.lock.json` 记录这份产物是从哪一版契约（包版本 / 协议代 / 契约 sha256）生成的，
-  `--write` 与生成物一起写、`--check` 逐字节核对。
-- `dist/` 必须自包含：无 `node:` import、无逃出产物目录的相对引用、`.build.json` 清单 = 实际文件集合。
+## 兼容边界
 
-模块清单**不手写**：构建器从入口 `app.js` 的 `import "./x.js"` 图递归发现，产物逐个补齐并打 `?v=`。
+`package.json#piHub` 声明本包能跟哪种服务端/哪代契约配合：
 
-`--src <dir>` / `--out <dir>` 可覆写输入输出目录；`--quiet` 只在失败时出声。
-
-## dist 契约（C-DIST，服务端只认这一份契约）
-
-| 路径 | 说明 |
-|---|---|
-| `dist/index.html` | 入口；`/style.css?v=<sha10>`、`/app.js?v=<sha10>`，并展开 modulepreload |
-| `dist/app.js` | 入口薄壳；`./state.js?v=<sha10>` 等静态 import 已由构建注入版本串 |
-| `dist/*.js` | 入口 + 域模块（`state` / `net` / `sessions` / `messages` / `timeline` / `composer` / `panels` / `dialogs` / `actions`）+ 纯函数模块（`compose` / `model` / `markdown` / `stream`）+ 生成常量 `protocol.generated.js`；清单从 import 图自动发现 |
-| `dist/style.css` `sw.js` `manifest.webmanifest` `tutorial.html` `icons/*` | 原样拷贝 |
-| `dist/.build.json` | `{version, files:{相对路径: sha256 全串}}`；**无时间戳**，同一份源码两次构建逐字节相同 |
-
-版本串 = 目标文件 sha256 前 10 位；注入顺序是 import 图的拓扑序：叶子模块先算哈希 → 每个模块的
-`from "./x.js"` / `import("./x.js")` 注入 `?v=` 后再算自己的哈希 → index.html 的
-`href|src="/x.css|js"` 注入并把 `<!--__PRELOADS__-->` 展开成入口静态 import 的 `<link rel="modulepreload">`
-→ 最后算 index.html 哈希（只进 `.build.json`）。`sw.js` 与 `manifest.webmanifest` 内容不改。
-
-`--check` 用于发布前和 CI：`package.json` 的 `prepublishOnly` 会先构建，所以 `files` 里发布的
-`web` 一定带新鲜 `web/dist`。
-
-## 独立发布（pi-hub-web 包，decouple-r2 C-WEBPKG）
-
-`web/package.json` 把本目录声明成独立 npm 包 `pi-hub-web`：`files:["dist/"]`、零依赖、`type:"module"`，
-**只发构建产物**（`web/` 源文件与工具链不进包）。兼容边界写在 `piHub:{protocolVersion, serverMin}` 里：
-网页消费的契约版本必须等于 `protocol/endpoints.json` 的 `protocolVersion`，`serverMin` = 发布时服务端版本
-（只增字段不算破坏）。两者由 `bash .pi/plans/decouple-r3/gate.sh --lane w` 机检。服务端解析顺序（`src/static.mjs` 的 `pickWebRoot`）：
-
+```json
+{ "protocolVersion": 1, "serverMin": "0.51.0" }
 ```
-PI_HUB_WEB_ROOT（显式） > <pkg>/node_modules/pi-hub-web/dist > <pkg>/../pi-hub-web/dist（hoisted）
-                        > <repo>/web/dist > <repo>/web
-```
+
+- `protocolVersion`：本包消费的契约代，必须等于 `pi-hub-protocol` 契约 `endpoints.json` 的 `protocolVersion`
+  与 `protocol.generated.js#PROTOCOL_VERSION`。
+- `serverMin`：本包要求的最低服务端版本（旧 hub 缺端点时的兜底声明），必须 ≤ 服务端当前版本；不是同发约束。
+- `protocol.lock.json`：记录本份产物由哪一版契约生成（`package` / `packageVersion` / `protocolVersion` / `contractSha256`），
+  由生成器与产物一起写、`--check` 逐字节核对。
+- 跨仓机检：`node pi-hub-server/scripts/check-compat.mjs`（C3/C4/C5/C6 + `--selftest`）；
+  逐代矩阵见 [PROTOCOL-COMPAT.md](https://github.com/xiaquwan1001/pi-hub/blob/master/docs/PROTOCOL-COMPAT.md)。
+
+## i18n 与语言
+
+- 档位 `follow` / `zh-CN` / `en`（默认 `follow`：系统语言首个 `zh*` → `zh-CN`，其余 → `en`）；
+  设置面「语言」三档切换即时生效，不整页 reload；持久化 `localStorage["pihub.locale"]`；`<html lang>` 与 manifest 随 locale 更新。
+- 键表：`i18n.zh-CN.js` / `i18n.en.js`（当前各 850 键，键集与占位符集合对称）+ 教程键 `i18n/tutorial.zh-CN.js` /
+  `i18n/tutorial.en.js`（经典脚本，`tutorial.html` 离线 `file://` 也驱动得起来）。
+- 回退链：当前 locale 表 → `zh-CN` 基准表 → key 本身（同一键只 warn 一次）；服务端错误按 `error.<code>` 本地化
+  （不改服务端 `err.message`，`tOr` 兜底）；`[附件]` 等协议冻结文案不翻译。
+- 格式化：`locale-format.js`（零依赖、`Intl`）统一日期 / 数字 / 百分比 / 金额 / 文件大小 / 相对时间；
+  与安卓 `LocaleFormat.kt` 同口径（相对时间分档阈值两端逐值一致）。
+- 门：`node pi-hub-server/scripts/check-i18n.mjs --web --strict-zero`（用户可见面硬编码 CJK 为 0）、
+  `node pi-hub-server/test/web-i18n.mjs --selftest`。
+
+## 从源码构建（构建需源码仓）
+
+npm 包里**没有**源码；要构建/改代码请 clone 源码仓：
 
 ```bash
-node web/scripts/pack-check.mjs --check   # 构建 → npm pack（临时目录，不出网）→ 解 tar 断言：
-                                    # 只含 package/dist/** + 元数据、三件必需文件在、.build.json sha256 一致
+git clone https://github.com/xiaquwan1001/pi-hub-web.git && cd pi-hub-web
+node scripts/build.mjs             # 源码 → dist/（模块清单自动发现 + ?v= 哈希注入）
+node scripts/build.mjs --check     # 临时目录重建并与 dist/ 逐字节比对（漂移/缺失 exit 1）
+npm run pack:check                 # 构建 → npm pack（临时目录，不出网）→ 解 tar 断言布局与 .build.json sha256
 ```
 
-外置部署（同源反代）见 `docs/WEB-SURFACE.md`。篡改包内任何 dist 文件都会被 `--check` 的哈希断言拒绝。
+- 产物自包含：`dist/` 内无 `node:` import、无逃出产物目录的相对引用、`.build.json` 文件清单 = 实际文件集合。
+- `dist/` 约定（C-DIST，服务端只认这一份契约）：`dist/index.html`（`/style.css?v=<sha10>`、`/app.js?v=<sha10>` + modulepreload）、
+  `dist/app.js`（入口薄壳）、`dist/*.js`（域模块 + 纯函数 + `protocol.generated.js`）、`dist/style.css` `sw.js`
+  `manifest.webmanifest` `manifest.en.webmanifest` `tutorial.html` `tutorial.js` `icons/*`、`dist/.build.json`
+  （`{version, files:{相对路径: sha256 全串}}`，无时间戳，两次构建逐字节相同）。
+- 约束（CSP 与运行环境强制，换 Vite/Vue 工具链也要守）：无内联脚本、无 `eval`（`script-src 'self'`）；
+  `markdown.js` 应用层转义；Service Worker 只缓存外壳、不缓存 `/v1`。
+  `sw.js` 与 `manifest.webmanifest` 必须在 `dist` 根（PWA scope）。
 
-## 换工具链（Vite + Vue 3）的接缝
+## 许可
 
-接缝就是上面的 dist 契约，**不是**本目录的文件结构：
-
-- Vite 直接 `build.outDir = web/dist` 即可；`index.html` 保留根作用域同名入口。
-- 服务端（`src/static.mjs`）只做「root 目录子树 + 扩展名白名单」的哑托管，**不需要任何改动**；
-  它不解析构建工具、不认识具体文件名，只按 root 下的路径与扩展名给文件。
-- 需要保留的形态：`sw.js` 与 `manifest.webmanifest` 在**根作用域**（`/sw.js`、`/manifest.webmanifest`），
-  其余资产落在子路径。
-
-约束（CSP 与运行环境强制，换工具链也要守）：
-
-- **无内联脚本、无 `eval`**：CSP `script-src 'self'`，构建产物不能注入内联 `<script>`。
-- `markdown.js` 的转义责任在**应用层**（渲染到 DOM 前自行转义），不靠服务端清洗。
-- Service Worker 只缓存外壳、不缓存 `/v1` 响应——这是 `sw.js` 的内容约束，与本构建器无关，但产物必须原样保留。
-
-## dev 不构建时的回落
-
-没有 `web/dist` 时服务端回落到本目录直出源码（由 lane S 的 `src/static.mjs` 实现）：此时
-`<!--__PRELOADS__-->` 只是 HTML 注释、引用不带 `?v=`，服务端对这些响应走 `no-cache`。
-改了 `web/` 下任何文件后记得 `node scripts/build-web.mjs`，否则 `--check` 会红。
+MIT。见 [LICENSE](LICENSE)。

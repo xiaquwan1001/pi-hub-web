@@ -13,6 +13,7 @@ import {
   saveHistoryCache,
 } from "./timeline.js";
 import { draftKeyOf } from "./compose.js";
+import { t } from "./i18n.js";
 // web-fix-r2 P7b：切会话清空折叠态内存表（旧会话的展开态不得带进新会话）。
 import { clearFoldMemory } from "./fold-memory.js";
 import { endpointPath } from "./protocol-path.js";
@@ -316,7 +317,7 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
  */
 export async function postWorkspaceInactive(path, inactive) {
   const normalized = normalizeWorkspacePath(path);
-  if (!normalized) throw new Error("缺少工作区路径");
+  if (!normalized) throw new Error(t("sessions.missingWorkspace"));
   return api(endpointPath("workspaces-inactive"), { method: "POST", body: { path: normalized, inactive: Boolean(inactive) } });
 }
 
@@ -326,7 +327,7 @@ export async function postWorkspaceInactive(path, inactive) {
  * `inactive:false` = 删标记（复活；不 spawn，后面按原路径打开）。两边都幂等。
  */
 export async function postSessionInactive(id, inactive) {
-  if (!id) throw new Error("缺少会话 id");
+  if (!id) throw new Error(t("sessions.missingSessionId"));
   return api(endpointPath("session-inactive", { id }), { method: "POST", body: { inactive: Boolean(inactive) } });
 }
 
@@ -363,7 +364,7 @@ export async function refreshSessionList() {
     // renderDrawer 按 state.search 重建了列表：滚动位置在这里贴回去（镜头被顶到顶部 = 刷新不可用）
     if (list) list.scrollTop = scrollTop;
   } catch (err) {
-    toast(`刷新失败：${err.message}`);
+    toast(t("sessions.refreshFailed", { message: err.message }));
   } finally {
     btn.disabled = false;
     btn.classList.remove("spinning");
@@ -487,7 +488,7 @@ export function applySession(session) {
   // 快照没有 model 时（`starting` 的新会话）再从历史消息里拿；都没有就显示「默认」，不停在「模型…」
   const model = pickSessionModel(session?.model, state.items);
   if (model) selectSessionModel($("model-select"), model);
-  setModelPlaceholder($("model-select"), "默认");
+  setModelPlaceholder($("model-select"), t("composer.modelDefault"));
 }
 
 /**
@@ -580,7 +581,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
   renderSessionCrumbs();
   // 会话一打开就先把占位改成「默认」（F4）：`starting` 时 /state 可能还没 model，
   // 等状态/历史到了再由 applySession / 历史回填成真模型。
-  setModelPlaceholder($("model-select"), "默认");
+  setModelPlaceholder($("model-select"), t("composer.modelDefault"));
   $("session-actions").hidden = false;
   refreshLiveSettings();
   // 子代理徽标跟会话走：先清掉上一个会话的计数，再拉本会话的
@@ -636,7 +637,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
     if (model) selectSessionModel($("model-select"), model);
   } catch (err) {
     // 有缓存就继续用缓存，只是提示拿不到最新（不让整屏变空）。
-    toast(`历史加载失败：${err.message}`);
+    toast(t("sessions.historyFailed", { message: err.message }));
   }
   // 历史回来后再落 peek 结论：切走了就不落（state.sessionId 已是别人的）；
   // 期间已经「发送即接管」过（state.claimedFor === id）也不落：peek 只是打开那一刻的快照。
@@ -677,7 +678,7 @@ export function scheduleSearchBackfill() {
   if (!nextSearchBackfill(searchBackfill).proceed) return;
   searchBackfillTimer = setTimeout(() => {
     searchBackfillTimer = null;
-    runSearchBackfill(chain).catch((err) => toast(`搜索更多失败：${err.message}`));
+    runSearchBackfill(chain).catch((err) => toast(t("sessions.searchMoreFailed", { message: err.message })));
   }, SEARCH_BACKFILL_DEBOUNCE_MS);
 }
 
@@ -739,7 +740,7 @@ export function bindSessions() {
     if (!cwd) return;
     // 首次翻页同时放开本地预览截断，否则拉回来的行仍被 workspacePreviewLimit 挡着看不见
     state.expandedGroups.add(cwd);
-    loadSessions({ older: true, cwd }).catch((err) => toast(`加载失败：${err.message}`));
+    loadSessions({ older: true, cwd }).catch((err) => toast(t("sessions.loadFailed", { message: err.message })));
   });
   // dispatch-r9 R1：× = 关掉本次页面的一级横幅（不取消数据、不阻止后续加载）；
   // dispatch-r11 D3：重置时机收窄为显式刷新（refreshSessionList）与搜索词变化（见下）。

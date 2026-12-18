@@ -5,6 +5,7 @@
 import { $, state } from "./state.js";
 import { api } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 import {
   entriesErrorText,
   entriesQuerySuffix,
@@ -123,7 +124,7 @@ export function renderEntriesDialog() {
   }
   modal.hidden = false;
   const sub = $("session-entries-sub");
-  if (sub) sub.textContent = `原始条目 ${view.entries.length} 条 · 只读（含压缩前与被放弃分支）`;
+  if (sub) sub.textContent = t("entries.subtitle", { count: view.entries.length });
   const errorEl = $("session-entries-error");
   if (errorEl) {
     errorEl.hidden = !view.error;
@@ -135,7 +136,7 @@ export function renderEntriesDialog() {
     if (view.loading) {
       const loading = document.createElement("div");
       loading.className = "entries-status";
-      loading.textContent = "加载中…";
+      loading.textContent = t("common.loading");
       list.append(loading);
     } else if (!view.error) {
       for (const entry of view.entries) list.append(renderEntryRow(entry));
@@ -147,7 +148,7 @@ export function renderEntriesDialog() {
   if (more) {
     more.hidden = !view.nextSince || view.loading;
     more.disabled = Boolean(view.loadingMore);
-    more.textContent = view.loadingMore ? "加载中…" : "加载后续条目";
+    more.textContent = view.loadingMore ? t("common.loading") : t("entries.loadMore");
   }
 }
 

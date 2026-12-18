@@ -27,21 +27,20 @@
     <section id="login" class="screen login" hidden>
       <form id="login-form" class="login-card" autocomplete="off">
         <h1>pi hub</h1>
-        <p class="hint">粘贴主机令牌（<code>pi-hub token</code> 可查看），或输入主机上 <code>pi-hub web</code> 打印的一次性码。</p>
-        <p class="hint small">连不上？看<a href="/tutorial.html" target="_blank" rel="noopener">监听地址 / 端口 / 配对教程</a>（本机也能 <code>pi-hub web --tutorial</code> 打开）。</p>
+        <p class="hint"><span data-i18n="login.hintLead"></span><code>pi-hub token</code><span data-i18n="login.hintAfterToken"></span> <code>pi-hub web</code><span data-i18n="login.hintTail"></span></p>
+        <p class="hint small"><span data-i18n="login.tutorialLead"></span><a href="/tutorial.html" target="_blank" rel="noopener" data-i18n="login.tutorialLink"></a><span data-i18n="login.tutorialMid"></span> <code>pi-hub web --tutorial</code> <span data-i18n="login.tutorialTail"></span></p>
         <label class="field">
-          <span>令牌</span>
+          <span data-i18n="login.tokenLabel"></span>
           <input id="login-token" type="password" inputmode="text" autocomplete="off" spellcheck="false" placeholder="bearer token" required />
         </label>
         <label class="field" id="login-totp-wrap" hidden>
-          <span>验证器码（TOTP）</span>
-          <input id="login-totp" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" placeholder="6 位数字" />
+          <span data-i18n="login.totpLabel"></span>
+          <input id="login-totp" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" data-i18n-attr="placeholder:login.totpPlaceholder" />
         </label>
-        <button id="login-submit" class="btn primary" type="submit">登录</button>
+        <button id="login-submit" class="btn primary" type="submit" data-i18n="login.submit"></button>
         <p id="login-error" class="error" hidden></p>
         <p class="hint small">
-          登录后浏览器会拿到一枚 <code>HttpOnly</code> 会话 cookie，默认 <strong>30 天</strong> 免登录；
-          在服务器上 <code>PI_HUB_WEB_TTL_MS</code> 可改有效期。令牌本身不落 localStorage。
+          <span data-i18n="login.cookieLead"></span> <code>HttpOnly</code> <span data-i18n="login.cookieMid"></span> <strong data-i18n="login.cookieDays"></strong> <span data-i18n="login.cookieAfterDays"></span> <code>PI_HUB_WEB_TTL_MS</code> <span data-i18n="login.cookieTail"></span>
         </p>
       </form>
     </section>
@@ -51,7 +50,7 @@
          里面的 fixed 子元素 z-index:42 压不过兄弟 #drawer(40)；窄屏抽屉一开就把 ☰ 盖住，
          2026-12-10 Firefox 实测命中 div.drawer-head 而不是按钮）。放在这里 = #drawer 的兄弟，
          层级才能生效；登录页显示时由 `#login:not([hidden]) ~ #btn-drawer` 藏起来。 -->
-    <button id="btn-drawer" class="icon-btn drawer-toggle" type="button" data-i18n-attr="aria-label:drawer.toggle;title:drawer.toggle" aria-label="会话列表 / 收起侧栏" title="会话列表 / 收起侧栏" aria-controls="drawer" aria-expanded="true">☰</button>
+    <button id="btn-drawer" class="icon-btn drawer-toggle" type="button" data-i18n-attr="aria-label:drawer.toggle;title:drawer.toggle" aria-controls="drawer" aria-expanded="true">☰</button>
     <section id="app" class="screen app" hidden>
       <header class="topbar">
         <div class="title-block">
@@ -67,24 +66,24 @@
              检查更新再低一层（dispatch-r9 R3）⇒ 在 `#settings` 弹层里。都不在这里。
              web-layout-r1 §2 A（用户 2026-12-14 14:2x「正文被太多固定框挤压」）：从独立一行并进顶栏
              右侧图标区 ⇒ 不再单占一条纵向空间；三颗按钮 id 不变，窄屏只留图标（文案在 title/aria-label）。 -->
-        <div id="session-actions" class="session-actions" role="toolbar" aria-label="会话操作" hidden>
-          <button id="act-compact" class="act" type="button" aria-label="压缩上下文" title="压缩上下文（保留最近的对话）">◱</button>
-          <button id="act-usage" class="act" type="button" aria-label="本会话累计用量" title="本会话累计用量">◔</button>
+        <div id="session-actions" class="session-actions" role="toolbar" data-i18n-attr="aria-label:topbar.sessionActions" hidden>
+          <button id="act-compact" class="act" type="button" data-i18n-attr="aria-label:topbar.compact;title:topbar.compactTitle">◱</button>
+          <button id="act-usage" class="act" type="button" data-i18n-attr="aria-label:topbar.usage;title:topbar.usage">◔</button>
           <!-- 子代理徽标（r7 V1）：本会话累计 N 个 / 活跃 M；0 个时整块隐藏。点开是 V2 面板。 -->
-          <span id="agent-slot" class="agent-slot" hidden title="本会话的子代理（点开看清单）"></span>
+          <span id="agent-slot" class="agent-slot" hidden data-i18n-attr="title:topbar.agentSlot"></span>
         </div>
-        <span id="conn-dot" class="dot off" title="未连接"></span>
-        <button id="btn-new" class="icon-btn" type="button" data-i18n-attr="aria-label:drawer.newSession;title:drawer.newSession" aria-label="新建会话" title="新建会话">＋</button>
-        <button id="btn-menu" class="icon-btn" type="button" data-i18n-attr="aria-label:drawer.more" aria-label="更多">⋯</button>
+        <span id="conn-dot" class="dot off" data-i18n-attr="title:topbar.disconnected"></span>
+        <button id="btn-new" class="icon-btn" type="button" data-i18n-attr="aria-label:drawer.newSession;title:drawer.newSession">＋</button>
+        <button id="btn-menu" class="icon-btn" type="button" data-i18n-attr="aria-label:drawer.more;title:drawer.more">⋯</button>
       </header>
 
       <!-- 轮次多选工具条（D11，dispatch-r14 W-MULTI）：无选中项时整条隐藏（selection.js#syncSelectionUi）。
            已选 N 轮 / 全选（当前会话全部轮）/ 取消 / 生成分享内容；按钮都有文案（非纯图标）。 -->
-      <div id="turn-selection-bar" class="selection-bar turn-selection-bar" role="toolbar" aria-label="轮次多选" hidden>
-        <span id="turn-selection-count" class="selection-count">已选 0 轮</span>
-        <button id="btn-turn-select-all" class="btn selection-btn" type="button">全选</button>
-        <button id="btn-turn-select-cancel" class="btn selection-btn" type="button">取消</button>
-        <button id="btn-turn-share-selected" class="btn primary selection-btn" type="button" disabled>生成分享内容</button>
+      <div id="turn-selection-bar" class="selection-bar turn-selection-bar" role="toolbar" data-i18n-attr="aria-label:selection.turnBarAria" hidden>
+        <span id="turn-selection-count" class="selection-count" data-i18n="selection.selectedTurnsZero"></span>
+        <button id="btn-turn-select-all" class="btn selection-btn" type="button" data-i18n="selection.selectAll"></button>
+        <button id="btn-turn-select-cancel" class="btn selection-btn" type="button" data-i18n="common.cancel"></button>
+        <button id="btn-turn-share-selected" class="btn primary selection-btn" type="button" disabled data-i18n="selection.buildShare"></button>
       </div>
 
       <!-- 顶栏 ⋯ 只放**本会话级**的低频入口：压缩/用量已经在顶栏右侧图标区（`#session-actions`），
@@ -93,14 +92,14 @@
            「设置」是全局的 ⇒ 在侧边栏搜索行右侧 `#btn-settings`（dispatch-r13 U6 从 `#global-settings` 搬来）；
            「检查更新」在 `#settings` 弹层（dispatch-r9 R3）——⋮ 里不再有全局项。 -->
       <div id="menu" class="menu" hidden>
-        <button id="btn-rename" type="button">重命名会话</button>
-        <button id="btn-export" type="button">导出 / 分享 HTML</button>
+        <button id="btn-rename" type="button" data-i18n="menu.renameSession"></button>
+        <button id="btn-export" type="button" data-i18n="menu.exportShare"></button>
         <!-- 「收起全部过程」：思考块 + 工具卡一次性收成一行行标题，再次点是「展开全部过程」。
              文案由 processFoldLabel(folded) 给，状态落 localStorage（pihub.processFolded，按会话记）。 -->
         <!-- intent:I-4 -->
-        <button id="btn-process-fold" type="button">收起全部过程</button>
-        <button id="btn-delete-session" type="button" class="danger">删除会话</button>
-        <button id="btn-logout" type="button" class="danger">退出登录</button>
+        <button id="btn-process-fold" type="button" data-i18n="model.foldAll"></button>
+        <button id="btn-delete-session" type="button" class="danger" data-i18n="menu.deleteSession"></button>
+        <button id="btn-logout" type="button" class="danger" data-i18n="menu.logout"></button>
       </div>
 
       <!-- 「更早」条（client-intent-r1 I-1 的宿主槽位，top × 整条；web-fix-r2 P7 真悬浮）：宿主位置仍在
@@ -110,9 +109,9 @@
            两件各自按自己的判据 hidden（`jumpOldestVisibility` 与 `historyHasMore`，判据一字未改）。 -->
       <div id="jump-oldest-row" class="jump-row jump-oldest-row">
         <!-- intent:I-1 -->
-        <button id="btn-jump-oldest" class="jump jump-oldest" type="button" title="一次回到会话最早" hidden>↑ 最早</button>
+        <button id="btn-jump-oldest" class="jump jump-oldest" type="button" data-i18n="jump.oldest" data-i18n-attr="title:jump.oldestTitle" hidden></button>
         <div id="history-more" class="history-more" hidden>
-          <button id="btn-load-history" class="jump" type="button">加载更早</button>
+          <button id="btn-load-history" class="jump" type="button" data-i18n="jump.loadOlder"></button>
         </div>
       </div>
 
@@ -124,7 +123,7 @@
            避开右侧进度条与顶部 I-1 / 底部 I-2 槽。非激活态（当前轮无展开过程组）hidden。 -->
       <div id="run-fold-row" class="run-fold-row">
         <!-- intent:I-5 -->
-        <button id="btn-fold-run" class="jump run-fold" type="button" aria-label="收起本轮过程" title="收起本轮过程" hidden>收起本轮</button>
+        <button id="btn-fold-run" class="jump run-fold" type="button" data-i18n="jump.foldRun" data-i18n-attr="aria-label:jump.foldRunAria;title:jump.foldRunAria" hidden></button>
       </div>
 
       <!--
@@ -147,7 +146,7 @@
            web-layout-r1 §2 D 的只读提示已搬出本行（长文案不能跟着浮，见 footer.composer 内的 `#peek-note`）。 -->
       <div id="jump-row" class="jump-row">
         <!-- intent:I-2 -->
-        <button id="btn-jump" class="jump" type="button" hidden>↓ 最新</button>
+        <button id="btn-jump" class="jump" type="button" data-i18n="jump.latest" hidden></button>
       </div>
 
       <footer class="composer">
@@ -156,7 +155,7 @@
         <div id="queue-bar" class="queue-bar" hidden></div>
         <div id="attachments" class="attachments" hidden></div>
         <div id="ui-requests" class="ui-requests" hidden></div>
-        <div id="slash" class="slash" hidden role="listbox" data-i18n-attr="aria-label:composer.slashAria" aria-label="命令补全"></div>
+        <div id="slash" class="slash" hidden role="listbox" data-i18n-attr="aria-label:composer.slashAria"></div>
         <!-- 只读提示（peek-mode-r1）：会话不 live 时出现，说清「为什么没有实时 / 发送会怎样」。
              web-fix-r2 P7：长文案不能跟着浮 ⇒ 从 `#jump-row` 搬回本区一条流内行（空串 hidden、高度 0）。
              文案由 model.js#peekState 给（sessions.js#applyPeek 落地）。 -->
@@ -165,34 +164,32 @@
              上栏：模型 #model-select、附件 📎 #doc-input、发送方式 #btn-send-mode；
              下栏：思考强度 #thinking-select、图片 🖼 #image-input、发送/停止 #btn-send/#btn-stop。 -->
         <div class="composer-row">
-          <textarea id="prompt" rows="1" data-i18n-attr="placeholder:composer.promptPlaceholder" placeholder="发消息…（Shift+Enter 换行；/ 调命令）" spellcheck="false"></textarea>
+          <textarea id="prompt" rows="1" data-i18n-attr="placeholder:composer.promptPlaceholder" spellcheck="false"></textarea>
           <div class="composer-controls">
-            <label class="select" title="模型" data-i18n-attr="title:composer.model">
-              <span class="sr" data-i18n="composer.model">模型</span>
-              <select id="model-select"><option value="" data-i18n="composer.modelPlaceholder">模型…</option></select>
+            <label class="select" data-i18n-attr="title:composer.model">
+              <span class="sr" data-i18n="composer.model"></span>
+              <select id="model-select"><option value="" data-i18n="composer.modelPlaceholder"></option></select>
             </label>
-            <label class="icon-btn file" title="上传文档" data-i18n-attr="title:composer.docUpload">
+            <label class="icon-btn file" data-i18n-attr="title:composer.docUpload">
               <input id="doc-input" type="file" hidden />
               <span>📎</span>
             </label>
             <!-- 执行中发送方式（r11 契约 B）：默认「⇥ 插队」= steer（立即生效），点一下切「⏳ 排队」= followUp -->
             <button id="btn-send-mode" class="btn sendmode" type="button"
                     data-i18n="composer.sendModeSteer"
-                    data-i18n-attr="aria-label:composer.sendModeAriaSteer;title:composer.sendModeTitleSteer"
-                    aria-label="运行中发送方式：插队"
-                    title="运行中发送方式：插队（点一下改成排队）">⇥ 插队</button>
-            <label class="select" title="推理强度" data-i18n-attr="title:composer.thinking">
-              <span class="sr" data-i18n="composer.thinking">推理强度</span>
-              <select id="thinking-select"><option value="" data-i18n="composer.thinkingPlaceholder">强度…</option></select>
+                    data-i18n-attr="aria-label:composer.sendModeAriaSteer;title:composer.sendModeTitleSteer"></button>
+            <label class="select" data-i18n-attr="title:composer.thinking">
+              <span class="sr" data-i18n="composer.thinking"></span>
+              <select id="thinking-select"><option value="" data-i18n="composer.thinkingPlaceholder"></option></select>
             </label>
-            <label class="icon-btn file" title="上传图片" data-i18n-attr="title:composer.imageUpload">
+            <label class="icon-btn file" data-i18n-attr="title:composer.imageUpload">
               <input id="image-input" type="file" accept="image/*" multiple hidden />
               <span>🖼</span>
             </label>
             <span class="composer-send-cell">
               <!-- 发送键永远在（F9）：执行中也照样发；停止键只在执行中出现 -->
-              <button id="btn-send" class="btn primary send" type="button" data-i18n="composer.send">发送</button>
-              <button id="btn-stop" class="btn danger send" type="button" data-i18n="composer.stop" hidden>停止</button>
+              <button id="btn-send" class="btn primary send" type="button" data-i18n="composer.send"></button>
+              <button id="btn-stop" class="btn danger send" type="button" data-i18n="composer.stop" hidden></button>
             </span>
           </div>
         </div>
@@ -212,31 +209,28 @@
     <section id="subagent-view" class="subagent-view" role="dialog" aria-modal="true" aria-labelledby="subagent-view-title" hidden>
       <header class="subagent-head">
         <div class="title-block">
-          <span id="subagent-view-title" class="title" data-i18n="subagent.title">子代理</span>
+          <span id="subagent-view-title" class="title" data-i18n="subagent.title"></span>
           <span id="subagent-view-sub" class="sub"></span>
         </div>
         <input id="subagent-steer-input" class="subagent-steer-input" type="text" disabled
-               placeholder="服务端未接线" autocomplete="off" spellcheck="false"
-               data-i18n-attr="placeholder:subagent.steer.disabled;aria-label:subagent.steer.inputAria"
-               aria-label="给这个子代理补一句（本轮插话）" />
+               autocomplete="off" spellcheck="false"
+               data-i18n-attr="placeholder:subagent.steer.disabled;aria-label:subagent.steer.inputAria" />
         <button id="subagent-steer" class="btn subagent-steer" type="button" disabled
-                data-i18n="subagent.steer.button" data-i18n-attr="title:subagent.steer.titleStatic"
-                title="steer 子代理：服务端未接线（没有 caps:[subagent-steer] 就是这条外观）">steer · 服务端未接线</button>
+                data-i18n="subagent.steer.button" data-i18n-attr="title:subagent.steer.titleStatic"></button>
         <!-- dispatch-r15 W-SUB：只读页自己的「复制全文」（正文文本不入剪贴板就不写任何状态；文案由 JS 走键表） -->
         <button id="subagent-copy-all" class="btn subagent-copy-all" type="button"></button>
         <button id="subagent-view-back" class="btn subagent-back" type="button"
-                data-i18n="subagent.back" data-i18n-attr="title:subagent.backTitle"
-                title="返回父会话（Esc）">← 返回父会话</button>
+                data-i18n="subagent.back" data-i18n-attr="title:subagent.backTitle"></button>
       </header>
       <!-- role=status + aria-live：steer 结果与顶部错误横幅都要被读屏器播报（审计 A1）；
            错误改横幅后不再清正文（E3）。 -->
       <p id="subagent-steer-result" class="subagent-steer-result hint small" role="status" aria-live="polite" hidden></p>
       <div id="subagent-error" class="subagent-error-banner" role="status" aria-live="polite" hidden></div>
-      <p id="subagent-view-note" class="subagent-note hint small" data-i18n="subagent.note.readOnly">只读（续跑请在主机上用 subagent_resume）</p>
+      <p id="subagent-view-note" class="subagent-note hint small" data-i18n="subagent.note.readOnly"></p>
       <div id="subagent-view-failure" class="agent-row-failure subagent-failure" hidden></div>
       <!-- 两级同屏（W3）：宽屏左列表右正文；窄屏列表是页头下面一行（可横滑），不遮挡标题/状态。 -->
       <div class="subagent-split">
-        <nav id="subagent-view-list" class="subagent-list" role="listbox" data-i18n-attr="aria-label:subagent.list.aria" aria-label="本会话的子代理"></nav>
+        <nav id="subagent-view-list" class="subagent-list" role="listbox" data-i18n-attr="aria-label:subagent.list.aria"></nav>
         <main id="subagent-view-body" class="messages subagent-body" tabindex="0"></main>
         <!-- 「↓ 最新」回底键（审计 S1/S2）：不贴底才显；文案由 JS 走键表（不抬高 index.html 的 CJK 基线） -->
         <button id="subagent-jump-latest" class="jump subagent-jump-latest" type="button" hidden></button>
@@ -249,11 +243,11 @@
            窄屏永远看不到它（抽屉语义不变）。 -->
       <div class="rail">
         <span class="rail-logo" aria-label="pi hub" title="pi hub">π</span>
-        <button id="btn-rail-new" class="rail-btn" type="button" data-i18n-attr="aria-label:drawer.newSession;title:drawer.newSession" aria-label="新建会话" title="新建会话">＋</button>
-        <button id="btn-rail-more" class="rail-btn" type="button" data-i18n-attr="aria-label:drawer.more;title:drawer.more" aria-label="更多" title="更多">⋯</button>
+        <button id="btn-rail-new" class="rail-btn" type="button" data-i18n-attr="aria-label:drawer.newSession;title:drawer.newSession">＋</button>
+        <button id="btn-rail-more" class="rail-btn" type="button" data-i18n-attr="aria-label:drawer.more;title:drawer.more">⋯</button>
         <!-- 折叠态下的全局设置入口（WG）：展开态走 #global-settings 里的「设置」，折叠态 56px
              放不下文字，就留这一颗 ⚙（否则 ⋯ 菜单瘦身后折叠态没有设置入口了）。 -->
-        <button id="btn-rail-settings" class="rail-btn" type="button" data-i18n-attr="aria-label:drawer.globalSettings;title:drawer.globalSettings" aria-label="全局设置" title="全局设置">⚙</button>
+        <button id="btn-rail-settings" class="rail-btn" type="button" data-i18n-attr="aria-label:drawer.globalSettings;title:drawer.globalSettings">⚙</button>
       </div>
       <div class="drawer-head">
         <!-- search-clear-r1（PLAN §1）：搜索框 + 右侧「一键清空」×（只在搜索词非空时显示；
@@ -262,49 +256,48 @@
              「设置」#btn-settings 移到搜索行右侧（原活跃数气泡位置），活跃数气泡 #live-slot 移到工具栏行右端
              （原设置位置）。id/aria/title/接线一字不改（panels.js 的 live-menu 锚点 = 元素本身）。 -->
         <div class="search-box">
-          <input id="session-search" type="search" data-i18n-attr="placeholder:drawer.searchPlaceholder" placeholder="搜索工作区/会话…" spellcheck="false" />
-          <button id="btn-search-clear" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+          <input id="session-search" type="search" data-i18n-attr="placeholder:drawer.searchPlaceholder" spellcheck="false" />
+          <button id="btn-search-clear" class="search-clear" type="button" data-i18n-attr="aria-label:drawer.searchClear;title:drawer.searchClear" hidden>×</button>
         </div>
-        <button id="btn-settings" class="global-settings-btn" type="button" data-i18n="drawer.settingsBtn" data-i18n-attr="title:drawer.settingsBtnTitle" title="字号 / 主题 / 服务端地址 / 存活上限">设置</button>
+        <button id="btn-settings" class="global-settings-btn" type="button" data-i18n="drawer.settingsBtn" data-i18n-attr="title:drawer.settingsBtnTitle"></button>
       </div>
       <!-- 全局设置（WG）+ 工具栏（dispatch-r12 §1.2d）：[新建会话▸][排序][刷新][设置] 合并为一行；
            展开的表单落在这一行下面。id/接线一字不改（actions.js / sessions.js / drawer.js 零改动）。
            折叠 rail 里仍有 `#btn-rail-new`（＋）与 `#btn-rail-settings`（⚙）。 -->
-      <div id="global-settings" class="global-settings" role="group" data-i18n-attr="aria-label:drawer.globalSettings" aria-label="全局设置">
+      <div id="global-settings" class="global-settings" role="group" data-i18n-attr="aria-label:drawer.globalSettings">
         <div id="workspace-sort-row" class="workspace-sort-row">
           <button id="btn-new-session-toggle" class="new-session-toggle" type="button"
                   data-i18n-attr="aria-label:drawer.newSessionWorkspace;title:drawer.newSessionWorkspace"
-                  aria-expanded="false" aria-controls="new-session" aria-label="新建会话（指定工作区）" title="新建会话（指定工作区）">
-            <span class="caret" aria-hidden="true"></span><span data-i18n="drawer.newSession">新建会话</span>
+                  aria-expanded="false" aria-controls="new-session">
+            <span class="caret" aria-hidden="true"></span><span data-i18n="drawer.newSession"></span>
           </button>
           <!-- 工作区排序三档（ui-r18 T3，X7 / dispatch-r9 R4；§1.2d 去掉常驻长文案，仅图标；
                切换时短暂气泡提示当前档位）。文案单一真源仍是 model.js#workspaceSortLabel（aria/title）。 -->
           <button id="btn-sort-workspaces" class="sort-btn" type="button"
-                  aria-label="排序：客户端交互" title="排序：客户端交互（点一下切换：最近活跃 / 客户端交互 / 工作区体积）">
+                  data-i18n-attr="aria-label:workspaces.sortLabelDefault;title:drawer.sortTitleDefault">
             <span class="sort-icon" aria-hidden="true">⇅</span>
           </button>
           <!-- 会话/工作区刷新：网页没有列表轮询，TUI 里新建的会话要等下一次拉取才出现（见 PLAN F6/F7）。
                这是唯一的手动入口，刷新后保留搜索词与列表滚动位置（app.js refreshSessionList）。 -->
           <button id="btn-refresh" class="icon-btn drawer-refresh" type="button"
-                  data-i18n-attr="aria-label:drawer.refresh;title:drawer.refresh"
-                  aria-label="刷新会话列表" title="刷新会话列表">⟳</button>
+                  data-i18n-attr="aria-label:drawer.refresh;title:drawer.refresh">⟳</button>
           <!-- dispatch-r13 U6：活跃会话统计气泡搬到本工具栏行右端（原「设置」位置；设置已在上方搜索行右侧）。
                点开仍是活跃会话清单（panels.js#toggleLiveMenu，锚点 = 本元素）。 -->
-          <span id="live-slot" class="live-slot" hidden data-i18n-attr="title:drawer.liveSlotTitle" title="活跃会话 / 上限（点开看清单；清单底部可改上限）"></span>
+          <span id="live-slot" class="live-slot" hidden data-i18n-attr="title:drawer.liveSlotTitle"></span>
         </div>
         <!-- 这里只留「选一个还没开过的工作区」这条低频路径：顶栏 ＋ / 分组 ＋ 在目标工作区
              已知时直接建会话，不再弹这张表单让人二次确认路径（早期遗留）。 -->
         <form id="new-session" class="new-session" autocomplete="off" hidden>
           <label class="field">
-            <span data-i18n="drawer.cwdLabel">工作区 cwd</span>
+            <span data-i18n="drawer.cwdLabel"></span>
             <input id="new-cwd" list="cwd-options" placeholder="/home/me/project" spellcheck="false" required />
             <datalist id="cwd-options"></datalist>
           </label>
           <label class="field">
-            <span data-i18n="drawer.modelOptional">模型（可选）</span>
-            <select id="new-model"><option value="" data-i18n="drawer.defaultModel">默认</option></select>
+            <span data-i18n="drawer.modelOptional"></span>
+            <select id="new-model"><option value="" data-i18n="drawer.defaultModel"></option></select>
           </label>
-          <button class="btn primary" type="submit" data-i18n="drawer.start">开始</button>
+          <button class="btn primary" type="submit" data-i18n="drawer.start"></button>
           <p id="new-error" class="error" hidden></p>
         </form>
       </div>
@@ -312,12 +305,12 @@
       <!-- 会话多选工具条（D11，dispatch-r14 W-MULTI）：无选中项时整条隐藏（selection.js#syncSelectionUi）。
            已选 N / 全选（当前组）/ 取消 / 生成分享内容 / 删除选中（弹确认）；按钮都有文案（非纯图标）。
            放在 #session-list 之后：#global-settings..#session-list 的区域切片不受影响（web-ui 断言口径）。 -->
-      <div id="session-selection-bar" class="selection-bar session-selection-bar" role="toolbar" aria-label="会话多选" hidden>
-        <span id="session-selection-count" class="selection-count">已选 0</span>
-        <button id="btn-session-select-all" class="btn selection-btn" type="button">全选</button>
-        <button id="btn-session-select-cancel" class="btn selection-btn" type="button">取消</button>
-        <button id="btn-session-share-selected" class="btn primary selection-btn" type="button" disabled>生成分享内容</button>
-        <button id="btn-session-delete-selected" class="btn danger selection-btn" type="button" disabled>删除选中</button>
+      <div id="session-selection-bar" class="selection-bar session-selection-bar" role="toolbar" data-i18n-attr="aria-label:selection.sessionBarAria" hidden>
+        <span id="session-selection-count" class="selection-count" data-i18n="selection.selectedSessionsZero"></span>
+        <button id="btn-session-select-all" class="btn selection-btn" type="button" data-i18n="selection.selectAll"></button>
+        <button id="btn-session-select-cancel" class="btn selection-btn" type="button" data-i18n="common.cancel"></button>
+        <button id="btn-session-share-selected" class="btn primary selection-btn" type="button" disabled data-i18n="selection.buildShare"></button>
+        <button id="btn-session-delete-selected" class="btn danger selection-btn" type="button" disabled data-i18n="selection.deleteSelected"></button>
       </div>
       <!-- 抽屉底部只剩一级工作区分页入口（dispatch-r12 U3：新建会话表单已搬到顶部 `#global-settings`）。 -->
       <div class="drawer-foot">
@@ -326,10 +319,9 @@
              dispatch-r9 R1：整行 `#load-older-row` 是隐藏单位，右侧 × 只隐藏**本次页面**的提示行。 -->
         <!-- intent:I-6 -->
         <div id="load-older-row" class="load-older-row" hidden>
-          <button id="btn-load-older" class="load-older" type="button" data-i18n="drawer.loadOlder">加载更早工作区</button>
+          <button id="btn-load-older" class="load-older" type="button" data-i18n="drawer.loadOlder"></button>
           <button id="btn-load-older-close" class="load-older-close" type="button"
-                  data-i18n-attr="aria-label:drawer.loadOlderClose;title:drawer.loadOlderClose"
-                  aria-label="关闭加载更早提示" title="关闭加载更早提示">×</button>
+                  data-i18n-attr="aria-label:drawer.loadOlderClose;title:drawer.loadOlderClose">×</button>
         </div>
       </div>
     </aside>
@@ -340,7 +332,7 @@
          比较，根上下文里抽屉（z-index:40）会把整棵 #app 连同横幅一起盖住（与 #update-banner 同根因）。 -->
     <div id="error-banner" class="error-banner" role="alert" hidden>
       <span id="error-banner-text"></span>
-      <button id="error-banner-close" type="button" aria-label="关闭错误提示" title="关闭">✕</button>
+      <button id="error-banner-close" type="button" data-i18n-attr="aria-label:errorBanner.closeAria;title:common.close">✕</button>
     </div>
 
     <!-- 自动更新提示：只在「库里有更新版」时出现（服务端 /v1/update，24 h 一次），可关闭。
@@ -350,41 +342,41 @@
     <div id="update-banner" class="notice-banner" role="status" hidden>
       <div class="notice-banner-row">
         <span id="update-banner-text"></span>
-        <a id="update-banner-link" href="https://github.com/xiaquwan1001/pi-hub/releases/latest" target="_blank" rel="noopener">发布页</a>
-        <button id="update-banner-close" type="button" aria-label="关闭更新提示" title="关闭">✕</button>
+        <a id="update-banner-link" href="https://github.com/xiaquwan1001/pi-hub/releases/latest" target="_blank" rel="noopener" data-i18n="updateBanner.releasePage"></a>
+        <button id="update-banner-close" type="button" data-i18n-attr="aria-label:updateBanner.closeAria;title:common.close">✕</button>
       </div>
       <ul id="update-banner-notes" class="update-notes" hidden></ul>
-      <button id="update-banner-more" class="update-more" type="button" hidden>展开改了什么</button>
+      <button id="update-banner-more" class="update-more" type="button" data-i18n="panels.expandChanges" hidden></button>
       <ul id="update-banner-all" class="update-notes" hidden></ul>
     </div>
 
     <!-- 工作区组头 ⋮ 的菜单（P1-11）：同一套 .menu 样式 + 同一个 openMenuAt(anchor) 定位器。
          必须在 `.app` 外：`.app` 是 position:fixed 栈上下文，放里面会被抽屉（z-index:40）盖住。 -->
     <div id="group-menu" class="menu" hidden>
-      <button id="btn-group-toggle" type="button">折叠该组</button>
+      <button id="btn-group-toggle" type="button" data-i18n="dialogs.collapseGroup"></button>
       <!-- 工作区「不活跃」标记（mobile-ux-r1 契约 A）：文案由 dialogs.js#toggleGroupMenu 按服务端
            `/v1/workspaces.inactive` 写成「标记为不活跃 / 取消不活跃标记」；未分类组没有真实 cwd ⇒ hidden。 -->
-      <button id="btn-group-inactive" type="button">标记为不活跃</button>
+      <button id="btn-group-inactive" type="button" data-i18n="workspaces.markInactive"></button>
       <!-- 固定工作区（dispatch-r14 W-PIN）：本地 prefs 有序列表；文案由 dialogs.js#toggleGroupMenu
            按 state.pinnedWorkspaces 写成「固定工作区 / 取消固定工作区」；未分类组没有真实 cwd ⇒ hidden。 -->
-      <button id="btn-pin-workspace" type="button">固定工作区</button>
+      <button id="btn-pin-workspace" type="button" data-i18n="pins.pinWorkspace"></button>
       <!-- 删除工作区 = 删该 cwd 下全部会话 + 移出入口，不删磁盘目录/文件（对齐安卓 mobile-r14 #4）；
            红字 + 二次确认（数量与「目录未动」写进确认文案）。 -->
-      <button id="btn-group-delete" type="button" class="danger">删除工作区</button>
+      <button id="btn-group-delete" type="button" class="danger" data-i18n="groupMenu.deleteWorkspace"></button>
     </div>
 
     <!-- 活跃会话清单（侧边栏全局区的 N/M 徽标，2026-12-13 WG 从顶栏搬来）：点开看「哪几个活着」，不只是数字。
          内容每次点开时从 /v1/sessions?live=1 现取（registry 快照），行可点直接跳过去。 -->
     <div id="live-menu" class="menu live-menu" hidden>
-      <div class="live-menu-head"><span data-i18n="settings.liveMenuTitle">活跃会话</span><span id="live-menu-count"></span></div>
+      <div class="live-menu-head"><span data-i18n="settings.liveMenuTitle"></span><span id="live-menu-count"></span></div>
       <div id="live-menu-list" class="live-menu-list"></div>
-      <button id="btn-live-settings" type="button" data-i18n="settings.liveMenuAdjust">调整存活上限…</button>
+      <button id="btn-live-settings" type="button" data-i18n="settings.liveMenuAdjust"></button>
     </div>
 
     <!-- 子代理面板（r7 V2）：点徽标从 /v1/subagents?agents=1 现取，逐条显示 label / agent /
          状态 / 时长 / 工具次数 / 失败原因。旧服务端没有 agents 字段 ⇒ 「无法枚举」，不报错不空面板。 -->
     <div id="agent-panel" class="menu agent-panel" hidden>
-      <div class="live-menu-head">子代理<span id="agent-panel-count"></span></div>
+      <div class="live-menu-head"><span data-i18n="subagent.title"></span><span id="agent-panel-count"></span></div>
       <div id="agent-panel-list" class="live-menu-list agent-panel-list"></div>
     </div>
 
@@ -395,34 +387,34 @@
          「回收槽位（标记不活跃）」= dispatch-r12 U1：POST /v1/sessions/:id/inactive {inactive:true}
          （停掉 live 进程 + 写不活跃标记、只换槽不删文件）；只对 live 会话可见/可用。 -->
     <div id="session-menu" class="menu" hidden>
-      <button id="btn-session-rename" type="button">重命名</button>
-      <button id="btn-session-fork" type="button">复制为新分支</button>
-      <button id="btn-session-export" type="button">导出（HTML）</button>
-      <button id="btn-session-share" type="button">分享</button>
-      <button id="btn-session-delete" type="button" class="danger">删除</button>
-      <button id="btn-session-compact" type="button">压缩上下文</button>
-      <button id="btn-session-inactive" type="button" hidden disabled title="标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）">回收槽位（标记不活跃）</button>
+      <button id="btn-session-rename" type="button" data-i18n="sessionMenu.rename"></button>
+      <button id="btn-session-fork" type="button" data-i18n="sessionMenu.fork"></button>
+      <button id="btn-session-export" type="button" data-i18n="sessionMenu.export"></button>
+      <button id="btn-session-share" type="button" data-i18n="sessionMenu.share"></button>
+      <button id="btn-session-delete" type="button" class="danger" data-i18n="sessionMenu.delete"></button>
+      <button id="btn-session-compact" type="button" data-i18n="sessionMenu.compact"></button>
+      <button id="btn-session-inactive" type="button" hidden disabled data-i18n="sessionMenu.reclaim" data-i18n-attr="title:sessionMenu.reclaimTitle"></button>
       <!-- D11（dispatch-r14 W-MULTI）：进入会话多选态（对齐安卓会话行菜单「多选（选择会话）」）。
            id 不叫 btn-session-*：web-crossalign 按 `btn-session-[a-z-]+` 扫 #session-menu 的既有项顺序。 -->
-      <button id="btn-select-sessions" type="button">多选（选择会话）</button>
+      <button id="btn-select-sessions" type="button" data-i18n="sessionMenu.multiSelect"></button>
       <!-- dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表，文案按 state.pinnedSessions 切
            「固定会话 / 取消固定会话」）；id 不叫 btn-session-*：web-crossalign 按该前缀扫既有项顺序。 -->
-      <button id="btn-pin-session" type="button">固定会话</button>
+      <button id="btn-pin-session" type="button" data-i18n="pins.pinSession"></button>
       <!-- dispatch-r14 W-PIN：压缩前历史只读视图（GET /v1/sessions/:id/entries，含压缩前与被放弃分支）。 -->
-      <button id="btn-open-entries" type="button">压缩前历史</button>
+      <button id="btn-open-entries" type="button" data-i18n="entries.title"></button>
     </div>
 
     <!-- 首次运行向导（新手友好）：还没配对过设备时自动弹出，讲清「从易到难」怎么连。
          内容由 app.js 用 /v1/reach 的真实地址填充，关一次就不再自动弹（localStorage）。 -->
     <section id="first-run" class="modal" role="dialog" aria-modal="true" aria-labelledby="first-run-title" hidden>
       <div class="modal-card">
-        <h2 id="first-run-title" data-i18n="app.firstRunTitle">第一次用 pi hub？</h2>
+        <h2 id="first-run-title" data-i18n="app.firstRunTitle"></h2>
         <ul id="first-run-lines" class="first-run-lines"></ul>
         <p class="hint small">
-          <span data-i18n="app.firstRunHintLead">完整教程（含每种连法的命令、判据与坑）：</span><a id="first-run-tutorial" href="/tutorial.html" target="_blank" rel="noopener" data-i18n="app.firstRunTutorialLink">打开教程</a><span data-i18n="app.firstRunHintAfter">；主机上也可以</span> <code>pi-hub web --tutorial</code><span data-i18n="app.firstRunHintEnd">。</span>
+          <span data-i18n="app.firstRunHintLead"></span><a id="first-run-tutorial" href="/tutorial.html" target="_blank" rel="noopener" data-i18n="app.firstRunTutorialLink"></a><span data-i18n="app.firstRunHintAfter"></span> <code>pi-hub web --tutorial</code><span data-i18n="app.firstRunHintEnd"></span>
         </p>
         <div class="modal-actions">
-          <button id="first-run-close" class="btn primary" type="button" data-i18n="app.firstRunClose">知道了</button>
+          <button id="first-run-close" class="btn primary" type="button" data-i18n="app.firstRunClose"></button>
         </div>
       </div>
     </section>
@@ -430,63 +422,63 @@
     <!-- 设置面（X4，最小集）：字号 / 主题 / 服务端地址 / 本地缓存清理 -->
     <section id="settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
       <div class="modal-card settings-card">
-        <h2 id="settings-title" data-i18n="settings.title">设置</h2>
+        <h2 id="settings-title" data-i18n="settings.title"></h2>
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.font">字号</div>
-          <div id="font-scale-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.font" aria-label="字号"></div>
+          <div class="settings-label" data-i18n="settings.font"></div>
+          <div id="font-scale-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.font"></div>
         </div>
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.theme">主题</div>
-          <div id="theme-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.theme" aria-label="主题"></div>
+          <div class="settings-label" data-i18n="settings.theme"></div>
+          <div id="theme-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.theme"></div>
         </div>
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.language">语言</div>
-          <div id="locale-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.language" aria-label="语言"></div>
+          <div class="settings-label" data-i18n="settings.language"></div>
+          <div id="locale-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.language"></div>
         </div>
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.origin">服务端地址</div>
+          <div class="settings-label" data-i18n="settings.origin"></div>
           <p id="settings-origin" class="hint small"></p>
           <form id="settings-origin-form" class="settings-origin-form" autocomplete="off">
             <input id="settings-origin-input" type="text" inputmode="url" placeholder="http://host:6768" spellcheck="false" />
-            <button class="btn" type="submit" data-i18n="settings.originSwitch">切换</button>
+            <button class="btn" type="submit" data-i18n="settings.originSwitch"></button>
           </form>
-          <p class="hint small" data-i18n="settings.originHint">网页由服务端托管，切换地址会跳到新源并重新登录。</p>
+          <p class="hint small" data-i18n="settings.originHint"></p>
         </div>
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.maxLive">服务端同时存活会话上限</div>
-          <p id="settings-maxlive-status" class="hint small" data-i18n="common.reading">读取中…</p>
+          <div class="settings-label" data-i18n="settings.maxLive"></div>
+          <p id="settings-maxlive-status" class="hint small" data-i18n="common.reading"></p>
           <form id="settings-maxlive-form" class="settings-origin-form" autocomplete="off">
             <input id="settings-maxlive-input" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="0" />
-            <button class="btn" type="submit" data-i18n="settings.maxLiveSave">保存</button>
+            <button class="btn" type="submit" data-i18n="settings.maxLiveSave"></button>
           </form>
           <p class="hint small">
-            <span data-i18n="settings.maxLiveHintA">每个 pi 子进程约 200–300 MB；改完立即生效，不用重启 hub（写</span>
-            <code>~/.config/pi-hub/settings.json</code><span data-i18n="settings.maxLiveHintB">，优先级高于</span> <code>PI_HUB_MAX_LIVE</code><span data-i18n="settings.maxLiveHintC">）。到达上限时先淘汰最久空闲的会话，淘汰不动就返回 429。</span>
+            <span data-i18n="settings.maxLiveHintA"></span>
+            <code>~/.config/pi-hub/settings.json</code><span data-i18n="settings.maxLiveHintB"></span> <code>PI_HUB_MAX_LIVE</code><span data-i18n="settings.maxLiveHintC"></span>
           </p>
         </div>
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.cache">本地缓存</div>
+          <div class="settings-label" data-i18n="settings.cache"></div>
           <p id="settings-cache" class="hint small"></p>
-          <button id="btn-clear-cache" class="btn" type="button" data-i18n="settings.cacheClear">清理本地缓存</button>
+          <button id="btn-clear-cache" class="btn" type="button" data-i18n="settings.cacheClear"></button>
         </div>
         <!-- 更新（dispatch-r9 R3）：用户 2026-12-14「检查更新按钮放进设置里面」——从抽屉
              全局区搬进本弹层，id 与 panels.js 的接线（checkUpdate()）零变化。 -->
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.update">更新</div>
-          <p class="hint small" data-i18n="settings.updateHint">手动拉一次 /v1/update：只读展示服务端 / 安卓有没有新版本，不自动安装。</p>
-          <button id="btn-update" class="btn" type="button" data-i18n="settings.updateCheck" data-i18n-attr="title:settings.updateCheckTitle" title="检查服务端 / 安卓是否有新版本">检查更新</button>
+          <div class="settings-label" data-i18n="settings.update"></div>
+          <p class="hint small" data-i18n="settings.updateHint"></p>
+          <button id="btn-update" class="btn" type="button" data-i18n="settings.updateCheck" data-i18n-attr="title:settings.updateCheckTitle"></button>
         </div>
         <!-- 关于 / 服务端运维（只读）：字段全部来自 /v1/update 与 /v1/health，网页不提供写操作 -->
         <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.about">关于 / 服务端</div>
+          <div class="settings-label" data-i18n="settings.about"></div>
           <p id="settings-server" class="hint small"></p>
           <div id="settings-notes-title" class="settings-label small"></div>
           <ul id="settings-notes" class="update-notes"></ul>
-          <p class="hint small" data-i18n="settings.aboutHint">重启 / 更新服务端在手机 App「服务器运维」或主机 `pi-hub restart` 里做；网页只读展示。</p>
-          <p class="hint small"><a id="settings-repo" href="https://github.com/xiaquwan1001/pi-hub" target="_blank" rel="noopener" data-i18n="settings.aboutRepo">源码仓库</a> · <a href="/tutorial.html" target="_blank" rel="noopener" data-i18n="settings.aboutTutorial">教程</a></p>
+          <p class="hint small" data-i18n="settings.aboutHint"></p>
+          <p class="hint small"><a id="settings-repo" href="https://github.com/xiaquwan1001/pi-hub" target="_blank" rel="noopener" data-i18n="settings.aboutRepo"></a> · <a href="/tutorial.html" target="_blank" rel="noopener" data-i18n="settings.aboutTutorial"></a></p>
         </div>
         <div class="modal-actions">
-          <button id="settings-close" class="btn primary" type="button" data-i18n="common.close">关闭</button>
+          <button id="settings-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
       </div>
     </section>
@@ -495,10 +487,10 @@
          会话累计口径；每轮的数字在每条 assistant 消息末尾的 .turn-usage 行里。 -->
     <section id="usage-stats" class="modal" role="dialog" aria-modal="true" aria-labelledby="usage-stats-title" hidden>
       <div class="modal-card">
-        <h2 id="usage-stats-title">用量统计</h2>
+        <h2 id="usage-stats-title" data-i18n="usageStats.title"></h2>
         <div id="usage-stats-grid" class="usage-stats-grid"></div>
         <div class="modal-actions">
-          <button id="usage-stats-close" class="btn primary" type="button">关闭</button>
+          <button id="usage-stats-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
       </div>
     </section>
@@ -507,12 +499,12 @@
          Esc / 点背景 / 关闭键关；「复制」写剪贴板，「下载 .md」落盘 pi-hub-<时间戳>.md。 -->
     <section id="share-preview" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-preview-title" hidden>
       <div class="modal-card share-card">
-        <h2 id="share-preview-title">分享内容</h2>
+        <h2 id="share-preview-title" data-i18n="sharePreview.title"></h2>
         <pre id="share-preview-text" class="share-preview-text"></pre>
         <div class="modal-actions">
-          <button id="share-preview-copy" class="btn primary" type="button">复制</button>
-          <button id="share-preview-download" class="btn" type="button">下载 .md</button>
-          <button id="share-preview-close" class="btn" type="button">关闭</button>
+          <button id="share-preview-copy" class="btn primary" type="button" data-i18n="sharePreview.copy"></button>
+          <button id="share-preview-download" class="btn" type="button" data-i18n="sharePreview.download"></button>
+          <button id="share-preview-close" class="btn" type="button" data-i18n="common.close"></button>
         </div>
       </div>
     </section>
@@ -524,16 +516,16 @@
       <div class="modal-card entries-card">
         <div class="entries-head">
           <div>
-            <h2 id="session-entries-title">压缩前历史</h2>
-            <p id="session-entries-sub" class="hint small">原始条目 0 条 · 只读（含压缩前与被放弃分支）</p>
+            <h2 id="session-entries-title" data-i18n="entries.title"></h2>
+            <p id="session-entries-sub" class="hint small" data-i18n="entries.subtitleZero"></p>
           </div>
-          <button id="session-entries-close" class="btn" type="button">关闭</button>
+          <button id="session-entries-close" class="btn" type="button" data-i18n="common.close"></button>
         </div>
         <p id="session-entries-error" class="error" hidden></p>
-        <p id="session-entries-empty" class="hint small" hidden>没有可显示的原始条目：非 live 会话服务端诚实回空集（不 spawn），新会话本来也没有。</p>
+        <p id="session-entries-empty" class="hint small" data-i18n="entries.empty" hidden></p>
         <div id="session-entries-list" class="entries-list"></div>
         <div class="modal-actions">
-          <button id="btn-entries-more" class="btn primary" type="button" hidden>加载后续条目</button>
+          <button id="btn-entries-more" class="btn primary" type="button" data-i18n="entries.loadMore" hidden></button>
         </div>
       </div>
     </section>
@@ -544,16 +536,16 @@
     <aside id="attach-preview" class="attach-preview" role="dialog" aria-modal="false" aria-labelledby="attach-preview-title" hidden>
       <header class="attach-preview-head">
         <span id="attach-preview-title" class="attach-preview-title"></span>
-        <button id="attach-preview-close" class="icon-btn" type="button" aria-label="关闭预览" title="关闭预览（Esc）">×</button>
+        <button id="attach-preview-close" class="icon-btn" type="button" data-i18n-attr="aria-label:attachPreview.closeAria;title:attachPreview.closeTitle">×</button>
       </header>
       <div id="attach-preview-body" class="attach-preview-body"></div>
     </aside>
 
     <!-- 全屏图片查看器（同一判据 §1-3）：点图片附件的缩略图后看原图；`Esc` / × / 点背景关闭。 -->
-    <div id="image-viewer" class="image-viewer" role="dialog" aria-modal="true" aria-label="图片查看" hidden>
+    <div id="image-viewer" class="image-viewer" role="dialog" aria-modal="true" data-i18n-attr="aria-label:imageViewer.aria" hidden>
       <!-- dispatch-r13 U2：查看器补下载/保存入口（`/v1/files?path=…&download=1`；输入区本地图片用 data URL）。 -->
-      <a id="image-viewer-download" class="image-viewer-download" href="#" download hidden>下载</a>
-      <button id="image-viewer-close" class="icon-btn image-viewer-close" type="button" aria-label="关闭图片" title="关闭（Esc）">×</button>
+      <a id="image-viewer-download" class="image-viewer-download" href="#" download hidden data-i18n="attachment.download"></a>
+      <button id="image-viewer-close" class="icon-btn image-viewer-close" type="button" data-i18n-attr="aria-label:imageViewer.closeAria;title:imageViewer.closeTitle">×</button>
       <img id="image-viewer-img" class="image-viewer-img" alt="" />
     </div>
 

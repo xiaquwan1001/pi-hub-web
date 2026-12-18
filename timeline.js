@@ -26,6 +26,7 @@ import {
   historyCacheKey,
   historyPageQuery,
   historyToItems,
+  jumpDirectionAfter,
   markRatio,
   markSeekIndex,
   markWindow,
@@ -207,7 +208,7 @@ function buildProgressTicks() {
   progress.ticksRev = progress.rev;
   if (bar) {
     bar.classList.toggle("truncated", state.marksTruncated);
-    if (state.marksTruncated) bar.title = `会话过长：只标了最近 ${total} 条检查点（旧刻度缺失）`;
+    if (state.marksTruncated) bar.title = t("timeline.marksTruncated", { total });
     else bar.removeAttribute("title");
   }
 }
@@ -337,7 +338,7 @@ async function jumpToMark(index) {
   const mark = (state.marks ?? [])[index];
   if (!mark) return;
   state.pinned = false;
-  $("btn-jump").hidden = isPinned($("messages"));
+  state.jumpDirection = "none";
   refreshJumpRow();
   const loaded = state.items[progress.entryIndex.get(mark.entryId)] ?? null;
   if (loaded) {
@@ -390,7 +391,7 @@ async function loadMarkNeighborhood(entryId) {
       loadMarks(id).catch(() => {});
       return false;
     }
-    showError(`跳转失败：${err.message}`);
+    showError(t("timeline.jumpFailed", { message: err.message }));
     return false;
   }
 }
@@ -407,7 +408,7 @@ async function jumpToOldest() {
   if (!id || state.historyLoadingOlder) return false;
   const plan = oldestJumpPlan(state.historyTotal);
   if (plan.mode !== "full") {
-    toast(`会话太长（${plan.total} 条），用「加载更早」分页翻到最早`);
+    toast(t("timeline.tooLongUsePaging", { total: plan.total }));
     return false;
   }
   state.historyLoadingOlder = true;
@@ -420,14 +421,15 @@ async function jumpToOldest() {
     // 不缩水守卫（reviewer P2）：服务端回空页/少了消息时（夹具误配、会话被压缩或分叉），
     // 不能用它把已经在手的内容整段替掉 —— 宁可维持现视图 + 告警。
     if (all.length < (state.historyRaw?.length ?? 0)) {
-      toast(`服务端返回的条数少于已载入（${all.length} < ${state.historyRaw.length}），保留当前视图`);
+      toast(t("timeline.fewerThanLoaded", { got: all.length, loaded: state.historyRaw.length }));
       return false;
     }
     if (!fullFetchAllowed(total)) {
-      toast(`会话太长（${total} 条），保留分页加载`);
+      toast(t("timeline.tooLongKeepPaging", { total }));
       return false;
     }
     state.pinned = false;
+    state.jumpDirection = "none"; // 显式跳转：重置方向（同 android jumpDirection = None）
     state.historyRaw = all;
     state.historyTotal = Math.max(total, all.length);
     state.historyNextBefore = hist?.nextBefore ?? oldestEntryId(all);
@@ -441,10 +443,10 @@ async function jumpToOldest() {
         forgetReadAnchor();
       });
     }
-    $("btn-jump").hidden = false;
+    refreshJumpRow();
     return true;
   } catch (err) {
-    showError(`跳到最早失败：${err.message}`);
+    showError(t("timeline.jumpOldestFailed", { message: err.message }));
     return false;
   } finally {
     state.historyLoadingOlder = false;
@@ -570,7 +572,7 @@ function renderUsageStats() {
   if (!rows.length) {
     const empty = document.createElement("p");
     empty.className = "hint small";
-    empty.textContent = state.sessionId ? "还没有用量数据（先发一条消息，或等本轮结束）" : "先打开一个会话";
+    empty.textContent = state.sessionId ? t("timeline.usageEmpty") : t("timeline.usageNoSession");
     box.append(empty);
     return;
   }
@@ -677,7 +679,7 @@ export async function loadOlderHistory() {
       await openSession(id);
       return;
     }
-    showError(`加载更早失败：${err.message}`);
+    showError(t("timeline.loadOlderFailed", { message: err.message }));
   } finally {
     state.historyLoadingOlder = false;
     renderHistoryMore();
@@ -707,7 +709,7 @@ export function renderHistoryMore() {
   if (btn) {
     btn.hidden = !more;
     btn.disabled = state.historyLoadingOlder;
-    btn.textContent = state.historyLoadingOlder ? "加载中…" : `加载更早（${loaded}/${state.historyTotal}）`;
+    btn.textContent = state.historyLoadingOlder ? t("common.loading") : t("timeline.loadOlderCount", { loaded, total: state.historyTotal });
   }
   // 「↑ 最早」只有一个入口，显隐判据是 `jumpOldestVisibility`（纯函数，见模型层）：
   // 还有更早 / 全量在手但还滚在正文里都显示，贴顶才隐藏（2026-12-13 用户报「点一次就消失」）。
@@ -748,7 +750,7 @@ export function restoreScrollAnchor(anchor) {
   let item = anchor.entryId ? state.items.find((it) => it.entryId === anchor.entryId) : null;
   if (!item) item = state.items[anchor.index] ?? null;
   if (!item?.el) {
-    console.warn("[pi-hub] prepend 锚点丢失（entryId/下标都没命中），跳过滚动恢复", anchor);
+    console.warn(t("dev.prependAnchorLost"), anchor);
     return;
   }
   const boxRect = box.getBoundingClientRect();
@@ -762,9 +764,7 @@ export function restoreScrollAnchor(anchor) {
 export function bindTimeline() {
   $("messages").addEventListener("scroll", () => {
     const box = $("messages");
-    // 贴底判定走 compose.isPinned（阈值 32，可 node 单测）。
-    // F8 修复（W-VERIFY）：流式 append 会让 scrollHeight 变长而 scrollTop 不动，
-    // 此刻 gap>32 不等于「用户上滑」——只有 scrollTop 真的变小才失跟，否则保持原状态。
+    // 贴底判定走 compose.isPinned（阈值 32）；F8：流式 append 让 scrollHeight 变长而 scrollTop 不动 ⇒ gap>32 不等于「用户上滑」。
     const top = box.scrollTop;
     const prev = state.lastScrollTop;
     // 复核 P2-2（安卓 `FollowGate` 口径）：「贴底」本身不是意图。旧写法 `if (isPinned(box)) pinned = true`
@@ -774,9 +774,9 @@ export function bindTimeline() {
     // 迁移规则见 `scroll-anchor.js#followGateTransition`（纯函数，矩阵在 test/web-model.mjs）：
     // 只有「用户主动往下滚 + 真贴底」才开闸；往上滚无条件失跟；被动 scroll（top 没动）不改状态。
     state.pinned = followGateTransition({ top, prev, atBottom: isPinned(box), pinned: state.pinned });
+    state.jumpDirection = jumpDirectionAfter(prev, top, state.jumpDirection);
     state.lastScrollTop = top;
-    $("btn-jump").hidden = state.pinned;
-    // 「↑ 最早」的显隐跟着滚动位置重算（合帧，不每帧写 DOM）：全量在手后滚下去也要回来
+    // 跳转双键按滚动方向重算（合帧，不每帧写 DOM，X18）；同帧的「收起本轮」由 run-fold 自己的 scroll 监听合帧重算
     scheduleJumpRow();
     // 窗口块只跟着 scroll 更新（合帧，不重建 DOM）
     scheduleProgress();

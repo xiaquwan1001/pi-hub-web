@@ -9,9 +9,11 @@
 
 import { $ } from "./state.js";
 import { endpointPath } from "./protocol-path.js";
+import { getLocale, t } from "./i18n.js";
+import { formatFileSize as formatFileSizeOf } from "./locale-format.js";
 
-/** 服务端回显里文档附件的尾注前缀（= 安卓 `ATTACHMENT_PATH_PREFIX`）。 */
-const PATH_PREFIX = "[附件]";
+/** 服务端回显里文档附件的尾注前缀（= 安卓 `ATTACHMENT_PATH_PREFIX`，线上协议标记不翻译）。 */
+const PATH_PREFIX = t("attachment.tag");
 /** 早期客户端乐观气泡拼的 `📎 name` 尾注前缀（现在只用于剥，不再拼）。 */
 const THUMB_PREFIX = "📎";
 /** 文本预览上限：超过就只给下载（面板里一次塞几 MB 文本会卡住主线程）。 */
@@ -43,11 +45,11 @@ function tailAttachmentOf(line) {
   const t = String(line ?? "").trim();
   if (t === THUMB_PREFIX || t.startsWith(`${THUMB_PREFIX} `)) {
     const name = t.slice(THUMB_PREFIX.length).trim();
-    return { name: name || "附件", path: null };
+    return { name: name || t("attachment.defaultName"), path: null };
   }
   if (t === PATH_PREFIX || t.startsWith(`${PATH_PREFIX} `)) {
     const path = t.slice(PATH_PREFIX.length).trim();
-    return { name: basenameOf(path) || "附件", path: path || null };
+    return { name: basenameOf(path) || t("attachment.defaultName"), path: path || null };
   }
   return null;
 }
@@ -97,23 +99,12 @@ export function attachmentKind(path) {
 /** `类型` 段：扩展名大写（无扩展名 → 「文件」）。 */
 export function attachmentTypeLabel(path) {
   const ext = extOf(path);
-  return ext ? ext.toUpperCase() : "文件";
+  return ext ? ext.toUpperCase() : t("attachment.typeFile");
 }
 
-/** `大小` 段：B / KB / MB / GB，保留一位小数（1 KB 以下按整数 B）。 */
+/** `大小` 段：B / KB / MB / GB，保留一位小数（1 KB 以下按整数 B）；排版走 `locale-format.js`。 */
 export function formatFileSize(bytes) {
-  if (bytes === null || bytes === undefined) return "";
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n < 0) return "";
-  if (n < 1024) return `${Math.round(n)} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = n / 1024;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i += 1;
-  }
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
+  return formatFileSizeOf(bytes, getLocale());
 }
 
 const KIND_GLYPH = { image: "🖼", text: "📄", code: "⌨", other: "📦" };
@@ -146,7 +137,7 @@ export function openDraftAttachment(att) {
 export function renderDraftAttachments(host, list, { onRemove }) {
   host.textContent = "";
   list.forEach((att, index) => {
-    const name = att?.name || basenameOf(att?.path) || "附件";
+    const name = att?.name || basenameOf(att?.path) || t("attachment.defaultName");
     const chip = document.createElement("span");
     chip.className = "chip attach-chip";
     chip.dataset.index = String(index);
@@ -154,7 +145,7 @@ export function renderDraftAttachments(host, list, { onRemove }) {
     open.type = "button";
     open.className = "chip-open";
     open.title = att?.path ?? name;
-    open.setAttribute("aria-label", `查看附件 ${name}`);
+    open.setAttribute("aria-label", t("attachment.viewAria", { name }));
     if (att?.src) {
       const thumb = document.createElement("img");
       thumb.src = att.src;
@@ -170,8 +161,8 @@ export function renderDraftAttachments(host, list, { onRemove }) {
     remove.type = "button";
     remove.className = "chip-remove";
     remove.textContent = "✕";
-    remove.title = "移除附件";
-    remove.setAttribute("aria-label", `移除附件 ${name}`);
+    remove.title = t("attachment.removeTitle");
+    remove.setAttribute("aria-label", t("attachment.removeAria", { name }));
     remove.addEventListener("click", () => onRemove(index));
     chip.append(open, remove);
     host.append(chip);
@@ -337,7 +328,7 @@ function downloadLink(path, name) {
   a.className = "attach-preview-download";
   a.href = fileUrl(path, { download: true });
   a.setAttribute("download", name || basenameOf(path));
-  a.textContent = "下载";
+  a.textContent = t("attachment.download");
   return a;
 }
 
@@ -354,15 +345,15 @@ export async function openAttachmentPreview(att) {
   const panel = $("attach-preview");
   const body = $("attach-preview-body");
   const title = $("attach-preview-title");
-  title.textContent = att.name || "附件";
+  title.textContent = att.name || t("attachment.defaultName");
   title.title = att.path ?? att.name ?? "";
   body.textContent = "";
   panel.hidden = false;
   if (!att.path) {
-    body.append(noteEl("这条附件只有文件名，没有可预览或下载的路径。"));
+    body.append(noteEl(t("attachment.noPath")));
     return;
   }
-  body.append(noteEl("读取中…"));
+  body.append(noteEl(t("common.reading")));
   const url = fileUrl(att.path);
   let status = 0;
   let ok = false;
@@ -382,29 +373,33 @@ export async function openAttachmentPreview(att) {
   if (status === 403) {
     // 服务端边界：`UPLOAD_DIR` 子树对 cookie 可用，会话 cwd 根只认主令牌/设备令牌（src/files.mjs）。
     // 下载走同一条路由、同一道身份边界 ⇒ 403 不仅不能预览，**也下载不了**（明确写出原因，不给假入口）。
-    body.append(noteEl("这类路径需要设备令牌，无法在网页预览或下载。"));
+    body.append(noteEl(t("attachment.needToken")));
     body.append(noteEl(att.path, "attach-preview-path"));
     return;
   }
   if (!ok) {
-    body.append(noteEl(`无法读取这个文件（HTTP ${status || "网络错误"}）。`));
+    body.append(noteEl(t("attachment.readFailedHttp", { status: status || t("attachment.networkError") })));
     return;
   }
   const kind = attachmentKind(att.path);
   if (kind !== "text" && kind !== "code") {
-    body.append(noteEl("无法预览（二进制文件）。"));
+    body.append(noteEl(t("attachment.binary")));
     body.append(downloadLink(att.path, att.name));
     return;
   }
   if (size !== null && size > PREVIEW_TEXT_MAX_BYTES) {
-    body.append(noteEl(`无法预览（文件 ${formatFileSize(size)}，超过 ${formatFileSize(PREVIEW_TEXT_MAX_BYTES)} 上限）。`));
+    body.append(
+      noteEl(
+        t("attachment.tooLarge", { size: formatFileSize(size), limit: formatFileSize(PREVIEW_TEXT_MAX_BYTES) }),
+      ),
+    );
     body.append(downloadLink(att.path, att.name));
     return;
   }
   try {
     const res = await fetch(url, { credentials: "same-origin" });
     if (!res.ok) {
-      body.append(noteEl(`无法读取这个文件（HTTP ${res.status}）。`));
+      body.append(noteEl(t("attachment.readFailedHttp", { status: res.status })));
       return;
     }
     const text = await res.text();
@@ -413,6 +408,6 @@ export async function openAttachmentPreview(att) {
     pre.textContent = text;
     body.append(pre);
   } catch {
-    body.append(noteEl("无法读取这个文件（网络错误）。"));
+    body.append(noteEl(t("attachment.readFailedNetwork")));
   }
 }

@@ -2,6 +2,9 @@
 // 拆自 web/model.js：这几块共用同一批「服务端响应 → 一条可读文案」的判断，抽出来后与历史渲染解耦，node 可直接单测。
 "use strict";
 
+import { t } from "./i18n.js";
+import { formatNumber } from "./locale-format.js";
+
 // ---------- 新手引导 / 自动更新检查（纯函数，node 可测） ----------
 
 /**
@@ -43,7 +46,7 @@ export function updateNoticeText(payload, { command = "npm i -g pi-hub-server@la
   if (!current || !latest) return null;
   const cmp = compareVersionText(current, latest);
   if (cmp === null || cmp >= 0) return null;
-  return `服务端有新版本 ${current} → ${latest}（升级：${command}，升级后重启 hub）`;
+  return t("modelUpdate.noticeText", { current, latest, command });
 }
 
 /**
@@ -63,7 +66,7 @@ export function updateBannerView(payload, { maxItems = 3 } = {}) {
     text,
     items,
     all,
-    moreLabel: `展开改了什么（${all.length} 条）`,
+    moreLabel: t("modelUpdate.moreLabel", { count: all.length }),
     notesVersion: notes?.version ?? null,
   };
 }
@@ -92,12 +95,16 @@ export function formatUptime(startedAt, now = Date.now()) {
   const ts = Date.parse(startedAt ?? "");
   if (!Number.isFinite(ts)) return "";
   const seconds = Math.max(0, Math.round((now - ts) / 1000));
-  if (seconds < 60) return `${seconds} 秒`;
+  if (seconds < 60) return t("modelUpdate.uptimeSeconds", { n: formatNumber(seconds) });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} 分钟`;
+  if (minutes < 60) return t("modelUpdate.uptimeMinutes", { n: formatNumber(minutes) });
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} 小时${minutes % 60 ? ` ${minutes % 60} 分钟` : ""}`;
-  return `${Math.floor(hours / 24)} 天${hours % 24 ? ` ${hours % 24} 小时` : ""}`;
+  if (hours < 48) {
+    const rest = minutes % 60 ? t("modelUpdate.uptimeHoursRest", { rest: formatNumber(minutes % 60) }) : "";
+    return t("modelUpdate.uptimeHours", { n: formatNumber(hours), rest });
+  }
+  const rest = hours % 24 ? t("modelUpdate.uptimeDaysRest", { rest: formatNumber(hours % 24) }) : "";
+  return t("modelUpdate.uptimeDays", { n: formatNumber(Math.floor(hours / 24)), rest });
 }
 
 /**
@@ -108,15 +115,16 @@ export function firstRunGuide(reach) {
   const usable = (reach?.candidates ?? []).filter((c) => c.usable);
   const phoneUrls = usable.filter((c) => c.mode !== "loopback").map((c) => c.url);
   const loopbackUrl = usable.find((c) => c.mode === "loopback")?.url ?? `http://127.0.0.1:${reach?.port ?? 6768}`;
+  const separator = t("modelUpdate.orSeparator");
   const lines = [
-    `① 这台电脑上：浏览器直接开 ${loopbackUrl}，令牌用主机上的 \`pi-hub token\``,
+    t("modelUpdate.guideLocal", { url: loopbackUrl }),
     phoneUrls.length
-      ? `② 手机上：App 里填 ${phoneUrls.join(" 或 ")}；配对码在主机上跑 \`pi-hub token --pair\``
-      : `② 手机上：现在只监听回环 —— 最快两步是 USB 数据线（adb reverse）或 Tailscale（tailscale serve --bg ${loopbackUrl}），详见教程 §1/§3`,
-    "③ 外网也要用：Tailscale（内网）或 tailscale funnel（公网 HTTPS），见教程 §3/§5",
+      ? t("modelUpdate.guidePhone", { urls: phoneUrls.join(separator) })
+      : t("modelUpdate.guidePhoneLoopback", { url: loopbackUrl }),
+    t("modelUpdate.guideRemote"),
   ];
   return {
-    title: "第一次用 pi hub？从易到难挑一条接法",
+    title: t("modelUpdate.guideTitle"),
     lines,
     tutorialUrl: "/tutorial.html",
     firstRun: reach?.firstRun !== false,
@@ -239,16 +247,16 @@ export function slashCompletionAt(text, caret, commands = []) {
 
 /** 候选右侧的来源文案（builtin 是「内置」，其余沿用服务端 source）。 */
 export function slashSourceLabel(source) {
-  if (source === "builtin") return "内置";
+  if (source === "builtin") return t("modelUpdate.slashBuiltin");
   return source ?? "";
 }
 
 /** `/help` 的本地渲染（命令表来自 localStorage 缓存，不发请求）。 */
 export function nativeHelpText(commands = []) {
   const rows = (commands ?? []).filter((c) => c?.source === "builtin" && c.supported !== false);
-  if (!rows.length) return "服务端没有返回内置命令表，请升级 pi-hub";
+  if (!rows.length) return t("modelUpdate.helpMissing");
   return [
-    "内置命令（输入框里打 / 也能补全）：",
+    t("modelUpdate.helpHeader"),
     ...rows.map((c) => `${c.usage || `/${c.name}`} — ${c.description ?? ""}`.trim()),
   ].join("\n");
 }
@@ -261,10 +269,11 @@ export function nativeHelpText(commands = []) {
  * 安卓 `NativeSlash.nativeModelListText` 同口径。
  */
 export function nativeModelListText(message, list, { maxItems = 4 } = {}) {
-  const head = String(message ?? "").trim() || "当前会话还没选模型";
+  const head = String(message ?? "").trim() || t("modelUpdate.noModelSelected");
   const items = (Array.isArray(list) ? list : []).map((v) => String(v ?? "").trim()).filter(Boolean);
   if (!items.length) return head;
   const cap = Number.isFinite(maxItems) && maxItems > 0 ? Math.floor(maxItems) : items.length;
-  const shown = items.slice(0, cap).join("、");
-  return `${head}；可用 ${items.length} 个：${shown}${items.length > cap ? "…" : ""}`;
+  const shown = items.slice(0, cap).join(t("modelUpdate.listSeparator"));
+  const more = items.length > cap ? "…" : "";
+  return t("modelUpdate.modelList", { head, count: items.length, shown, more });
 }

@@ -2,8 +2,25 @@
 // 为什么单独一个叶子模块：真源是安卓 `Ui.kt#statusBadge()` + `newestIdsByWorkspace()`，
 // 这组口径既要给抽屉渲染用、又要在 node 里单测（`test/web-model.mjs`）；`model.js` 已顶到
 // 800 行模块门（`test/web-modules.mjs` S2），按「超了就拆域叶子模块」的口径搬出来。
-// 不 import 任何东西：纯函数，浏览器与 node 都能直接跑。
+// 只依赖纯叶子 `i18n.js`（两张数据键表）：浏览器与 node 都能直接跑。
 "use strict";
+
+import { onLocaleChange, t } from "./i18n.js";
+
+// ---------- peek：会话能不能实时（owner 指针语义；文案与 model.js#peekState 同源） ----------
+
+/** 另一处打开（owner 指针 `mode:"viewer"`）时的输入区提示：只读，发送即接管。
+ * 导出的 `let` 是活绑定：`onLocaleChange` 时刷新（引用方读到当前 locale 的文案）。 */
+export let PEEK_NOTE_VIEWER = t("model.peekViewer");
+/** 桌面正在写（活 `mode:"owner"` 指针、hub 还没 attach）：**能实时跟随**（attach 零 spawn），但本端不是写者。 */
+export let PEEK_NOTE_DESKTOP = t("model.peekDesktop");
+/** 进程没运行时的提示：这条消息发出去会把 pi 拉起来（不是接管别人的）。 */
+export let PEEK_NOTE_IDLE = t("model.peekIdle");
+onLocaleChange(() => {
+  PEEK_NOTE_VIEWER = t("model.peekViewer");
+  PEEK_NOTE_DESKTOP = t("model.peekDesktop");
+  PEEK_NOTE_IDLE = t("model.peekIdle");
+});
 
 /**
  * 抽屉会话行的状态标记（网页版的「进行中 / 完成未读」）：
@@ -73,14 +90,14 @@ export function liveLivenessOf(row) {
  * @returns {string}
  */
 export function sessionBadgeText(row, { streaming = false, time = "" } = {}) {
-  if (streaming) return "生成中";
+  if (streaming) return t("modelStatus.generating");
   if (row?.live) {
     const liveness = liveLivenessOf(row);
-    if (liveness === "active") return "生成中";
-    if (liveness === "parked") return "待唤醒";
-    return "运行中";
+    if (liveness === "active") return t("modelStatus.generating");
+    if (liveness === "parked") return t("modelStatus.parked");
+    return t("modelStatus.running");
   }
-  if (row?.inactive === true) return "不活跃";
+  if (row?.inactive === true) return t("modelStatus.inactive");
   return time ?? "";
 }
 

@@ -16,6 +16,7 @@
 
 import { $, state } from "./state.js";
 import { isPinned } from "./compose.js";
+import { t } from "./i18n.js";
 
 /** 纠正阈值（px）：漂移在这之内算亚像素舍入，不写 `scrollTop`（与 `timeline.js#restoreScrollAnchor` 同口径）。 */
 export const ANCHOR_DRIFT_PX = 0.5;
@@ -363,7 +364,7 @@ export function noteFoldBefore(el, box = $("messages")) {
       foldTimer = null;
       if (!foldBatch) return;
       try {
-        console.warn(`[scroll-anchor] fold batch timeout (>${FOLD_BATCH_TIMEOUT_MS}ms)，放弃补偿并恢复阅读锚`);
+        console.warn(t("dev.scrollAnchorFoldTimeout", { ms: FOLD_BATCH_TIMEOUT_MS }));
       } catch {}
       forgetFoldBatch();
     }, FOLD_BATCH_TIMEOUT_MS);

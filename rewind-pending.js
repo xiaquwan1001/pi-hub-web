@@ -7,11 +7,17 @@
 // 这一层是叶子：只放纯函数与文案（`test/web-rewind.mjs` 可直接 node 单测）；DOM 与网络在 `inline-edit.js`。
 "use strict";
 
+import { onLocaleChange, t } from "./i18n.js";
+
 /**
  * 流式中拒绝进入/提交行内编辑的文案（与旧守卫一字不差；web-ui / web-rewind 钉着这句）。
  * 生成中 `/tree` 会与正在跑的这一轮抢同一会话，所以只提示不动手。
+ * 导出的 `let` 是活绑定：语言切换时由 `onLocaleChange` 刷新（引用方读到当前 locale）。
  */
-export const REWIND_BUSY_HINT = "正在生成，先停止或等这一轮结束再回滚";
+export let REWIND_BUSY_HINT = t("inline.busyHint");
+onLocaleChange(() => {
+  REWIND_BUSY_HINT = t("inline.busyHint");
+});
 
 /**
  * 在渲染项里按 `entryId` 找回那条 user 提问（发送时回滚的锚点来源）。

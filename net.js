@@ -346,19 +346,19 @@ export function connectStream() {
         replayFrames = [];
         consumeReplayFrames(frames);
       },
-      onGap: () => toast("连接断档，正在重新加载历史"),
+      onGap: () => toast(t("net.gapReloading")),
       onReload: () => { reloadAfterGap(id); },
       onState: (phase) => {
         if (phase === "open") {
           state.streamUp = true;
           stopLease();
-          setConn("", "已连接");
+          setConn("", t("net.connected"));
         } else if (phase === "down") {
           state.streamUp = false;
-          setConn("off", "连接断开，正在重连…");
+          setConn("off", t("net.disconnected"));
           startLease(id);
         } else {
-          setConn("busy", "连接中");
+          setConn("busy", t("net.connecting"));
         }
       },
     },
@@ -420,7 +420,7 @@ async function reloadAfterGap(id) {
     renderHistoryPreservingLive();
     saveHistoryCache(id, state.historyRaw);
   } catch (err) {
-    showError(`历史重载失败：${err.message}`);
+    showError(t("net.historyReloadFailed", { message: err.message }));
   }
 }
 
@@ -514,15 +514,15 @@ export async function login(event) {
     $("login-error").hidden = true;
     await start();
   } catch (err) {
-    if (err.status === 429) showLogin("尝试太频繁，等一分钟再试");
+    if (err.status === 429) showLogin(t("net.tooManyAttempts"));
     else if (err.code === "bad_totp") {
       $("login-totp-wrap").hidden = false;
       $("login-totp").focus();
       showLogin(t("error.bad_totp"));
       return;
-    } else if (err.status === 410) showLogin("一次性码已过期或已用过，请在主机上重新生成");
-    else if (err.status === 401) showLogin("令牌错误");
-    else showLogin(`登录失败：${err.message}`);
+    } else if (err.status === 410) showLogin(t("app.oneTimeCodeExpired"));
+    else if (err.status === 401) showLogin(t("net.badToken"));
+    else showLogin(t("net.loginFailed", { message: err.message }));
   } finally {
     button.disabled = false;
   }

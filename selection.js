@@ -17,6 +17,7 @@ import { normalizeWorkspacePath } from "./model.js";
 import { draftStorageKey } from "./compose.js";
 import { dropDraftAttachments } from "./composer.js";
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 import {
   buildSessionShareMarkdown,
   buildTurnShareMarkdown,
@@ -74,7 +75,7 @@ export function selectAllSessions() {
   const rows = needle ? state.sessions.filter((row) => searchRowMatches(row, needle)) : state.sessions;
   const ids = sessionIdsInGroup(rows, state.sessionSelectionCwd);
   if (!ids.length) {
-    toast("当前组没有会话");
+    toast(t("selection.groupEmpty"));
     return;
   }
   state.sessionSelection = true;
@@ -87,12 +88,12 @@ export function selectAllSessions() {
 export async function deleteSelectedSessions() {
   const ids = [...state.selectedSessionIds];
   if (!ids.length) {
-    toast("还没有选中会话");
+    toast(t("selection.nothingSelected"));
     return;
   }
-  const ok = window.confirm(`删除选中的 ${ids.length} 个会话？\n\n会话文件会从电脑上永久删除，不可恢复。`);
+  const ok = window.confirm(t("selection.deleteConfirm", { count: ids.length }));
   if (!ok) return;
-  toast(`正在删除 ${ids.length} 个会话…`);
+  toast(t("selection.deleting", { count: ids.length }));
   const deleted = new Set();
   let failed = 0;
   for (const id of ids) {
@@ -117,8 +118,8 @@ export async function deleteSelectedSessions() {
   syncSelectionUi();
   toast(
     failed
-      ? `已删除 ${deleted.size} 个会话，${failed} 个失败（可能被其它进程持锁）`
-      : `已删除 ${deleted.size} 个会话`,
+      ? t("selection.deletedSomeFailed", { done: deleted.size, failed })
+      : t("selection.deleted", { done: deleted.size }),
   );
 }
 
@@ -126,11 +127,11 @@ export async function deleteSelectedSessions() {
 export async function shareSelectedSessions() {
   const ids = [...state.selectedSessionIds];
   if (!ids.length) {
-    toast("还没有选中会话");
+    toast(t("selection.nothingSelected"));
     return;
   }
   const picked = state.sessions.filter((row) => ids.includes(row?.id));
-  toast(`正在生成 ${picked.length} 个会话的分享内容…`);
+  toast(t("selection.buildingShare", { count: picked.length }));
   const entries = [];
   for (const row of picked) {
     const entry = {
@@ -186,7 +187,7 @@ export function toggleTurnSelection(item) {
 export function selectAllTurns() {
   const keys = buildTurns(state.items).map((turn) => turn.key);
   if (!keys.length) {
-    toast("当前会话还没有可选的轮次");
+    toast(t("selection.noTurns"));
     return;
   }
   state.turnSelection = true;
@@ -225,7 +226,7 @@ export function syncTurnSelectionMarks() {
 export function shareSelectedTurns() {
   const keys = state.selectedTurnKeys;
   if (!state.turnSelection || !keys.size) {
-    toast("还没有选中轮次");
+    toast(t("selection.noTurnSelected"));
     return;
   }
   const title = turnShareTitle($("session-title")?.textContent ?? state.session?.name ?? "");
@@ -240,7 +241,7 @@ export function syncSelectionUi() {
   const sessionBar = $("session-selection-bar");
   if (sessionBar) sessionBar.hidden = sessionCount === 0;
   const sessionLabel = $("session-selection-count");
-  if (sessionLabel) sessionLabel.textContent = `已选 ${sessionCount}`;
+  if (sessionLabel) sessionLabel.textContent = t("selection.selectedSessions", { count: sessionCount });
   for (const id of ["btn-session-share-selected", "btn-session-delete-selected"]) {
     const btn = $(id);
     if (btn) btn.disabled = sessionCount === 0;
@@ -249,7 +250,7 @@ export function syncSelectionUi() {
   const turnBar = $("turn-selection-bar");
   if (turnBar) turnBar.hidden = turnCount === 0;
   const turnLabel = $("turn-selection-count");
-  if (turnLabel) turnLabel.textContent = `已选 ${turnCount} 轮`;
+  if (turnLabel) turnLabel.textContent = t("selection.selectedTurns", { count: turnCount });
   const turnShare = $("btn-turn-share-selected");
   if (turnShare) turnShare.disabled = turnCount === 0;
 }
@@ -296,10 +297,10 @@ export function bindSelection() {
   on("btn-session-select-all", () => selectAllSessions());
   on("btn-session-select-cancel", () => cancelSessionSelection());
   on("btn-session-share-selected", () => {
-    shareSelectedSessions().catch((err) => showError(`生成分享内容失败：${err.message}`));
+    shareSelectedSessions().catch((err) => showError(t("selection.shareFailed", { message: err.message })));
   });
   on("btn-session-delete-selected", () => {
-    deleteSelectedSessions().catch((err) => showError(`删除失败：${err.message}`));
+    deleteSelectedSessions().catch((err) => showError(t("actions.deleteFailed", { message: err.message })));
   });
   on("btn-turn-select-all", () => selectAllTurns());
   on("btn-turn-select-cancel", () => cancelTurnSelection());
@@ -307,9 +308,9 @@ export function bindSelection() {
   on("share-preview-copy", async () => {
     try {
       await navigator.clipboard.writeText(sharePreviewText);
-      toast("已复制");
+      toast(t("selection.copied"));
     } catch {
-      toast("复制失败（浏览器不允许）");
+      toast(t("dialogs.copyFailed"));
     }
   });
   on("share-preview-download", () => downloadShareMarkdown());

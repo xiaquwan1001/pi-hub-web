@@ -5,12 +5,41 @@
 //   - 占位符统一 `{name}`；`tOr` 供「服务端 err.message 直出」兜底（缺键返回 fallback 而不是 key）。
 //   - 本模块顶层不碰 DOM/window（node 单测可直接 import）；默认生效 locale = zh-CN（浏览器 boot 时由
 //     panels.applyLocale() 按本地偏好/系统语言落定，避免模块求值期的隐式差异）。
-import { STORE_KEYS, store } from "./state.js";
-import { LOCALE_MODES, normalizeLocaleMode, resolveLocale } from "./model-view.js";
+// 叶子约束（suite-decouple-ui-i18n-r1 G2 / web-modules S3 无环）：本模块只 import 两张纯数据键表，
+// 不 import `state.js` / `model-view.js`——语言档位解析规则住在这里，`model-view.js` 反向再导出同一份。
 import { ZH_CN } from "./i18n.zh-CN.js";
 import { EN } from "./i18n.en.js";
 
-export { LOCALE_MODES, normalizeLocaleMode, resolveLocale };
+/** 语言档位（i18n-r1 §6.2 / dispatch-r15 §0.1）：follow（跟随系统）/ zh-CN / en；坏值退回 follow。 */
+export const LOCALE_MODES = ["follow", "zh-CN", "en"];
+export function normalizeLocaleMode(mode) {
+  return mode === "zh-CN" || mode === "en" ? mode : "follow";
+}
+/**
+ * 档位 + 系统语言列表 → 生效 locale（`"zh-CN" | "en"`）：
+ * 显式档位直接返回；follow 取首个语言子标签 `zh*` → zh-CN，其余（含空/坏值）一律 en。
+ */
+export function resolveLocale(mode, systemLanguages = []) {
+  const normalized = normalizeLocaleMode(mode);
+  if (normalized !== "follow") return normalized;
+  const list = Array.isArray(systemLanguages) ? systemLanguages : systemLanguages ? [systemLanguages] : [];
+  const first = String(list[0] ?? "").trim().toLowerCase();
+  return first === "zh" || first.startsWith("zh-") || first.startsWith("zh_") ? "zh-CN" : "en";
+}
+
+/** 持久化键：与 `state.js#STORE_KEYS.locale` 同一字面量（叶子模块不能 import state.js，门 `web-i18n` 钉住同值）。 */
+const LOCALE_KEY = "pihub.locale";
+
+/** localStorage 读写（隐私模式不可写时静默降级，口径同 `state.js#store`）。 */
+function storeLocale(value) {
+  try {
+    if (value === undefined) return localStorage.getItem(LOCALE_KEY);
+    localStorage.setItem(LOCALE_KEY, value);
+  } catch {
+    // 隐私模式下 localStorage 可能不可写：语言偏好丢失不算错误
+  }
+  return null;
+}
 
 /** 键表：两表键集合由 `check-i18n.mjs --web` 强制相等。 */
 const TABLES = { "zh-CN": ZH_CN, en: EN };
@@ -31,6 +60,11 @@ export function getLocale() {
 /** 当前档位（"follow" | "zh-CN" | "en"）。 */
 export function getLocaleMode() {
   return currentMode;
+}
+
+/** 读回持久化的语言档位（缺省/坏值/隐私模式读不到 → follow）。离线教程页 `tutorial.js` 用它落首屏。 */
+export function storedLocaleMode() {
+  return normalizeLocaleMode(storeLocale() ?? "follow");
 }
 
 /** 至今查不到键的清单（供测试/诊断；返回副本）。 */
@@ -82,7 +116,7 @@ function syncManifestLang(locale) {
 export function setLocale(mode, opts = {}) {
   const { persist = true, systemLanguages: langs = null } = opts;
   const normalized = normalizeLocaleMode(mode);
-  if (persist) store(STORE_KEYS.locale, normalized);
+  if (persist) storeLocale(normalized);
   currentMode = normalized;
   currentLocale = resolveLocale(normalized, langs ?? systemLanguages());
   syncHtmlLang(currentLocale);

@@ -673,7 +673,7 @@ export function bindPanels() {
   $("update-banner-more").addEventListener("click", () => {
     const full = $("update-banner-all");
     full.hidden = !full.hidden;
-    $("update-banner-more").textContent = full.hidden ? "展开改了什么" : "收起";
+    $("update-banner-more").textContent = full.hidden ? t("panels.expandChanges") : t("panels.collapse");
   });
   $("first-run-close").addEventListener("click", dismissFirstRun);
   // 槽位徽标 = 活跃会话清单（哪几个活着），清单底部再给「调整上限」一个低频入口

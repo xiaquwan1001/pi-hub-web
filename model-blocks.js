@@ -3,6 +3,7 @@
 "use strict";
 
 import { rawEntryId } from "./model-view.js";
+import { t } from "./i18n.js";
 
 /**
  * 块序的稳定排序：`index`（`content[]` 下标）升序，同 `index` 按 `seq`（到达序）升序。
@@ -81,7 +82,7 @@ export function processGroupCounts(group) {
  */
 export function processGroupLabel(group) {
   const { thinking, tools } = processGroupCounts(group);
-  return `过程 · 思考 ${thinking} 轮、调用工具 ${tools} 次`;
+  return t("modelBlocks.processLabel", { thinking, tools });
 }
 
 /**

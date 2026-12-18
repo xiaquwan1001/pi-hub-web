@@ -3,16 +3,19 @@
 import { $, state } from "./state.js";
 import { api, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
+import { t } from "./i18n.js";
 
-// 扩展对话框的兜底占位符：服务端（扩展）给了 ev.placeholder 就用它的；没给才用统一默认文案。
-const UI_PLACEHOLDER_DEFAULT = { input: "输入…", editor: "输入多行文本…" };
+/** 扩展对话框的兜底占位符：服务端（扩展）给了 ev.placeholder 就用它的；没给才用统一默认文案。 */
+function uiPlaceholderDefault(kind) {
+  return t(kind === "editor" ? "uiRequest.placeholderEditor" : "uiRequest.placeholderInput");
+}
 
 export function renderUiRequest(ev) {
   const box = $("ui-requests");
   const wrap = document.createElement("div");
   wrap.className = "ui-request";
   const title = document.createElement("div");
-  title.textContent = ev.title || ev.message || "需要你的确认";
+  title.textContent = ev.title || ev.message || t("uiRequest.confirmNeeded");
   wrap.append(title);
   const row = document.createElement("div");
   row.className = "row";
@@ -22,7 +25,7 @@ export function renderUiRequest(ev) {
       wrap.remove();
       if (!box.children.length) box.hidden = true;
     } catch (err) {
-      toast(`回答失败：${err.message}`);
+      toast(t("uiRequest.answerFailed", { message: err.message }));
     }
   };
   const button = (label, payload, cls = "btn") => {
@@ -40,8 +43,8 @@ export function renderUiRequest(ev) {
       button(typeof option === "string" ? option : (option.label ?? String(value)), { value: String(value) });
     }
   } else if (ev.method === "confirm") {
-    button("确定", { confirmed: true }, "btn primary");
-    button("取消", { confirmed: false });
+    button(t("uiRequest.ok"), { confirmed: true }, "btn primary");
+    button(t("common.cancel"), { confirmed: false });
   } else {
     // `editor` 是多行语义（pi 的 editor 请求），必须用 textarea；`input` 仍是单行。
     // 两者都优先用服务端给的 placeholder / prefill，只有 placeholder 缺省时才回退到统一文案。
@@ -49,13 +52,13 @@ export function renderUiRequest(ev) {
     const input = document.createElement(multiline ? "textarea" : "input");
     if (multiline) input.rows = 8;
     else input.type = "text";
-    input.placeholder = ev.placeholder || (multiline ? UI_PLACEHOLDER_DEFAULT.editor : UI_PLACEHOLDER_DEFAULT.input);
+    input.placeholder = ev.placeholder || uiPlaceholderDefault(multiline ? "editor" : "input");
     input.value = ev.prefill ?? "";
     row.append(input);
-    button("提交", null, "btn primary");
+    button(t("uiRequest.submit"), null, "btn primary");
     row.lastChild.addEventListener("click", () => answer({ value: input.value }));
   }
-  button("取消", { cancelled: true });
+  button(t("common.cancel"), { cancelled: true });
   wrap.append(row);
   box.hidden = false;
   box.append(wrap);

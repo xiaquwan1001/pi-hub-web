@@ -9,6 +9,8 @@ import { formatContextWindow, formatDuration, formatTokens, formatTurnSeconds } 
 import { endpointPath } from "./protocol-path.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
 import { t } from "./i18n.js";
+import { PEEK_NOTE_DESKTOP, PEEK_NOTE_IDLE, PEEK_NOTE_VIEWER } from "./model-status.js";
+import { formatCost, formatDecimal, formatPercent } from "./locale-format.js";
 
 /**
  * 每轮用量行（W4/R4）：`turn_end.usage` 的真实字段是
@@ -32,15 +34,15 @@ export function turnUsageText(usage, { durationMs = null, contextWindow = null }
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const prompt = num(usage.input) + num(usage.cacheRead) + num(usage.cacheWrite);
   if (prompt > 0) {
-    parts.push(`缓存命中 ${((num(usage.cacheRead) / prompt) * 100).toFixed(1)}%`);
+    parts.push(t("modelFormat.turnCacheHit", { hit: formatPercent(num(usage.cacheRead) / prompt, 1) }));
     const win = formatContextWindow(contextWindow);
-    parts.push(`本轮上下文 ${formatTokens(prompt)}${win ? `/${win}` : ""}`);
+    parts.push(t("modelFormat.turnContext", { tokens: `${formatTokens(prompt)}${win ? `/${win}` : ""}` }));
   }
   const output = num(usage.output);
   const ms = Number(durationMs);
-  if (output > 0 && Number.isFinite(ms) && ms > 0) parts.push(`速率 ${(output / (ms / 1000)).toFixed(1)} tok/s`);
+  if (output > 0 && Number.isFinite(ms) && ms > 0) parts.push(t("modelFormat.usageRate", { rate: formatDecimal(output / (ms / 1000), 1) }));
   const cost = typeof usage.cost === "number" ? usage.cost : num(usage.cost?.total);
-  if (cost > 0) parts.push(`$${cost.toFixed(3)}`);
+  if (cost > 0) parts.push(formatCost(cost, 3));
   return parts.join(" · ");
 }
 
@@ -64,18 +66,18 @@ export function turnModelLabel(model, previousModel) {
 export function statsUsageRows(stats) {
   const rows = [];
   const ctx = stats?.contextUsage ?? null;
-  if (ctx && Number.isFinite(ctx.percent)) rows.push(["上下文占用", `${Math.round(ctx.percent)}%`]);
+  if (ctx && Number.isFinite(ctx.percent)) rows.push([t("modelFormat.rowContextUsage"), formatPercent(ctx.percent / 100, 0)]);
   const ctxTokens = Number.isFinite(ctx?.tokens) ? ctx.tokens : stats?.tokens?.total;
-  if (Number.isFinite(ctxTokens)) rows.push(["上下文 tokens", formatTokens(ctxTokens)]);
-  if (Number.isFinite(ctx?.contextWindow)) rows.push(["上下文窗口", formatTokens(ctx.contextWindow)]);
+  if (Number.isFinite(ctxTokens)) rows.push([t("modelFormat.rowContextTokens"), formatTokens(ctxTokens)]);
+  if (Number.isFinite(ctx?.contextWindow)) rows.push([t("modelFormat.rowContextWindow"), formatTokens(ctx.contextWindow)]);
   const rate = Number(stats?.tokensPerSecond);
-  if (Number.isFinite(rate) && rate > 0) rows.push(["速率", `${rate.toFixed(1)} tok/s`]);
+  if (Number.isFinite(rate) && rate > 0) rows.push([t("modelFormat.rowRate"), t("modelFormat.rateValue", { rate: formatDecimal(rate, 1) })]);
   const hit = Number(stats?.cacheHitRate);
-  if (Number.isFinite(hit) && hit >= 0) rows.push(["缓存命中", `${(hit * 100).toFixed(1)}%`]);
+  if (Number.isFinite(hit) && hit >= 0) rows.push([t("modelFormat.rowCacheHit"), formatPercent(hit, 1)]);
   const cost = Number(stats?.cost);
-  if (Number.isFinite(cost) && cost > 0) rows.push(["累计成本", `$${cost.toFixed(3)}`]);
-  if (Number.isFinite(stats?.tokens?.total)) rows.push(["累计 tokens", formatTokens(stats.tokens.total)]);
-  if (Number.isFinite(stats?.totalMessages)) rows.push(["消息条数", String(stats.totalMessages)]);
+  if (Number.isFinite(cost) && cost > 0) rows.push([t("modelFormat.rowCost"), formatCost(cost, 3)]);
+  if (Number.isFinite(stats?.tokens?.total)) rows.push([t("modelFormat.rowTokensTotal"), formatTokens(stats.tokens.total)]);
+  if (Number.isFinite(stats?.totalMessages)) rows.push([t("modelFormat.rowMessageCount"), String(stats.totalMessages)]);
   return rows;
 }
 
@@ -398,7 +400,7 @@ export function progressPreviewText(text, maxChars = PROGRESS_PREVIEW_MAX_CHARS)
     .split("\n")
     .map((s) => s.trim())
     .find((s) => s.length > 0);
-  if (!line) return "（附件）";
+  if (!line) return t("model.progressAttachmentOnly");
   return line.length > maxChars ? `${line.slice(0, maxChars)}…` : line;
 }
 
@@ -419,11 +421,11 @@ export function progressHitTest(clientX, rightPx, hitWidthPx = PROGRESS_HIT_WIDT
 // 三层：抽屉行徽标（`lineageBadge`）/ 会话头部面包屑（`lineageCrumbs`）/ 新会话插入（`insertSessionRow`）。
 // 全部是纯函数（`test/web-model.mjs` 直接 import 夹子行），DOM 与点击在 `web/app.js`。
 
-/** `kind`/`relation` 的展示文案（两处共用一套，不各写一份）。 */
-export const LINEAGE_BADGE_TEXT = {
-  handoff: { glyph: "⇄", parent: "交棒自", children: "交棒给" },
-  fork: { glyph: "⑂", parent: "派生自", children: "派生出" },
-};
+/** `kind`/`relation` 的展示文案（两处共用一套，不各写一份）；每次调用取当前 locale（键表 `model.lineage*`）。 */
+export function lineageBadgeText() {
+  const pair = (from, to) => ({ glyph: "", parent: t(`model.lineage${from}`), children: t(`model.lineage${to}`) });
+  return { handoff: { ...pair("HandoffFrom", "HandoffTo"), glyph: "⇄" }, fork: { ...pair("ForkFrom", "ForkTo"), glyph: "⑂" } };
+}
 
 /** 徽标里的会话短 id 长度（与抽屉里「没有标题时用 id 前 8 位」同一口径）。 */
 export const SHORT_ID_LEN = 8;
@@ -462,11 +464,12 @@ export function lineageBadge(lineage, { childRelationOf = null } = {}) {
   const parentId = typeof lineage.parentId === "string" && lineage.parentId ? lineage.parentId : null;
   const childIds = (Array.isArray(lineage.childIds) ? lineage.childIds : []).filter((id) => typeof id === "string" && id);
   if (!parentId && !childIds.length) return null;
-  const own = LINEAGE_BADGE_TEXT[lineage.relation] ? lineage.relation : null;
+  const badges = lineageBadgeText();
+  const own = badges[lineage.relation] ? lineage.relation : null;
   const parent = parentId
     ? (() => {
         const relation = own ?? "fork";
-        const meta = LINEAGE_BADGE_TEXT[relation];
+        const meta = badges[relation];
         const short = shortSessionId(parentId);
         const tui = lineage.source === "pi";
         return { relation, glyph: meta.glyph, id: parentId, short, tui, text: `${meta.glyph} ${meta.parent} ${short}${tui ? LINEAGE_TUI_MARK : ""}` };
@@ -475,7 +478,7 @@ export function lineageBadge(lineage, { childRelationOf = null } = {}) {
   const children = childIds.length
     ? (() => {
         const relation = own ?? childRelationOf?.(childIds[0]) ?? "fork";
-        const meta = LINEAGE_BADGE_TEXT[relation] ?? LINEAGE_BADGE_TEXT.fork;
+        const meta = badges[relation] ?? badges.fork;
         return { relation, glyph: meta.glyph, ids: childIds, count: childIds.length, text: `${meta.glyph} ${meta.children} ${childIds.length}` };
       })()
     : null;
@@ -489,7 +492,7 @@ export const LINEAGE_CHILD_SHOW_MAX = 5;
 export function lineageChildRestText(shown, total) {
   const n = Math.max(0, Math.min(Number(shown) || 0, Number(total) || 0));
   const rest = (Number(total) || 0) - n;
-  return rest > 0 ? `还有 ${rest} 个` : "";
+  return rest > 0 ? t("model.lineageChildRest", { rest }) : "";
 }
 
 /**
@@ -574,12 +577,7 @@ export function handoffToastVisible(evRow, observedCwd) {
 
 // ---------- peek：这会话能不能实时（peek-mode-r1） ----------
 
-/** 另一处打开（owner 指针 `mode:"viewer"`）时的输入区提示：只读，发送即接管。 */
-export const PEEK_NOTE_VIEWER = "只读（另一处打开）· 发送即接管";
-/** 桌面正在写（活 `mode:"owner"` 指针、hub 还没 attach）：**能实时跟随**（attach 零 spawn），但本端不是写者。 */
-export const PEEK_NOTE_DESKTOP = "桌面正在写 · 实时跟随（只读）";
-/** 进程没运行时的提示：这条消息发出去会把 pi 拉起来（不是接管别人的）。 */
-export const PEEK_NOTE_IDLE = "未运行 · 发送即启动";
+// 三条 peek 提示文案在叶子 `model-status.js`（那里也有它们的 locale 活绑定），这里只转出与消费。
 
 /**
  * `GET /v1/sessions/:id` 详情 → 「能不能连 `/events`」的结论（peek-mode-r1 纯函数）。
@@ -755,7 +753,8 @@ export {
   olderSessionsQuery,
   mergeSessionPages,
   hasOlderSessions,
-  jumpOldestVisibility,
+  jumpDirectionAfter,
+  jumpControlsVisibility,
   collapseRunVisibility,
   lastTurnItems,
   rawEntryId,
@@ -790,7 +789,8 @@ export {
   nativeHelpText,
   nativeModelListText,
 } from "./model-update.js";
-export { LIVENESS_STATES, liveLivenessOf, rowIsBusy, sessionBadgeText, sessionIndicator, newestUnreadIdsByWorkspace } from "./model-status.js";
+export { LIVENESS_STATES, liveLivenessOf, rowIsBusy, sessionBadgeText, sessionIndicator, newestUnreadIdsByWorkspace,
+  PEEK_NOTE_VIEWER, PEEK_NOTE_DESKTOP, PEEK_NOTE_IDLE } from "./model-status.js";
 // dispatch-r7 W1：`session_deleted` 帧的摘行口径（`model.js` 已顶 800 行门，实现搬进叶子模块）。
 export { SESSION_DELETED_NOTE, removeSessionRow } from "./model-delete.js";
 export {

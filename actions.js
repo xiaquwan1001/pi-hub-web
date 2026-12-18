@@ -75,17 +75,17 @@ function forkAnchorFor(item) {
   const anchored = forkAnchorItemFor(item);
   if (anchored?.entryId) return { entryId: anchored.entryId };
   if (!anchored) {
-    toast("这条回答之前没有用户消息，无法分叉");
+    toast(t("actions.forkNoUserMessage"));
     return null;
   }
   // `userIndex` 是窗口内计数：历史没翻全就等于一个偏小的假下标
   if (state.historyRaw.length < state.historyTotal) {
-    toast("历史未完整加载，无法定位分叉点（请先向上翻到对话开头）");
+    toast(t("actions.forkHistoryIncomplete"));
     return null;
   }
   const userIndex = userIndexFor(anchored);
   if (userIndex < 0) {
-    toast("这条回答之前没有用户消息，无法分叉");
+    toast(t("actions.forkNoUserMessage"));
     return null;
   }
   return { userIndex };
@@ -108,13 +108,13 @@ export async function forkSession({ id = state.sessionId, item = null, clone = f
   try {
     const data = await api(endpointPath("session-fork", { id }), { method: "POST", body });
     if (data?.cancelled) {
-      toast("已取消分叉");
+      toast(t("actions.forkCancelled"));
       return null;
     }
     // 服务端快照的主键是 `id`（会话行/`/v1/sessions` 同一口径）；`sessionId` 只作老版本的兼容回退。
     const nextId = data?.session?.id ?? data?.session?.sessionId ?? null;
     if (!nextId) {
-      toast("分叉失败：服务端没返回新会话");
+      toast(t("actions.forkNoSession"));
       return null;
     }
     await loadSessions().catch(() => {});
@@ -126,10 +126,10 @@ export async function forkSession({ id = state.sessionId, item = null, clone = f
       autosize();
       $("prompt").focus();
     }
-    toast("已分叉到新会话");
+    toast(t("actions.forkDone"));
     return nextId;
   } catch (err) {
-    showError(`分叉失败：${err.message}`);
+    showError(t("actions.forkFailed", { message: err.message }));
     return null;
   }
 }
@@ -146,7 +146,7 @@ export async function rewindSessionAt({ id = state.sessionId, entryId = "" } = {
   if (!id) return null;
   const anchor = String(entryId ?? "");
   if (!anchor) {
-    showError("回滚失败：这条提问没有 entryId（请刷新会话后重试）");
+    showError(t("actions.rewindNoEntryId"));
     return null;
   }
   try {
@@ -155,14 +155,14 @@ export async function rewindSessionAt({ id = state.sessionId, entryId = "" } = {
       body: { text: `/tree ${anchor}` },
     });
   } catch (err) {
-    showError(`回滚失败：${err.hint || err.message}`);
+    showError(t("actions.rewindFailed", { message: err.hint || err.message }));
     return null;
   }
   try {
     await refreshHistoryAfterRewind(id);
   } catch (err) {
     // 换叶已在服务端生效：历史刷新失败只提示，不让用户重试（重试同一锚点会因已不在活动分支而 400）
-    toast(`回滚已生效，但历史刷新失败：${err.message}（可重新打开会话查看）`);
+    toast(t("actions.rewindRefreshFailed", { message: err.message }));
   }
   return id;
 }
@@ -195,10 +195,10 @@ async function refreshHistoryAfterRewind(id) {
 
 /** 生成导出文件并取回 blob + 文件名（导出与分享共用同一条链路）。`id` 缺省 = 当前会话。 */
 async function fetchExport(id = state.sessionId) {
-  if (!id) throw new Error("没有会话");
+  if (!id) throw new Error(t("actions.noSession"));
   const data = await api(endpointPath("session-export", { id }), { method: "POST", body: {} });
   const res = await fetch(`${endpointPath("files")}?path=${encodeURIComponent(data.path)}`, { credentials: "same-origin" });
-  if (!res.ok) throw new Error(`下载失败 ${res.status}`);
+  if (!res.ok) throw new Error(t("composer.downloadFailed", { status: res.status }));
   const blob = await res.blob();
   const name = data.path.split("/").pop() || "session.html";
   return { blob, name };
@@ -221,9 +221,9 @@ export async function exportSession(id = state.sessionId) {
   try {
     const { blob, name } = await fetchExport(id);
     downloadBlob(blob, name);
-    toast(`已导出 ${name}`);
+    toast(t("composer.exported", { file: name }));
   } catch (err) {
-    showError(`导出失败：${err.message}`);
+    showError(t("actions.exportFailed", { message: err.message }));
   }
 }
 
@@ -239,15 +239,15 @@ export async function shareSession(id = state.sessionId) {
     const title = row?.name || sessionTitle(id === state.sessionId ? state.session : null, id);
     const file = new File([blob], name, { type: blob.type || "text/html" });
     if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-      await navigator.share({ files: [file], title: `分享会话：${title}` });
+      await navigator.share({ files: [file], title: t("actions.shareTitle", { title }) });
       return;
     }
     downloadBlob(blob, name);
-    toast("当前浏览器不支持系统分享，已下载 HTML");
+    toast(t("actions.shareDownloaded"));
   } catch (err) {
     // 用户取消系统分享不算错误
     if (err?.name === "AbortError") return;
-    showError(`分享失败：${err.message}`);
+    showError(t("actions.shareFailed", { message: err.message }));
   }
 }
 
@@ -317,11 +317,11 @@ function setCreateBusy(on) {
  * @returns {Promise<string>} 校验通过的工作区路径
  */
 export async function prepareNewSession(cwd, model = "") {
-  if (creatingSession) throw new Error("上一个新建请求还在进行，请稍候");
+  if (creatingSession) throw new Error(t("actions.createBusy"));
   creatingSession = true;
   try {
     const check = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(cwd)}`);
-    if (!check.exists || !check.isDir) throw new Error(`${cwd} 不是目录`);
+    if (!check.exists || !check.isDir) throw new Error(t("actions.cwdNotDir", { cwd }));
     // 表单里显式选的模型留到首次建会话时随 body.model 带上（对齐安卓 r13 C3）
     if (model) state.pendingModel = model;
     return check.path;
@@ -404,7 +404,7 @@ export async function newSessionIn(cwd) {
     // 失败回退不切草稿（showNewSessionForm）：用户还在原会话里，打了一半的字不能换键
     showNewSessionForm(target);
     const error = $("new-error");
-    error.textContent = `新建失败：${err.message}`;
+    error.textContent = t("actions.createFailed", { message: err.message });
     error.hidden = false;
   } finally {
     setCreateBusy(false);
@@ -427,17 +427,17 @@ export async function deleteSession(target = state.sessionId) {
   if (!target) return;
   const id = target;
   const label = state.sessions.find((s) => s.id === id)?.name || (id === state.sessionId ? state.session?.name : null) || id.slice(0, 8);
-  if (!window.confirm(`删除会话「${label}」？会话文件会一并删除，不可恢复。`)) return;
+  if (!window.confirm(t("actions.deleteConfirm", { label }))) return;
   let fileDeleted = true;
   try {
     const res = await api(`${endpointPath("session-delete", { id })}?delete=1`, { method: "DELETE", body: {} });
     // `file:false` = 服务端没找到会话文件（只停了 live 会话）：不能说「已删除」，否则用户以为没事，
     // 刷新后它又出现（旧版 3 s 扫描缓存还会让「刚建的会话」走这条假删路径）。
     fileDeleted = res?.file !== false;
-    toast(fileDeleted ? "会话已删除" : "会话已停止，但没找到会话文件（列表已刷新，若还在请再删一次）");
+    toast(fileDeleted ? t("actions.sessionDeleted") : t("actions.sessionDeletedNoFile"));
   } catch (err) {
     if (err.code === "session_locked") showError(t("error.session_locked"));
-    else showError(`删除失败：${err.message}`);
+    else showError(t("actions.deleteFailed", { message: err.message }));
     return;
   }
   // 会话被删 ⇒ 它那份输入缓冲区（草稿文字 + 附件）也删（与安卓 R6 同口径）：
@@ -502,7 +502,7 @@ export async function resetSessionView() {
 export async function renameSession(id = state.sessionId) {
   if (!id) return;
   const row = state.sessions.find((s) => s.id === id) ?? (id === state.sessionId ? state.session : null);
-  const name = window.prompt("会话名称", row?.name ?? "");
+  const name = window.prompt(t("actions.renamePrompt"), row?.name ?? "");
   if (!name) return;
   try {
     await api(endpointPath("session-name", { id }), { method: "POST", body: { name } });
@@ -512,7 +512,7 @@ export async function renameSession(id = state.sessionId) {
     }
     await loadSessions().catch(() => {});
   } catch (err) {
-    showError(`重命名失败：${err.message}`);
+    showError(t("actions.renameFailed", { message: err.message }));
   }
 }
 
@@ -524,9 +524,9 @@ export async function compactSession(id = state.sessionId) {
   if (!id) return;
   try {
     await api(endpointPath("session-compact", { id }), { method: "POST", body: {} });
-    toast("已请求压缩");
+    toast(t("actions.compactRequested"));
   } catch (err) {
-    showError(`压缩失败：${err.message}`);
+    showError(t("actions.compactFailed", { message: err.message }));
   }
 }
 
@@ -540,7 +540,7 @@ export function togglePinSession(id = state.sessionId) {
   state.pinnedSessions = next;
   store(STORE_KEYS.pinnedSessions, serializePinned(next));
   renderDrawer();
-  toast(next.includes(id) ? "已固定会话" : "已取消固定会话");
+  toast(next.includes(id) ? t("actions.pinned") : t("actions.unpinned"));
 }
 
 /** 会话动作：新建表单提交、顶栏直达条、会话行 ⋮ 菜单项、删除会话（由 app.js#wire 调用）。 */
@@ -558,7 +558,7 @@ export function bindSessionActions() {
       const path = await prepareNewSession(cwd, model);
       resetNewDraft(path);
     } catch (err) {
-      error.textContent = `新建失败：${err.message}`;
+      error.textContent = t("actions.createFailed", { message: err.message });
       error.hidden = false;
     } finally {
       setCreateBusy(false);

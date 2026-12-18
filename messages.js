@@ -20,9 +20,11 @@ import { isTurnMetaItem, placeTurnProcess } from "./process-group.js";
 import { syncUserAttachments } from "./attachments.js";
 import { beginAnchorBatch, beginAnchorWrite, bindReadAnchor, endAnchorBatch } from "./scroll-anchor.js";
 import { bindRunFold, refreshRunFoldRow } from "./run-fold.js";
+import { refreshJumpRow } from "./jump-row.js";
 // dispatch-r15 W-SUB：`[data-copy]` 复制代理 + 折叠记忆的共用绑定（主会话与子代理只读页同一份）。
 import { bindMessageInteractions } from "./message-bind.js";
 import { thinkingHint, toolSections } from "./message-parts.js";
+import { t } from "./i18n.js";
 
 // 上行回调（打破 import 环）：由 app.js 在 boot() 之前用 link() 注入。
 let drawProgress, progress, progressInvalidate, scheduleProgress, processFoldedNow, runMsgAction;
@@ -249,7 +251,7 @@ function renderToolBody(body, tool) {
   if (!sections.length) {
     const empty = document.createElement("div");
     empty.className = "tool-empty";
-    empty.textContent = tool.state === "done" ? "（这次调用没有文本输出）" : "等待输出…";
+    empty.textContent = tool.state === "done" ? t("messages.toolNoOutput") : t("messages.toolWaitingOutput");
     body.append(empty);
     return;
   }
@@ -272,7 +274,7 @@ function createThinkingEl() {
   thinking.className = "thinking-block";
   const summary = document.createElement("summary");
   const summaryLabel = document.createElement("span");
-  summaryLabel.textContent = "思考过程";
+  summaryLabel.textContent = t("messages.thinkingProcess");
   const hint = document.createElement("span");
   hint.className = "thinking-hint";
   summary.append(summaryLabel, hint);
@@ -301,8 +303,8 @@ function createBlockEl(block) {
  * @param {{readOnly?: boolean}} [opts]
  */
 export function userToolDefs({ readOnly = false } = {}) {
-  const defs = [{ act: "copy", glyph: "⧉", label: "复制这条提问" }];
-  if (!readOnly) defs.push({ act: "rewind", glyph: "✎", label: "修改" });
+  const defs = [{ act: "copy", glyph: "⧉", label: t("messages.copyPrompt") }];
+  if (!readOnly) defs.push({ act: "rewind", glyph: "✎", label: t("messages.edit") });
   return defs;
 }
 
@@ -404,14 +406,17 @@ export function flushPatch(item) {
   syncTurnActions();
 }
 
-/** 每轮回答末尾的直达按键（对齐安卓 ReplyQuickActions）：分叉/回滚只在这里出现；键序同安卓。 */
-const TURN_ACTION_DEFS = [
-  { act: "copy", label: "复制", title: "复制这条回答全文" },
-  { act: "speak", label: "朗读", title: "朗读 / 停止（浏览器 TTS）" },
-  { act: "usage", label: "用量", title: "这一轮的用量" },
-  { act: "fork", label: "分叉", title: "从这一轮之后分叉成新会话" },
-  { act: "rewind", label: "回滚", title: "回滚到这一轮之前（同会话回滚，旧分支保留）并把用户原文回填输入框" },
-];
+/** 每轮回答末尾的直达按键（对齐安卓 ReplyQuickActions）：分叉/回滚只在这里出现；键序同安卓。
+ * 文案函数而非常量：语言切换后重建按键时取当前 locale 的文案。 */
+function turnActionDefs() {
+  return [
+    { act: "copy", label: t("messages.turnCopy"), title: t("messages.turnCopyTitle") },
+    { act: "speak", label: t("messages.turnSpeak"), title: t("messages.turnSpeakTitle") },
+    { act: "usage", label: t("messages.turnUsage"), title: t("messages.turnUsageTitle") },
+    { act: "fork", label: t("messages.turnFork"), title: t("messages.turnForkTitle") },
+    { act: "rewind", label: t("messages.turnRewind"), title: t("messages.turnRewindTitle") },
+  ];
+}
 
 export function syncTurnActions() {
   const tails = turnTails(state.items, { streaming: state.streaming });
@@ -431,8 +436,8 @@ export function syncTurnActions() {
       const row = document.createElement("div");
       row.className = "turn-actions";
       row.setAttribute("role", "group");
-      row.setAttribute("aria-label", "这一轮的操作");
-      for (const def of TURN_ACTION_DEFS) {
+      row.setAttribute("aria-label", t("messages.turnActionsAria"));
+      for (const def of turnActionDefs()) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.dataset.act = def.act;
@@ -451,7 +456,7 @@ export function syncTurnActions() {
       if (btn) btn.hidden = !hasText;
     }
     const speak = refs.actions.querySelector('[data-act="speak"]');
-    if (speak) speak.textContent = state.speakingItem === item ? "停止" : "朗读";
+    if (speak) speak.textContent = state.speakingItem === item ? t("messages.turnStop") : t("messages.turnSpeak");
     const usage = refs.actions.querySelector('[data-act="usage"]');
     if (usage) usage.hidden = !item.usage;
     // 分叉/回滚都要落到「这一轮的 user 消息」上（服务端按 entryId / userIndex 分叉）：
@@ -466,8 +471,8 @@ export function syncTurnActions() {
       const isLastTurn = tail === tails[tails.length - 1];
       rewind.textContent = turnActionRewindLabel({ isLast: isLastTurn, hasText });
       rewind.title = isLastTurn && !hasText
-        ? "撤回这一轮（被中断/没有回答）：同会话回滚到这条提问之前重问（旧分支保留），并把提问原文回填输入框"
-        : `回滚到这一轮之前（同会话回滚：后面 ${Math.max(0, state.items.length - 1 - state.items.indexOf(tail.user))} 条保留在旧分支）`;
+        ? t("messages.rewindWithdrawTitle")
+        : t("messages.rewindTurnTitle", { rest: Math.max(0, state.items.length - 1 - state.items.indexOf(tail.user)) });
     }
   }
 }
@@ -531,7 +536,7 @@ function ensureSysTag(item) {
   glyph.textContent = "▸";
   const head = document.createElement("span");
   head.className = "sys-tag-head";
-  head.textContent = "系统消息";
+  head.textContent = t("messages.systemMessage");
   const label = document.createElement("span");
   label.className = "sys-tag-tag";
   summary.append(glyph, head, label);
@@ -718,7 +723,7 @@ export function renderMessages({ keepScroll = false } = {}) {
   if (!state.items.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = state.sessionId ? "还没有消息，直接发第一条吧。" : "从左上角选一个会话，或新建一个。";
+    empty.textContent = state.sessionId ? t("messages.emptySession") : t("messages.emptyNoSession");
     box.append(empty);
     progressInvalidate();
     drawProgress();
@@ -743,8 +748,9 @@ export function scrollToBottom() {
   box.scrollTop = box.scrollHeight;
   // 程序化滚底后 scroll 事件会异步回来复核一次，这里先把状态置上，避免在回包前被当成“已上滑”
   state.pinned = true;
+  state.jumpDirection = "none"; // 程序化滚底：重置方向（同 android requestSnapBottom）
   state.lastScrollTop = box.scrollTop;
-  $("btn-jump").hidden = true;
+  refreshJumpRow();
 }
 
 /**

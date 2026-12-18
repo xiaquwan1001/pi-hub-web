@@ -9,19 +9,20 @@
 // 不碰 DOM：副作用（拉历史 / 弹预览 / 改 state）在 `selection.js`。
 
 import { normalizeWorkspacePath, orderBlocks } from "./model.js";
+import { t } from "./i18n.js";
 
 /** 单条消息 → 分享里的一行 markdown（工具调用折叠成一行，其他角色跳过）——对齐安卓 `shareLineFor`。 */
 export function shareLineFor(msg) {
   const role = msg?.role;
   if (role === "user") {
     const text = String(msg.text ?? "").trim();
-    return text ? `**你**: ${text}` : null;
+    return text ? t("selection.shareLineUser", { text }) : null;
   }
   if (role === "assistant") {
     const text = String(msg.text ?? "").trim();
     return text ? `**pi**: ${text}` : null;
   }
-  if (role === "tool") return `- 工具: ${String(msg.toolName ?? "").trim() || "tool"}`;
+  if (role === "tool") return t("selection.shareLineTool", { name: String(msg.toolName ?? "").trim() || "tool" });
   return null;
 }
 
@@ -97,7 +98,7 @@ export function shareLinesForItem(item) {
 /** 轮次分享标题：当前会话标题（空白回退「会话」，对齐安卓 `st.currentTitle.ifBlank { "会话" }`）。 */
 export function turnShareTitle(rawTitle) {
   const title = String(rawTitle ?? "").trim();
-  return title || "会话";
+  return title || t("selection.defaultTurnTitle");
 }
 
 /** 会话分享标题：对齐安卓 `SessionItem.title` 的回退链（name → preview → 新会话，首行去空白、40 字省略）。 */
@@ -106,7 +107,7 @@ export function sessionShareTitle(row) {
     const first = String(raw ?? "").split(/\r?\n/)[0].trim();
     if (first) return first.length > 40 ? `${first.slice(0, 40)}…` : first;
   }
-  return "新会话";
+  return t("selection.defaultSessionTitle");
 }
 
 /**
@@ -118,7 +119,7 @@ export function sessionShareTitle(row) {
  */
 export function buildTurnShareMarkdown(title, items, selectedTurnKeys) {
   const keys = selectedTurnKeys instanceof Set ? selectedTurnKeys : new Set(selectedTurnKeys ?? []);
-  let out = `# ${title} 摘录\n\n`;
+  let out = `${t("selection.turnShareHeader", { title })}\n\n`;
   for (const turn of buildTurns(items)) {
     if (!keys.has(turn.key)) continue;
     for (const item of turn.items) {
@@ -134,16 +135,18 @@ export function buildTurnShareMarkdown(title, items, selectedTurnKeys) {
  * @param {Array<{id:string,title:string,cwd?:string,updatedAt?:string,messages:Array<any>|null,error?:string}>} entries
  */
 export function buildSessionShareMarkdown(entries) {
-  let out = "# pi-hub 会话导出\n\n";
+  let out = `${t("selection.sessionShareHeader")}\n\n`;
   for (const entry of entries ?? []) {
     const cwd = String(entry?.cwd ?? "").trim();
     const updatedAt = String(entry?.updatedAt ?? "").trim();
     out += `## ${entry?.title ?? ""}\n`;
-    out += `- 工作区: ${cwd || "（未记录）"}\n`;
-    out += `- 会话ID: ${entry?.id ?? ""}\n`;
-    out += `- 最近更新: ${updatedAt || "（未记录）"}\n\n`;
+    const unrecorded = t("selection.unrecorded");
+    out += `${t("selection.shareCwd", { cwd: cwd || unrecorded })}\n`;
+    out += `${t("selection.shareSessionId", { id: entry?.id ?? "" })}\n`;
+    out += `${t("selection.shareUpdatedAt", { updatedAt: updatedAt || unrecorded })}\n\n`;
     if (entry?.messages == null) {
-      out += `（读取失败：${String(entry?.error ?? "").trim() || "未知错误"}）\n\n`;
+      const reason = String(entry?.error ?? "").trim() || t("selection.unknownError");
+      out += `${t("selection.shareReadFailed", { reason })}\n\n`;
       continue;
     }
     for (const msg of entry.messages) {

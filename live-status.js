@@ -12,6 +12,7 @@ import { state as sharedState } from "./state.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
 import { sessionIndicator, newestUnreadIdsByWorkspace, sessionBadgeText, liveLivenessOf } from "./model-status.js";
 import { formatTime, groupIndicator } from "./drawer.js";
+import { t } from "./i18n.js";
 
 /** 进行中的状态集合（与 model-status.js / 安卓 statusBadge 同表）。 */
 export const LIVE_BUSY_STATES = ["starting", "running", "thinking", "compacting"];
@@ -307,8 +308,8 @@ function applyGroupIndicator(dot, cwd, rows, st) {
     { liveSessions: st.liveSessions, sessionId: st.sessionId, streaming: Boolean(st.streaming), readAtMs: st.readAt, currentId: st.sessionId },
   );
   dot.className = "group-live" + (indicator === "streaming" ? " streaming" : indicator === "unread" ? " unread" : "");
-  dot.title = indicator === "streaming" ? "该工作区有活跃会话" : indicator === "unread" ? "该工作区有未读更新" : "";
-  dot.setAttribute("aria-label", dot.title || "无活动状态");
+  dot.title = indicator === "streaming" ? t("liveStatus.groupActive") : indicator === "unread" ? t("liveStatus.groupUnread") : "";
+  dot.setAttribute("aria-label", dot.title || t("liveStatus.groupIdle"));
 }
 
 /**
