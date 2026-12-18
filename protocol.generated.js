@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 df6ff24855c4e43ca88b0c48189b886418c27991c1a80a978649090336cbb6ab）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 e48cb48a058351112fffb05b8caa9399ddb57b6e84362f3d4f56a5c97e23edaa）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -112,6 +112,7 @@ export const ERROR_CODES = Object.freeze([
   "invalid_session_ttl",
   "invalid_setting",
   "invalid_settings",
+  "invalid_since",
   "invalid_streaming_behavior",
   "invalid_text",
   "invalid_token",
@@ -1108,6 +1109,7 @@ export const ENDPOINTS = Object.freeze({
   "sessions-create": Object.freeze({ method: "POST", path: "/v1/sessions", auth: "device" }),
   "workspaces": Object.freeze({ method: "GET", path: "/v1/workspaces", auth: "device" }),
   "workspaces-inactive": Object.freeze({ method: "POST", path: "/v1/workspaces/inactive", auth: "device" }),
+  "usage": Object.freeze({ method: "GET", path: "/v1/usage", auth: "device" }),
   "session-inactive": Object.freeze({ method: "POST", path: "/v1/sessions/:id/inactive", auth: "device" }),
   "subagents": Object.freeze({ method: "GET", path: "/v1/subagents", auth: "device" }),
   "subagent-steer": Object.freeze({ method: "POST", path: "/v1/subagents/:runId/steer", auth: "device" }),
