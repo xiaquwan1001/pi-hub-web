@@ -1,0 +1,30 @@
+# 变更记录（pi-hub-web）
+
+> 一个 tag = 一个可安装版本；`v*` tag 触发 CI `npm pack` 并把 `dist/` 挂到 GitHub Release
+> （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
+> 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
+
+## v0.60.0 — 2026-12-18（dispatch-r15 + dispatch-r16：i18n 首期 + 子代理只读视图对齐 + 上限口径不限）
+
+> 计划与复核：套件根 `.pi/plans/dispatch-r15/`（四子仓总门 50 PASS / 0 FAIL / rc=0；独立复核 PASS-WITH-NOTES）与
+> `.pi/plans/dispatch-r16/`（admin-stuck lane）；本仓消费的协议包 `pi-hub-protocol@1.9.0`。
+
+- **i18n 首期（X15）**：新增无依赖 ESM 键表层 `i18n.js`（`t`/`tOr`/`resolveLocale`/`normalizeLocaleMode`/`setLocale`/`applyI18nDom`，
+  回退链「当前 locale 表 → zh-CN 基准表 → key 本身 + missing」，占位符 `{name}`）+ `i18n.zh-CN.js` / `i18n.en.js` 手写 zh/en 键表；
+  三档 `follow`/`zh-CN`/`en`（默认 `follow`，系统非中文 → `en`），持久化 `pihub.locale`（`STORE_KEYS.locale`）；
+  设置面新增语言三档 chip 行，切换即生效（不 `location.reload()`）；已翻面域 settings/drawer/composer/common/time/app/error.<code>
+  与静态 HTML `data-i18n*`；`zh-CN` 基准与已验收中文逐字一致；硬编码 CJK 棘轮只降不升（817 → 778）。
+- **子代理只读视图对齐主会话（X16）**：只读不变量保持（零写入口、唯一写请求仍是 steer、2s 轮询 + 世代号）；
+  消息渲染与过程组折叠（在跑自动展开、用户手动优先、`child:<id>:` 折叠键空间不污染父会话）、复制（代码块复制 / 消息只读复制 /
+  头部「复制全文」）、附件点击预览/下载、文件 chip、贴底跟随与「↓ 最新」回底、错误横幅保留已有正文 + 404 友好文案、
+  Esc/Back 内层优先（capture 阶段）、可访问性 `aria-live`；新增共用叶子模块 `message-bind.js`，
+  `scroll-anchor.js` 只认 `#messages` 容器（旁路渲染不写父会话 `scrollTop`）；`subagent.*` 键补齐 49 个。
+- **上限口径不限**：与 server `maxLive = 0`（不限）同口径消费设置面/活跃清单。
+- **dispatch-r16（P2-4 死键登记）**：`common.save/cancel/retry`、`app.title`、`drawer.searchClear` 就地注明「预留键，随 dialogs 翻译批次消费」，
+  键值/语义不变（`check-i18n --web` 232=232 键，硬编码 778 ≤ 778）。
+- **构建**：`node scripts/build.mjs` 重出 `dist/`（57 files，version `611abc79c9fbb5cd`），与 `node scripts/build.mjs --check` 同步。
+
+## v0.59.0 — 2026-12-17（dispatch-r13/r14：过程组/全局实时/附件交互/多选/固定与压缩前历史）
+
+- 过程组续段/组级闩锁、附件输入区/行内编辑卡片与已发附件预览下载、登录即连全局流 + 10s 轮询兜底、
+  会话/轮次多选与批量分享删除、固定会话/工作区 + 压缩前历史只读视图。
