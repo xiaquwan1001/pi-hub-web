@@ -125,16 +125,21 @@ export function renderMarkdown(source) {
       const marker = fence[1][0];
       const lang = fence[2] || "";
       const body = [];
+      let closed = false;
       i += 1;
       while (i < lines.length) {
         const closing = new RegExp(`^\\s{0,3}${marker}{${fence[1].length},}\\s*$`);
         if (closing.test(lines[i])) {
           i += 1;
+          closed = true;
           break;
         }
         body.push(lines[i]);
         i += 1;
       }
+      // 子代理 acceptance 模式的报告块是给流水线看的元数据，不是给用户的正文：整块隐藏。
+      // 只隐藏**闭合**的围栏：未闭合的按普通代码块渲染到文末，避免把后文误吞掉。
+      if (closed && lang.toLowerCase() === "acceptance-report") continue;
       out.push(
         `<div class="code-card"><div class="code-head"><span>${escapeHtml(lang || "code")}</span>` +
           `<button type="button" class="copy" data-copy>${t("markdown.copy")}</button></div>` +
