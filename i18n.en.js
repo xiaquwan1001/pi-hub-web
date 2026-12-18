@@ -3,6 +3,7 @@
 export const EN = {
   // ---------- common ----------
   "common.close": "Close",
+  // P2-4（dispatch-r16）：common.save/cancel/retry 预留键（与 zh-CN 同键），随 dialogs 翻译批次消费。
   "common.save": "Save",
   "common.cancel": "Cancel",
   "common.loading": "Loading…",
@@ -16,6 +17,7 @@ export const EN = {
   "time.dateFormat": "{month}/{day} {time}",
 
   // ---------- app ----------
+  // P2-4（dispatch-r16）：app.title 预留键（与 zh-CN 同键），随 dialogs 翻译批次消费。
   "app.title": "pi hub",
   "app.firstRunTitle": "New to pi hub?",
   "app.firstRunHintLead": "Full tutorial (commands, checks and pitfalls for every connection method): ",
@@ -43,6 +45,7 @@ export const EN = {
   "drawer.settingsBtn": "Settings",
   "drawer.settingsBtnTitle": "Font size / theme / server address / live limit",
   "drawer.searchPlaceholder": "Search workspaces/sessions…",
+  // P2-4（dispatch-r16）：drawer.searchClear 预留键（与 zh-CN 同键），随 dialogs 翻译批次消费。
   "drawer.searchClear": "Clear search",
   "drawer.newSessionWorkspace": "New session (choose workspace)",
   "drawer.refresh": "Refresh session list",

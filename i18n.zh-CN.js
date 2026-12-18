@@ -5,6 +5,7 @@
 export const ZH_CN = {
   // ---------- common ----------
   "common.close": "关闭",
+  // P2-4（dispatch-r16）：common.save/cancel/retry 当前无调用点——预留键，随 dialogs 翻译批次消费（dialogs.js 仍硬编码）。
   "common.save": "保存",
   "common.cancel": "取消",
   "common.loading": "加载中…",
@@ -18,6 +19,7 @@ export const ZH_CN = {
   "time.dateFormat": "{month}/{day} {time}",
 
   // ---------- app（首运行向导 / 关于 / 事件提示；不含 model-update.js 的更新横幅） ----------
+  // P2-4（dispatch-r16）：app.title 预留（页面 <title>/顶栏未接线），随 dialogs 翻译批次消费。
   "app.title": "pi hub",
   "app.firstRunTitle": "第一次用 pi hub？",
   "app.firstRunHintLead": "完整教程（含每种连法的命令、判据与坑）：",
@@ -45,6 +47,7 @@ export const ZH_CN = {
   "drawer.settingsBtn": "设置",
   "drawer.settingsBtnTitle": "字号 / 主题 / 服务端地址 / 存活上限",
   "drawer.searchPlaceholder": "搜索工作区/会话…",
+  // P2-4（dispatch-r16）：drawer.searchClear 预留键，随 dialogs 翻译批次消费（搜索框清空按钮待接线）。
   "drawer.searchClear": "清空搜索",
   "drawer.newSessionWorkspace": "新建会话（指定工作区）",
   "drawer.refresh": "刷新会话列表",
