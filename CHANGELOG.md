@@ -4,6 +4,23 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.62.0 — 2026-12-18（i18n 全量清零 + locale 格式化 + 交互 X18 同步；解耦兼容门/包身份校订）
+
+> 计划：套件根 `.pi/plans/suite-decouple-ui-i18n-r1/`。消费协议包 `pi-hub-protocol@1.11.0`
+> （`protocol.lock.json` `packageVersion` 1.10.1 → 1.11.0；契约零变更，`protocolVersion` 仍 1）。
+
+- **i18n 全量清零（硬编码 CJK 778 → 0）**：`index.html`、`tutorial.html`、`tutorial.js`、`manifest*.webmanifest` 与全部 web 模块（`*.js`）改走 `t()`；
+  键表扩到 zh-CN = en = 850 键（界面 588 + 教程 262，教程表在 `i18n/tutorial.*.js` 经典脚本、离线 `file://` 可用）；
+  `check-i18n --web --strict-zero`（硬编码 0 + 基红线自身 0）与 `--selftest` 阴控全绿。
+- **新增 `locale-format.js`（无依赖纯函数）**：数字/百分比/金额/文件大小/日期时刻/相对时间分档按 locale 格式化（zh-CN 逐字不变，en 对齐安卓口径），
+  替换各模块里手写的固定格式；切语言即时生效且刷新保留（`pihub.locale` 持久，`onLocaleChange` 活绑定刷导出常量）。
+- **X18 悬浮 pill 方向 / 过程中部与安卓对等**：`model-view.js` 的 `jumpControlsVisibility` / `jumpDirectionAfter` / `viewportInExpandedProcessMiddle`
+  + `run-fold.js` 合帧量几何；上滚只弹「↑ 最早」、下滚只弹「↓ 最新」、贴底/跟随时收起；「收起本轮」仅在视野落于展开过程组中部时显示；
+  `INTERACTION-SPEC` X18 由「仅安卓」改「已统一」+ 两端断言；`test/web-ui.mjs` / `web-model.mjs` / `web-render.mjs` 含阴控。
+- **解耦与包身份**：`scripts/build.mjs --check` 与 `pack:check` 仍 dist-only（含新增 `LICENSE`，MIT）；
+  `pi-hub-server/scripts/check-compat.mjs`（C3..C6，含 `serverMin ≤ server`）与 `check-pack-install.mjs` 把本包 dist 与 `protocol.lock.json` 纳入发布形态门；
+  `package.json` 补 `homepage` / `bugs` / `keywords`，README 重写为 npm 包视角（安装、`PI_HUB_WEB_ROOT`、兼容边界、i18n、构建需源码仓）。
+
 ## v0.61.2 — 2026-12-18（新建会话恢复本地草稿态，首次发送才建服务端会话；无会话选模型随建会话生效）
 
 > 注：`v0.61.1` tag 误打在 `package.json` 仍为 0.61.0 的提交上（发版时版本号替换未生效）；按「已发布 tag 不移动」保留为历史，改发 `0.61.2` 修正版本号，内容相同。
