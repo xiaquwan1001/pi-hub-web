@@ -4,6 +4,19 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.61.1 — 2026-12-18（新建会话恢复本地草稿态，首次发送才建服务端会话；无会话选模型随建会话生效）
+
+> 用户 2026-12-18 反馈回归：「每次新建会话没有发送，侧边出现一个空会话和默认名；且会出现多次」。
+> 同步消费协议包 `pi-hub-protocol@1.10.1`（`boot_config_invalid` 标 legacy；`protocol.lock.json` `packageVersion` = 1.10.1）。
+
+- **新建会话改为本地草稿态（不再点 ＋ 就 `POST /v1/sessions`）**：`actions.js` 的 `newSessionIn` / 表单提交经
+  `prepareNewSession` 只做 `GET /v1/workspace?path=` 目录校验并 `resetNewDraft(cwd)`（`state.sessionId=null`、清空当前会话视图、
+  草稿键切到 `n:<cwd>`、保留草稿缓冲区、关闭表单/抽屉）；重复点 ＋ 不再创建空会话（侧栏不新增行、服务端 0 次 POST）。
+- **首次发送才唯一建会话**：`composer.js#ensureSession` 用当前草稿工作区 `STORE_KEYS.cwd` 建会话并立即发 prompt；
+  无会话时在 `#model-select` 选的模型记 `state.pendingModel`，随首次 `POST /v1/sessions` 的 `body.model` 带上后清空（对齐安卓 r13 C3）。
+- **测试**：`pi-hub-server/test/web-new-session.mjs`、`test/web-drafts.mjs`、`test/web-ui.mjs` 改为判「点 ＋ 0 POST / 发送恰 1 POST」，
+  `--selftest` 阴性控制覆盖（注入「点 ＋ 就 POST」必红）。
+
 ## v0.61.0 — 2026-12-18（automation-boundaries-r1：同步协议生成物 usage 端点）
 
 > 本仓消费的协议包 `pi-hub-protocol@1.10.0`（`protocol.lock.json` 的 `packageVersion` 1.9.1 → 1.10.0，
