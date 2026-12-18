@@ -140,6 +140,11 @@ export const state = {
   marksPending: false,
   sessionId: null,
   session: null,
+  /**
+   * 无当前会话（新会话草稿 / 刚打开页面）时选的模型：`#model-select` 的 change 先记这里，
+   * 首次发送 `POST /v1/sessions` 时作为 `body.model` 带上，成功后清空（对齐安卓 r13 C3）。
+   */
+  pendingModel: "",
   items: [],
   /**
    * live 条目的身份索引：`L<turnIndex>:<messageIndex>` → item。

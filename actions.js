@@ -2,13 +2,15 @@
 
 import { $, HISTORY_PAGE_SIZE, isWideScreen, state, store, STORE_KEYS, unstore } from "./state.js";
 import { api, showError, stopLease, stopStream, toast } from "./net.js";
-import { loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
-import { autosize, dropDraftAttachments, saveDraft, setStreamingUi, switchDraft } from "./composer.js";
-import { reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
+import { applyPeek, loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
+import { autosize, dropDraftAttachments, hideSlash, saveDraft, setStreamingUi, switchDraft } from "./composer.js";
+import { clearAgentBadge, reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
 import { draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
 import { historyTsFloor } from "./model-view.js";
-import { renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
+import { drawProgress, progressInvalidate, renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
+import { clearFoldMemory } from "./fold-memory.js";
+import { refreshRunFoldRow } from "./run-fold.js";
 import { endpointPath } from "./protocol-path.js";
 // D11（dispatch-r14 W-MULTI）：会话行 ⋮ 菜单「多选（选择会话）」进入会话多选态。
 import { startSessionSelection } from "./selection.js";
@@ -19,7 +21,7 @@ import { t } from "./i18n.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
-let closeAnchoredMenu, sessionMenuTarget, setSidebarCollapsed, showDrawer;
+let closeAnchoredMenu, sessionMenuTarget, setSidebarCollapsed, showDrawer, closeDrawer;
 
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
@@ -28,6 +30,7 @@ export function link(deps) {
   sessionMenuTarget,
   setSidebarCollapsed,
   showDrawer,
+  closeDrawer,
 } = deps);
 }
 
@@ -307,30 +310,83 @@ function setCreateBusy(on) {
 }
 
 /**
- * 新建会话的唯一实现（顶部/分组 ＋ 直达 与 抽屉表单提交 共用一份）。
- * 先校验目录再 POST，避免把「不存在/不是目录」的路径送进 registry。
- * 守卫放这里而不是各入口：组头＋ 在飞时表单里回车也不能再发一次 POST。
+ * 新建会话的目录校验（顶部/分组 ＋ 直达 与 抽屉表单提交 共用一份）。
+ * **只**校验工作区目录（`GET /v1/workspace?path=`），**不** POST /v1/sessions：
+ * 点 ＋ 就建会话会在服务端多出空的默认名会话（用户报告的回归），真正建会话推迟到首次发送。
+ * 守卫放这里而不是各入口：组头＋ 在飞时表单里回车也不能再校验一次。
+ * @returns {Promise<string>} 校验通过的工作区路径
  */
-export async function createSessionIn(cwd, model = "") {
+export async function prepareNewSession(cwd, model = "") {
   if (creatingSession) throw new Error("上一个新建请求还在进行，请稍候");
   creatingSession = true;
   try {
     const check = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(cwd)}`);
     if (!check.exists || !check.isDir) throw new Error(`${cwd} 不是目录`);
-    const body = { cwd: check.path };
-    if (model) body.model = model;
-    const data = await api(endpointPath("sessions-create"), { method: "POST", body });
-    store(STORE_KEYS.cwd, check.path);
-    return data.session;
+    // 表单里显式选的模型留到首次建会话时随 body.model 带上（对齐安卓 r13 C3）
+    if (model) state.pendingModel = model;
+    return check.path;
   } finally {
     creatingSession = false;
   }
 }
 
 /**
- * 顶部 / 分组 ＋ 的入口（用户反馈的本轮主线）：目标工作区**已知**就直接建会话，
+ * 把界面切到「该工作区的新会话草稿窗口」（本地草稿态，**不**建服务端会话）：
+ * 当前会话视图清空到无会话态，草稿键切到 `n:<cwd>`（该工作区独立缓冲区，反复点 ＋ 不清空），
+ * 关表单/抽屉、聚焦输入框、重画抽屉。首次发送由 `composer.js#ensureSession` 建会话。
+ * @param {string} cwd 已经校验过的目录路径
+ */
+export function resetNewDraft(cwd) {
+  stopStream();
+  stopLease();
+  state.sessionId = null;
+  state.session = null;
+  state.items = [];
+  state.byKey.clear();
+  state.cardByCallId.clear();
+  state.historyRaw = [];
+  state.historyTotal = 0;
+  state.historyNextBefore = null;
+  state.historyHasMore = false;
+  state.historyLoadingOlder = false;
+  state.marks = [];
+  state.marksTruncated = false;
+  state.marksLoading = false;
+  state.marksPending = false;
+  state.streaming = false;
+  state.stats = null;
+  state.usage = null;
+  state.claimedFor = null;
+  state.replayFloorMs = 0;
+  hideSlash();
+  clearFoldMemory();
+  progressInvalidate();
+  store(STORE_KEYS.session, "");
+  store(STORE_KEYS.cwd, cwd);
+  $("messages").textContent = "";
+  $("session-title").textContent = "pi hub";
+  $("session-title").title = "";
+  setSubText("");
+  renderSessionCrumbs();
+  setStreamingUi(false);
+  applyPeek(null);
+  state.peeking = false;
+  drawProgress();
+  clearAgentBadge();
+  refreshRunFoldRow();
+  $("session-actions").hidden = true;
+  renderHistoryMore();
+  switchDraft(draftKeyOf(null, cwd));
+  setNewSessionOpen(false);
+  closeDrawer();
+  renderDrawer();
+  $("prompt").focus();
+}
+
+/**
+ * 顶部 / 分组 ＋ 的入口：目标工作区**已知**就切到该工作区的新会话草稿窗口（不建服务端会话），
  * 不再弹抽屉底部那张「再选一次工作区路径」的表单（早期遗留）。
- * 只有不知道 cwd（还没开会话的空白页）或建会话失败时，才退回表单让人改路径 / 看错误。
+ * 只有不知道 cwd（还没开会话的空白页）或目录校验失败时，才退回表单让人改路径 / 看错误。
  */
 export async function newSessionIn(cwd) {
   const target = typeof cwd === "string" ? cwd.trim() : "";
@@ -342,10 +398,8 @@ export async function newSessionIn(cwd) {
   $("new-error").hidden = true;
   setCreateBusy(true);
   try {
-    const session = await createSessionIn(target);
-    setNewSessionOpen(false);
-    // 新建会话窗口用该工作区的独立缓冲区 `n:<cwd>`（不是一次性的会话 id ⇒ 反复点 ＋ 不丢字）
-    await openSession(session.id, draftKeyOf(null, session.cwd || target));
+    const path = await prepareNewSession(target);
+    resetNewDraft(path);
   } catch (err) {
     // 失败回退不切草稿（showNewSessionForm）：用户还在原会话里，打了一半的字不能换键
     showNewSessionForm(target);
@@ -500,10 +554,9 @@ export function bindSessionActions() {
     // 与 ＋ 直达同一份在飞态：表单提交时 ＋ 也灰着，两个入口的观感不再一边有反馈一边静默
     setCreateBusy(true);
     try {
-      const session = await createSessionIn(cwd, model);
-      setNewSessionOpen(false);
-      // 同上：指定工作区的新建会话也落在该工作区的新会话缓冲区（`n:<cwd>`）
-      await openSession(session.id, draftKeyOf(null, session.cwd || cwd));
+      // 指定工作区的新建会话也是本地草稿态（`n:<cwd>` 缓冲区），首次发送才建服务端会话
+      const path = await prepareNewSession(cwd, model);
+      resetNewDraft(path);
     } catch (err) {
       error.textContent = `新建失败：${err.message}`;
       error.hidden = false;

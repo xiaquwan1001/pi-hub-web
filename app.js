@@ -389,6 +389,7 @@ function linkModules() {
     sessionMenuTarget: dialogs.sessionMenuTarget,
     setSidebarCollapsed: dialogs.setSidebarCollapsed,
     showDrawer: dialogs.showDrawer,
+    closeDrawer: dialogs.closeDrawer,
   });
 }
 

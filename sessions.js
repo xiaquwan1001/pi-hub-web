@@ -718,9 +718,10 @@ export function bindSessions() {
   // 抽屉列表的点击一律走 `#session-list` 上的一次委托（行元素只写 data-cwd/data-id）：
   // renderDrawer 每次整棵重画，行级监听会跟着节点一起没掉（dispatch-r3 WN2 H2）。
   bindDrawerList();
-  $("btn-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? null));
+  // 无当前会话（新会话草稿）时用上次工作区（`STORE_KEYS.cwd`，newSessionIn 校验过并写入）：重复点 ＋ 仍落回该工作区草稿
+  $("btn-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
   // 折叠态图标栏（56px）：与侧栏内同名入口等价，没入口就不存在
-  $("btn-rail-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? null));
+  $("btn-rail-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
   $("btn-refresh").addEventListener("click", () => refreshSessionList());
   // ui-r18 T3（X7）：工作区排序三档（最近活跃 / 客户端交互 / 工作区体积）循环切换。
   loadWorkspaceSortMode();

@@ -284,13 +284,19 @@ export async function addDoc(file) {
 
 async function ensureSession() {
   if (state.sessionId) return state.sessionId;
-  const cwd = store(STORE_KEYS.cwd) || "";
+  // 新会话草稿：`newSessionIn` / 表单提交校验后写入的草稿工作区（落 localStorage 的 `pihub.cwd`）
+  const cwd = store(STORE_KEYS.cwd) || state.session?.cwd || "";
   if (!cwd) {
     openDrawer();
     toast(t("composer.noWorkspace"));
     throw new ApiError(400, "no_workspace", t("composer.noSession"));
   }
-  const data = await api(endpointPath("sessions-create"), { method: "POST", body: { cwd } });
+  const body = { cwd };
+  // 无会话时选的模型（r13 C3）：随首次建会话带上，成功后清空
+  const pending = String(state.pendingModel ?? "").trim();
+  if (pending) body.model = pending;
+  const data = await api(endpointPath("sessions-create"), { method: "POST", body });
+  state.pendingModel = "";
   await openSession(data.session.id);
   return data.session.id;
 }
@@ -710,7 +716,12 @@ export function bindComposer() {
   $("model-select").addEventListener("change", async (event) => {
     const [provider, ...rest] = event.target.value.split("/");
     const modelId = rest.join("/");
-    if (!provider || !modelId || !state.sessionId) return;
+    if (!provider || !modelId) return;
+    // 无当前会话（新会话草稿）：先记下来，首次发送建会话时作为 body.model 带上（对齐安卓 r13 C3）
+    if (!state.sessionId) {
+      state.pendingModel = `${provider}/${modelId}`;
+      return;
+    }
     try {
       await api(endpointPath("session-model", { id: state.sessionId }), { method: "POST", body: { provider, modelId } });
       setSubText([state.session?.cwd, `${provider}/${modelId}`].filter(Boolean).join(" · "));
