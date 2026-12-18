@@ -4,6 +4,21 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.60.1 — 2026-12-18（dispatch-r17：交接 toast 按当前观察工作区收口 + 协议摘要同步）
+
+> 计划与复核：套件根 `.pi/plans/dispatch-r17/`（w-bug/s-cont 实现，独立复核 REVIEW-server-web）；
+> 本仓 lane 报告 `.pi/plans/dispatch-r17/LANE-release.md`。本仓消费的协议包 `pi-hub-protocol@1.9.1`
+> （`protocol.lock.json` 的 `packageVersion` 1.9.0 → 1.9.1，`contractSha256` 随 r17 摘要同步）。
+
+- **交接 toast 按当前观察工作区收口（w-bug，用户 2026-12-18 口径 B）**：`model.js` 新增纯函数
+  `handoffToastVisible(evRow, observedCwd)`（`normalizeWorkspacePath` 归一后逐字相等且双方非空）；`app.js` `session_added` 的
+  `reason==="handoff"` 分支只在事件会话 cwd 与当前观察工作区（当前会话 cwd；无当前会话时工作区选择 `store(cwd)`）匹配时才弹
+  「交棒已建立」全局 toast；**插行/标新/重渲抽屉与列表统计仍全局**，别的工作区只静默插行不弹全局浮窗。
+- **协议生成物同步（s-cont）**：`protocol.generated.js` / `protocol.lock.json` 随 `pi-hub-protocol@1.9.1`
+  端点摘要（`resumeAfterRestart`/`allowSelfUpdate` 默认开）重生成；`node scripts/build.mjs` 重出 `dist/`，
+  `--check` 与 `pack:check` 绿。
+- **零其它行为变更**：未动 i18n 键表/子代理视图/上限口径；本版无新键、无硬编码 CJK 变动。
+
 ## v0.60.0 — 2026-12-18（dispatch-r15 + dispatch-r16：i18n 首期 + 子代理只读视图对齐 + 上限口径不限）
 
 > 计划与复核：套件根 `.pi/plans/dispatch-r15/`（四子仓总门 50 PASS / 0 FAIL / rc=0；独立复核 PASS-WITH-NOTES）与
