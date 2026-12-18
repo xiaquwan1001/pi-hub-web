@@ -206,7 +206,20 @@ export function captureReadAnchor() {
     entryId: item.entryId ?? null,
     itemKey: item.key ?? null,
     offsetPx: (item.el.getBoundingClientRect().top - top) / scale,
+    // 捕获时的 scrollTop：用户之后自己滚动过（差值 > 2px）⇒ 旧锚作废，必须重设（Rebase）。
+    scrollTop: box.scrollTop,
   };
+}
+
+/** 用户滚动重设阈值（px）：与 followGateTransition 的上滑阈值同口径。 */
+const SCROLL_REBASE_PX = 2;
+
+/** 用户在我们捕获锚之后自己滚过 ⇒ 用当前视口重捕锚（R1「用户在滚则 Rebase」，防把用户上翻量当漂移纠回去）。 */
+function rebaseIfUserScrolled(box) {
+  if (!held) return false;
+  if (Math.abs((Number(held.scrollTop) || 0) - box.scrollTop) <= SCROLL_REBASE_PX) return false;
+  held = captureReadAnchor();
+  return true;
 }
 
 /** 按身份找回锚点那条：`entryId` 优先（历史/定稿），live 项退到消息 key（一轮里稳定）。 */
@@ -247,6 +260,7 @@ export function beginAnchorWrite() {
     held = null; // R2 双闸：想跟 且 真在底部 ⇒ 交给跟随通道，不锚
     return false;
   }
+  if (held) rebaseIfUserScrolled(box);
   if (!held) held = captureReadAnchor();
   if (!held) return false;
   if (baselineHeight === null) baselineHeight = box.scrollHeight;
@@ -271,7 +285,9 @@ export function endAnchorWrite() {
   const box = $("messages");
   if (!box) return 0;
   const atBottom = Boolean(state.pinned) && isPinned(box); // R2：只有 pinned 且真在底部才算贴底
-  const userScrolledUp = state.lastScrollTop - box.scrollTop > 2;
+  // 用户在帧间自己滚过（scrollTop 与捕获锚时不同）⇒ 认当前落点重设，不拿旧锚把人拉回去。
+  const scrolledSinceCapture = Boolean(held) && Math.abs((Number(held.scrollTop) || 0) - box.scrollTop) > SCROLL_REBASE_PX;
+  const userScrolledUp = state.lastScrollTop - box.scrollTop > 2 || scrolledSinceCapture;
   const action = readAnchorAction({
     anchor: held,
     atBottom,
@@ -299,6 +315,7 @@ export function endAnchorWrite() {
   }
   box.scrollTop += drift;
   state.lastScrollTop = box.scrollTop;
+  if (held) held.scrollTop = box.scrollTop;
   lastAnchorReport.wrote = Math.round(drift);
   return drift;
 }
