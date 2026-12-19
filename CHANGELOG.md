@@ -4,6 +4,15 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.66.1 — 2026-12-19（分组切换条收敛 / 新建表单去重 / 选择文件夹不弹自身候选）
+
+> 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
+
+- **分组切换条去「未分组」+ 末按钮改「新建分组」（web-group-ux-r1，X19）**：未归属任何自定义分组的工作区只出现在「全部」，不显示「未分组」chip；无自定义组时仅「全部」；活跃工作区未归属时不打任何 chip 指示点。末按钮「新建分组」只打开新建表单（提交即建组并关层）；完整分组管理（改名/上移下移/删除二次确认）改为再次点击当前已选中的自定义组 chip 进入（对齐安卓）。
+- **新建会话/工作区表单去掉重复模型选择（X20）**：删除 `#new-model` 与 `drawer.modelOptional`/`drawer.defaultModel` 文案键；`prepareNewSession(cwd)` 不再收 model 参数；模型唯一入口保留在输入栏 `#model-select`（`pendingModel` 首次建会话带模型语义不变，对齐安卓）。
+- **选择文件夹不再冒同值目录名气泡（X20）**：`cwd-picker.js#isSelfSuggestion` 过滤掉与当前输入同值的 known/dir 候选；选完文件夹/点候选后的程序化聚焦不再主动触发联想（对齐安卓 `Ui.kt` 候选排除）。
+- **回归探针**：`web-workspace-groups.mjs`（纯函数 + 静态 + `--selftest`）、`web-render.mjs` 场景 WG（无未分组/新建分组 createOnly/再次点当前组开管理）、`web-cwd-picker.mjs`（B3b/B3c/B4d）、`web-new-session.mjs`、`web-ui.mjs`；`dist/` 已重建。
+
 ## v0.66.0 — 2026-12-19（工作区自定义分组 / 固定标记 / 列表菜单精简 / 上翻不回拉）
 
 > 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
