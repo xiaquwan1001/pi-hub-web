@@ -166,3 +166,38 @@ export function newestUnreadIdsByWorkspace(groups, { readAtMs = {}, currentId = 
   }
   return out;
 }
+
+/**
+ * 一键已读的时间戳表（platform-intent-r1 B-9，纯函数）：与安卓 `Api.kt#withAllReadAt` 同口径。
+ * 对每条会话写入 `max(nowMs, 该会话 updatedMs, 旧已读时间)`（旧值不倒退）；空 id 忽略；
+ * 列表之外的旧条目原样保留。`updatedMs` 缺失/非法按 0 处理 ⇒ 结果回落到 nowMs（或旧值）。
+ * 会话项可带 `updatedAtMs`（跨端夹具/安卓口径）、`updatedMs` 或 ISO 字符串 `updatedAt`（`/v1/sessions` 行）。
+ * 返回新对象，不改入参。
+ * @param {Record<string, number>} map 旧已读时间戳表（localStorage `pihub.readAt`）
+ * @param {Array<{id?:string, updatedAtMs?:number, updatedMs?:number, updatedAt?:string}>} sessions 会话行
+ * @param {number} nowMs 当前毫秒时间戳
+ * @returns {Record<string, number>}
+ */
+export function allReadAt(map, sessions, nowMs) {
+  const next = { ...(map && typeof map === "object" && !Array.isArray(map) ? map : {}) };
+  const nowRaw = Number(nowMs);
+  const now = Number.isFinite(nowRaw) ? nowRaw : 0;
+  const updatedOf = (row) => {
+    if (!row || typeof row !== "object") return 0;
+    const pick = row.updatedAtMs ?? row.updatedMs;
+    if (pick !== undefined) {
+      const raw = Number(pick);
+      return Number.isFinite(raw) ? raw : 0;
+    }
+    const parsed = Date.parse(row.updatedAt ?? "");
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  for (const row of Array.isArray(sessions) ? sessions : []) {
+    const key = String(row?.id ?? "").trim();
+    if (!key) continue;
+    const prevRaw = Number(next[key]);
+    const prev = Number.isFinite(prevRaw) ? prevRaw : 0;
+    next[key] = Math.max(now, updatedOf(row), prev);
+  }
+  return next;
+}

@@ -42,6 +42,7 @@ import {
   nextWorkspaceSortMode,
 } from "./model.js";
 import { groupPageOf, historyTsFloor, searchClearVisible, setGroupPage } from "./model-view.js";
+import { allReadAt } from "./model-status.js";
 import { WORKSPACE_PAGE_SIZE, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { parsePinned } from "./pins.js";
@@ -427,6 +428,17 @@ function markRead(id) {
   saveReadAt();
 }
 
+/**
+ * 一键已读（platform-intent-r1 B-9）：把当前列表所有会话标成本地已读，落盘并重画抽屉。
+ * 时间戳判据在纯函数 `model-status.js#allReadAt`（max(now, updatedAt, 旧值)，与安卓 `Api.kt#withAllReadAt` 同口径）。
+ */
+export function markAllRead() {
+  state.readAt = allReadAt(state.readAt, state.sessions, Date.now());
+  saveReadAt();
+  renderDrawer();
+  toast(t("drawer.markAllRead.done"));
+}
+
 /** 当前会话是否处于「全部过程已收起」状态。 */
 export function processFoldedNow() {
   return Boolean(state.sessionId && state.processFolded[state.sessionId]);
@@ -744,6 +756,7 @@ export function bindSessions() {
   // 折叠态图标栏（56px）：与侧栏内同名入口等价，没入口就不存在
   $("btn-rail-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
   $("btn-refresh").addEventListener("click", () => refreshSessionList());
+  $("btn-mark-all-read").addEventListener("click", () => markAllRead());
   // workspace-groups-r1 / web-group-ux-r1：分组切换条（tab = 过滤工作区；末尾「新建分组」= 直接建组；
   // 再次点击当前自定义组 = 管理该分组）由 drawer.js 重画，监听挂在稳定容器上（委托，节点重画不丢事件）。
   $("workspace-group-tabs").addEventListener("click", (event) => {

@@ -51,6 +51,8 @@ export const EN = {
   "drawer.searchClear": "Clear search",
   "drawer.newSessionWorkspace": "New session (choose workspace)",
   "drawer.refresh": "Refresh session list",
+  "drawer.markAllRead": "Mark all as read",
+  "drawer.markAllRead.done": "All marked as read",
   "drawer.liveSlotTitle": "Live sessions / limit (click to see list; change limit at bottom)",
   "drawer.cwdLabel": "Workspace cwd",
   "drawer.start": "Start",

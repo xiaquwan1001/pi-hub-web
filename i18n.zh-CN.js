@@ -54,6 +54,8 @@ export const ZH_CN = {
   "drawer.searchClear": "清空搜索",
   "drawer.newSessionWorkspace": "新建会话（指定工作区）",
   "drawer.refresh": "刷新会话列表",
+  "drawer.markAllRead": "全部标为已读",
+  "drawer.markAllRead.done": "已全部标为已读",
   "drawer.liveSlotTitle": "活跃会话 / 上限（点开看清单；清单底部可改上限）",
   "drawer.cwdLabel": "工作区 cwd",
   "drawer.start": "开始",

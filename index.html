@@ -283,6 +283,10 @@
                   data-i18n-attr="aria-label:workspaces.sortLabelDefault;title:drawer.sortTitleDefault">
             <span class="sort-icon" aria-hidden="true">⇅</span>
           </button>
+          <!-- 一键已读（platform-intent-r1 B-9）：把当前列表所有会话标成本地已读（对齐安卓工作区管理行 DoneAll）。
+               接入在 sessions.js#bindSessions → markAllRead（纯函数 model-status.js#allReadAt）。 -->
+          <button id="btn-mark-all-read" class="icon-btn drawer-mark-read" type="button"
+                  data-i18n-attr="aria-label:drawer.markAllRead;title:drawer.markAllRead">✓✓</button>
           <!-- 会话/工作区刷新：网页没有列表轮询，TUI 里新建的会话要等下一次拉取才出现（见 PLAN F6/F7）。
                这是唯一的手动入口，刷新后保留搜索词与列表滚动位置（app.js refreshSessionList）。 -->
           <button id="btn-refresh" class="icon-btn drawer-refresh" type="button"

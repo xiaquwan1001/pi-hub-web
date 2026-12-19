@@ -2518,6 +2518,31 @@ body.creating-session .group-new {
   cursor: progress;
 }
 
+/* 一键已读（platform-intent-r1 B-9）：工具栏行里与排序/刷新同规格的 30×30 方形按钮（对齐安卓 DoneAll）。 */
+.workspace-sort-row .drawer-mark-read {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raise);
+  color: var(--fg-dim);
+  font-size: 13px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.workspace-sort-row .drawer-mark-read:hover,
+.workspace-sort-row .drawer-mark-read:focus-visible {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
 /* dispatch-r12 §1.2d：排序/刷新/新建/设置合并为一行工具栏（在 #global-settings 内，表单展开在其下方）。 */
 .workspace-sort-row {
   flex: none;
