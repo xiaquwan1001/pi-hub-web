@@ -45,6 +45,19 @@ import {
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let loadThinking, downloadBlob, openDrawer;
 
+/** 发送在飞锁（单飞）：连点发送 / 连按 Enter 只让第一个 send() 进入；finally 释放（失败不卡死）。 */
+let sendInFlight = false;
+/** 进行中的建会话 Promise：并发 ensureSession() 共享同一个 `POST /v1/sessions`。 */
+let ensureSessionInFlight = null;
+/** 本次草稿建会话的幂等键（同 cwd+model 的失败重试复用；成功后清空）。 */
+let sessionCreateAttempt = null;
+
+/** 客户端幂等键：每次草稿建会话尝试生成一个，并发/重试复用（服务端按 auth+key 短窗口去重）。 */
+function newClientRequestId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
   ({ loadThinking, downloadBlob, openDrawer } = deps);
@@ -282,8 +295,9 @@ export async function addDoc(file) {
   }
 }
 
-async function ensureSession() {
+export async function ensureSession() {
   if (state.sessionId) return state.sessionId;
+  if (ensureSessionInFlight) return ensureSessionInFlight;
   // 新会话草稿：`newSessionIn` / 表单提交校验后写入的草稿工作区（落 localStorage 的 `pihub.cwd`）
   const cwd = store(STORE_KEYS.cwd) || state.session?.cwd || "";
   if (!cwd) {
@@ -295,108 +309,133 @@ async function ensureSession() {
   // 无会话时选的模型（r13 C3）：随首次建会话带上，成功后清空
   const pending = String(state.pendingModel ?? "").trim();
   if (pending) body.model = pending;
-  const data = await api(endpointPath("sessions-create"), { method: "POST", body });
-  state.pendingModel = "";
-  await openSession(data.session.id);
-  return data.session.id;
+  // 幂等键（dup-session-send-r1）：同一次草稿建会话（同 cwd+model）的并发/失败重试复用同一个 key，
+  // 成功后清空；换了工作区/模型重新生成，不会命中上一个草稿的旧会话。
+  const signature = `${cwd}\n${pending}`;
+  if (!sessionCreateAttempt || sessionCreateAttempt.signature !== signature) {
+    sessionCreateAttempt = { signature, key: newClientRequestId() };
+  }
+  body.clientRequestId = sessionCreateAttempt.key;
+  const run = (async () => {
+    const data = await api(endpointPath("sessions-create"), { method: "POST", body });
+    state.pendingModel = "";
+    sessionCreateAttempt = null;
+    await openSession(data.session.id);
+    return data.session.id;
+  })();
+  // 并发 ensureSession() 复用同一个 Promise（完成/失败都在 finally 清空，下一次可重试）。
+  let promise;
+  promise = run.finally(() => {
+    if (ensureSessionInFlight === promise) ensureSessionInFlight = null;
+  });
+  ensureSessionInFlight = promise;
+  return promise;
 }
 
 export async function send() {
   const input = $("prompt");
   const text = input.value.trim();
   if (!text && !state.images.length && !state.docs.length) return;
-  // 斜杠命令（内置 + 插件，slash-subcommand-r1）：在「建会话 / 加乐观气泡」**之前**分流，
-  // 因为命令不是发给模型的用户消息。带图/附件时不当命令（/model 之类没法携带附件）。
-  if (text && !state.images.length && !state.docs.length) {
-    const route = nativeSlashRoute(text, await loadCommands());
-    if (route) {
-      await runNativeSlash(route, input);
-      return;
-    }
-  }
-  // 发送成功后要清的草稿键：ensureSession 新建会话时 state.draftKey 会换成新会话 id，
-  // 所以这里先把「写字时那个键」记下来，两边都清。
-  const sentDraftKey = state.draftKey;
-  // 附件先抓一份快照：`ensureSession()` 新建会话时会 `switchDraft`（视图换成新键那份），
-  // 之后 body 与失败回滚都要用「写字/挂文件时那份」，不能读已经被换掉的视图。
-  const images = state.images.slice();
-  const docs = state.docs.slice();
-  let finalText = text;
-  for (const doc of docs) {
-    finalText += `${finalText ? "\n\n" : ""}${t("composer.attachmentRef", { path: doc.path })}`;
-  }
-  let echoItem = null;
+  // 发送单飞锁：连点发送键 / 连按 Enter 只放行第一个 send()（第二个直接忽略），
+  // 避免同一条文本并发发出两次；锁在整个发送流程结束（含失败）后于 finally 释放。
+  if (sendInFlight) return;
+  sendInFlight = true;
   try {
-    const id = await ensureSession();
-    input.value = "";
-    saveDraft(sentDraftKey, "");
-    saveDraft(state.draftKey, "");
-    hideSlash();
-    autosize();
-    // 用户自己发言 = 唯一无条件跟随的时机（F8）：强制贴底并滚到底，焦点回输入框（F7）
-    state.pinned = true;
-    scrollToBottom();
-    input.focus();
-    const body = { text: finalText };
-    if (images.length) body.images = images;
-    // 乐观气泡（attach-echo-r1）：本机这句话立刻上屏，不等服务端回显；`pending` 让后来的
-    // `user_message` 认领它（attach 的 tail ≤500 ms、spawn 的即时回显走同一条去重通路，见 web/echo.js）。
-    echoItem = optimisticUserItem(finalText);
-    state.items.push(echoItem);
-    appendItemEl(echoItem);
-    // F9 + r11 契约 B：执行中发送必须显式声明语义（服务端 readStreamingBehavior 只认 steer/followUp，
-    // 不传就会被 pi 以 409 prompt_rejected 拒掉，W-VERIFY 实测）。默认插队，只显式「排队」时才用 followUp。
-    if (state.streaming) {
-      if (state.streamingSendMode === "followUp") body.streamingBehavior = "followUp";
-      else body.streamingBehavior = "steer";
-    }
-    const data = await api(endpointPath("session-prompt", { id }), { method: "POST", body });
-    // 真的发出去才清附件（失败路径要原样还回去）：写字时那个键 + 现在这个键都清，
-    // 因为 ensureSession 新建会话时键会从 `n:<cwd>` 换成新会话 id（两边都不能残留）。
-    state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, sentDraftKey);
-    state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, state.draftKey);
-    state.images = [];
-    state.docs = [];
-    renderAttachments();
-    // 新会话窗口（`n:<cwd>`）发出第一条：草稿键归到这条会话 id，后续跟聊草稿按会话存，
-    // 不再写回新会话缓冲区（`n:<cwd>` 此刻已清空，下次「新建会话」仍从空开始）。
-    // 不调 switchDraft：那会 clearQueue()，把其它排队条误清。
-    const homeDraftKey = draftKeyOf(id, null);
-    if (state.draftKey !== homeDraftKey) state.draftKey = homeDraftKey;
-    // 执行中发送（F9 + r11 契约 B）：服务端按上面声明的方式插队/排队，UI 只提示一句，不改 streaming 也不清流
-    if (data?.disposition === "queued") {
-      // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），只在上方排队条展示；
-      // 对话区不能把「尚未发出」的它当已发送气泡留着（真正执行时服务端会发 user_message 再落气泡）。
-      // 队列帧只带文本 ⇒ 附件在这里按会话登记，撤回并编辑时原样放回输入区。
-      if (echoItem) {
-        if (echoItem.pending !== false) removeItem(echoItem);
-        echoItem = null;
+    // 斜杠命令（内置 + 插件，slash-subcommand-r1）：在「建会话 / 加乐观气泡」**之前**分流，
+    // 因为命令不是发给模型的用户消息。带图/附件时不当命令（/model 之类没法携带附件）。
+    if (text && !state.images.length && !state.docs.length) {
+      const route = nativeSlashRoute(text, await loadCommands());
+      if (route) {
+        await runNativeSlash(route, input);
+        return;
       }
-      recordQueuedAttachments(id, { text: finalText, images, docs });
-      toast(t("composer.queued"));
     }
-    // 只读会话里发送 = 自己接管（peek-mode-r1）：服务端把 owner 指针升级成 owner 并回 claimed，
-    // 本端从此是实时方（becomeLive 已有流时只收提示行，不重连）。
-    // 真冲突是 409 session_locked，走 catch。服务端对每条成功 prompt 都回 `claimed:true`，
-    // 所以「已接管」只在**本来就只读**（state.peeking，这次没连流）时弹一次；
-    // 否则正常实时会话、或桌面 attach 的会话都会每发一条都弹一次假提示。
-    if (data?.claimed === true) {
-      if (state.peeking) toast(t("composer.claimed"));
-      becomeLive();
+    // 发送成功后要清的草稿键：ensureSession 新建会话时 state.draftKey 会换成新会话 id，
+    // 所以这里先把「写字时那个键」记下来，两边都清。
+    const sentDraftKey = state.draftKey;
+    // 附件先抓一份快照：`ensureSession()` 新建会话时会 `switchDraft`（视图换成新键那份），
+    // 之后 body 与失败回滚都要用「写字/挂文件时那份」，不能读已经被换掉的视图。
+    const images = state.images.slice();
+    const docs = state.docs.slice();
+    let finalText = text;
+    for (const doc of docs) {
+      finalText += `${finalText ? "\n\n" : ""}${t("composer.attachmentRef", { path: doc.path })}`;
     }
-    setStreamingUi(true);
-    // 本端刚发出 prompt（流式开始的本地信号）：立刻驱动工作区组头蓝转圈，不等服务端 status/整表重拉。
-    applyLocalLiveStatus({ id: state.sessionId, status: "running", streaming: true, compacting: false });
-  } catch (err) {
-    // 发送失败：乐观气泡必须删掉（服务端没收到这条，留着就是假消息）
-    if (echoItem) removeItem(echoItem);
-    input.value = text;
-    saveDraft(state.draftKey, text);
-    // 附件也还回去：`ensureSession()` 可能已经把键换成新会话 id，视图曾被清空过
-    state.images = images;
-    state.docs = docs;
-    renderAttachments();
-    toast(t("composer.sendFailed", { message: tError(err) }));
+    let echoItem = null;
+    try {
+      const id = await ensureSession();
+      input.value = "";
+      saveDraft(sentDraftKey, "");
+      saveDraft(state.draftKey, "");
+      hideSlash();
+      autosize();
+      // 用户自己发言 = 唯一无条件跟随的时机（F8）：强制贴底并滚到底，焦点回输入框（F7）
+      state.pinned = true;
+      scrollToBottom();
+      input.focus();
+      const body = { text: finalText };
+      if (images.length) body.images = images;
+      // 乐观气泡（attach-echo-r1）：本机这句话立刻上屏，不等服务端回显；`pending` 让后来的
+      // `user_message` 认领它（attach 的 tail ≤500 ms、spawn 的即时回显走同一条去重通路，见 web/echo.js）。
+      echoItem = optimisticUserItem(finalText);
+      state.items.push(echoItem);
+      appendItemEl(echoItem);
+      // F9 + r11 契约 B：执行中发送必须显式声明语义（服务端 readStreamingBehavior 只认 steer/followUp，
+      // 不传就会被 pi 以 409 prompt_rejected 拒掉，W-VERIFY 实测）。默认插队，只显式「排队」时才用 followUp。
+      if (state.streaming) {
+        if (state.streamingSendMode === "followUp") body.streamingBehavior = "followUp";
+        else body.streamingBehavior = "steer";
+      }
+      const data = await api(endpointPath("session-prompt", { id }), { method: "POST", body });
+      // 真的发出去才清附件（失败路径要原样还回去）：写字时那个键 + 现在这个键都清，
+      // 因为 ensureSession 新建会话时键会从 `n:<cwd>` 换成新会话 id（两边都不能残留）。
+      state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, sentDraftKey);
+      state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, state.draftKey);
+      state.images = [];
+      state.docs = [];
+      renderAttachments();
+      // 新会话窗口（`n:<cwd>`）发出第一条：草稿键归到这条会话 id，后续跟聊草稿按会话存，
+      // 不再写回新会话缓冲区（`n:<cwd>` 此刻已清空，下次「新建会话」仍从空开始）。
+      // 不调 switchDraft：那会 clearQueue()，把其它排队条误清。
+      const homeDraftKey = draftKeyOf(id, null);
+      if (state.draftKey !== homeDraftKey) state.draftKey = homeDraftKey;
+      // 执行中发送（F9 + r11 契约 B）：服务端按上面声明的方式插队/排队，UI 只提示一句，不改 streaming 也不清流
+      if (data?.disposition === "queued") {
+        // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），只在上方排队条展示；
+        // 对话区不能把「尚未发出」的它当已发送气泡留着（真正执行时服务端会发 user_message 再落气泡）。
+        // 队列帧只带文本 ⇒ 附件在这里按会话登记，撤回并编辑时原样放回输入区。
+        if (echoItem) {
+          if (echoItem.pending !== false) removeItem(echoItem);
+          echoItem = null;
+        }
+        recordQueuedAttachments(id, { text: finalText, images, docs });
+        toast(t("composer.queued"));
+      }
+      // 只读会话里发送 = 自己接管（peek-mode-r1）：服务端把 owner 指针升级成 owner 并回 claimed，
+      // 本端从此是实时方（becomeLive 已有流时只收提示行，不重连）。
+      // 真冲突是 409 session_locked，走 catch。服务端对每条成功 prompt 都回 `claimed:true`，
+      // 所以「已接管」只在**本来就只读**（state.peeking，这次没连流）时弹一次；
+      // 否则正常实时会话、或桌面 attach 的会话都会每发一条都弹一次假提示。
+      if (data?.claimed === true) {
+        if (state.peeking) toast(t("composer.claimed"));
+        becomeLive();
+      }
+      setStreamingUi(true);
+      // 本端刚发出 prompt（流式开始的本地信号）：立刻驱动工作区组头蓝转圈，不等服务端 status/整表重拉。
+      applyLocalLiveStatus({ id: state.sessionId, status: "running", streaming: true, compacting: false });
+    } catch (err) {
+      // 发送失败：乐观气泡必须删掉（服务端没收到这条，留着就是假消息）
+      if (echoItem) removeItem(echoItem);
+      input.value = text;
+      saveDraft(state.draftKey, text);
+      // 附件也还回去：`ensureSession()` 可能已经把键换成新会话 id，视图曾被清空过
+      state.images = images;
+      state.docs = docs;
+      renderAttachments();
+      toast(t("composer.sendFailed", { message: tError(err) }));
+    }
+  } finally {
+    sendInFlight = false;
   }
 }
 
