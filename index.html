@@ -304,16 +304,13 @@
             </div>
             <div id="cwd-suggestions" class="cwd-suggestions" role="listbox" hidden></div>
           </div>
-          <label class="field">
-            <span data-i18n="drawer.modelOptional"></span>
-            <select id="new-model"><option value="" data-i18n="drawer.defaultModel"></option></select>
-          </label>
           <button class="btn primary" type="submit" data-i18n="drawer.start"></button>
           <p id="new-error" class="error" hidden></p>
         </form>
       </div>
-      <!-- 工作区自定义分组切换条（workspace-groups-r1 G1）：全部 / 自定义组 / 未分组 + 管理分组；
-           内容由 drawer.js#renderGroupTabs 重画，点击由 sessions.js 委托。搜索态整体隐藏（G4）。 -->
+      <!-- 工作区自定义分组切换条（workspace-groups-r1 / web-group-ux-r1）：全部 / 自定义组 / 新建分组；
+           未归属工作区只出现在「全部」，不显示「未分组」chip；内容由 drawer.js#renderGroupTabs 重画，
+           点击由 sessions.js 委托（新建 = 只开新建表单；再次点当前组 = 打开管理）。搜索态整体隐藏（G4）。 -->
       <div id="workspace-group-tabs" class="group-tabs" role="tablist" data-i18n-attr="aria-label:drawer.groupTabsAria"></div>
       <div id="session-list" class="session-list"></div>
       <!-- 会话多选工具条（D11，dispatch-r14 W-MULTI）：无选中项时整条隐藏（selection.js#syncSelectionUi）。

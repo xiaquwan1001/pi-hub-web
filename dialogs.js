@@ -573,10 +573,14 @@ function closeModalById(id) {
   if (el) el.hidden = true;
 }
 
+/** 分组管理弹层模式：true = 只显示「新建分组」表单（顶栏新建按钮进入）；false = 完整管理。 */
+let groupManageCreateOnly = false;
+
 function closeGroupModals() {
   closeModalById("move-group-modal");
   closeModalById("group-manage-modal");
   moveGroupCwd = "";
+  groupManageCreateOnly = false;
 }
 
 /** 打开「移动到分组」弹层：列出未分组 + 各自定义分组，当前归属项打勾/置灰标记。 */
@@ -615,11 +619,24 @@ function chooseMoveGroup(targetGroupId) {
   toast(t("dialogs.groupMoved"));
 }
 
-/** 分组管理弹层：改名 / 上移下移 / 删除（二次确认）/ 新建。 */
-export function openGroupManageDialog() {
+/**
+ * 分组弹层：默认完整管理（改名 / 上移下移 / 删除二次确认 / 新建）；
+ * `{ createOnly: true }` = 顶栏「新建分组」入口，只露出新建表单（提交后自动关层）。
+ */
+export function openGroupManageDialog(options = {}) {
   closeAnchoredMenu();
-  renderGroupManageList();
+  groupManageCreateOnly = Boolean(options?.createOnly);
+  const title = $("group-manage-title");
+  if (title) title.textContent = t(groupManageCreateOnly ? "drawer.groupCreate" : "drawer.groupManage");
+  const list = $("group-manage-list");
+  if (list) {
+    list.hidden = groupManageCreateOnly;
+    if (!groupManageCreateOnly) renderGroupManageList();
+  }
+  const input = $("group-manage-new-name");
+  if (input) input.value = "";
   openModalById("group-manage-modal");
+  if (groupManageCreateOnly && input) input.focus();
 }
 
 function renderGroupManageList() {
@@ -700,6 +717,11 @@ function submitNewGroup(event) {
   if (!name.trim()) return;
   saveWorkspaceGroups(createWorkspaceGroup(state.workspaceGroups, name));
   if (input) input.value = "";
+  if (groupManageCreateOnly) {
+    renderDrawer();
+    closeGroupModals();
+    return;
+  }
   renderGroupManageList();
   renderDrawer();
 }

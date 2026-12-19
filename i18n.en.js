@@ -53,8 +53,6 @@ export const EN = {
   "drawer.refresh": "Refresh session list",
   "drawer.liveSlotTitle": "Live sessions / limit (click to see list; change limit at bottom)",
   "drawer.cwdLabel": "Workspace cwd",
-  "drawer.modelOptional": "Model (optional)",
-  "drawer.defaultModel": "Default",
   "drawer.start": "Start",
 
   // ---------- cwdPicker (workspace path autocomplete + folder picker) ----------

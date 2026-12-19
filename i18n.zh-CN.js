@@ -56,8 +56,6 @@ export const ZH_CN = {
   "drawer.refresh": "刷新会话列表",
   "drawer.liveSlotTitle": "活跃会话 / 上限（点开看清单；清单底部可改上限）",
   "drawer.cwdLabel": "工作区 cwd",
-  "drawer.modelOptional": "模型（可选）",
-  "drawer.defaultModel": "默认",
   "drawer.start": "开始",
 
   // ---------- cwdPicker（工作区路径联想 + 文件夹选择器） ----------

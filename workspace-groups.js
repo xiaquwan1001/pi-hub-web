@@ -8,7 +8,7 @@ import { normalizeWorkspacePath } from "./workspaces.js";
 
 /** 「全部」虚拟 tab id（避免与真实分组 id 相撞）。 */
 export const ALL_GROUP_TAB = "__all__";
-/** 「未分组」虚拟 tab id。 */
+/** 「未分组」虚拟 tab id（兼容旧值；不再显示为 tab，未归属工作区归「全部」）。 */
 export const UNGROUPED_GROUP_TAB = "__ungrouped__";
 
 function cleanName(raw) {
@@ -152,32 +152,29 @@ export function moveWorkspaceGroup(groups, id, delta) {
 }
 
 /**
- * 分组切换条的 tab 列表（有序）：全部 → 自定义组（按序）→ 未分组（仅当存在未归属工作区时）。
- * `workspaces` 只需要带 `path` 的数组（`/v1/workspaces` 或本地工作区列表均可）。
- * @returns {Array<{id:string, kind:"all"|"group"|"ungrouped", path:boolean}>}
+ * 分组切换条的 tab 列表（有序）：全部 → 自定义组（按序）。
+ * 不显示「未分组」：未归属任何自定义分组的工作区只出现在「全部」里（web-group-ux-r1）。
+ * `workspaces` 参数保留兼容（不再参与 tab 生成）。
+ * @returns {Array<{id:string, kind:"all"|"group"}>}
  */
-export function workspaceGroupTabs(groups, workspaces = []) {
+export function workspaceGroupTabs(groups, _workspaces = []) {
   const base = normalizeWorkspaceGroups(groups);
   const tabs = [{ id: ALL_GROUP_TAB, kind: "all" }];
   for (const g of base) tabs.push({ id: g.id, kind: "group" });
-  const paths = (Array.isArray(workspaces) ? workspaces : [])
-    .map((w) => normalizeWorkspacePath(typeof w === "string" ? w : w?.path))
-    .filter(Boolean);
-  const grouped = new Set(base.flatMap((g) => g.paths));
-  if (paths.some((p) => !grouped.has(p))) tabs.push({ id: UNGROUPED_GROUP_TAB, kind: "ungrouped" });
   return tabs;
 }
 
-/** 当前活跃工作区所在 tab id（用于在对应 chip 上给指示点）；空路径 → `""`。 */
+/** 当前活跃工作区所在 tab id（用于在对应 chip 上给指示点）；未归属/空路径 → `""`。 */
 export function activeWorkspaceGroupTab(groups, rawPath) {
   const path = normalizeWorkspacePath(rawPath);
   if (!path) return "";
-  return groupOfWorkspace(groups, path) || UNGROUPED_GROUP_TAB;
+  return groupOfWorkspace(groups, path);
 }
 
-/** 当前选中的 tab 是否仍有效（组被删 / 坏值 ⇒ 回落 ALL）。 */
+/** 当前选中的 tab 是否仍有效（组被删 / 旧「未分组」值 / 坏值 ⇒ 回落 ALL）。 */
 export function resolveGroupTab(groups, tabId) {
-  if (tabId === ALL_GROUP_TAB || tabId === UNGROUPED_GROUP_TAB) return tabId;
+  if (tabId === ALL_GROUP_TAB) return tabId;
+  if (tabId === UNGROUPED_GROUP_TAB) return ALL_GROUP_TAB;
   const base = normalizeWorkspaceGroups(groups);
   return base.some((g) => g.id === tabId) ? tabId : ALL_GROUP_TAB;
 }

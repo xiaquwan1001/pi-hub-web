@@ -405,17 +405,18 @@ function releasePointerPress() {
 let inactiveSectionExpanded = false;
 
 /**
- * 分组切换条（workspace-groups-r1 G1/G3）：`全部` + 自定义组（按序）+ `未分组`（有未归属工作区时）
- * + 末尾「管理分组」按钮。只造 DOM；点击由 sessions.js#bindSessions 在稳定容器上委托。
- * 活跃工作区所在 tab 的 chip 挂一个小指示点（不自动切 tab，G3）。
+ * 分组切换条（workspace-groups-r1 + web-group-ux-r1）：`全部` + 自定义组（按序）+ 末尾「新建分组」按钮。
+ * 未归属工作区只出现在「全部」，不画「未分组」chip。只造 DOM；点击由 sessions.js#bindSessions
+ * 在稳定容器上委托；再次点击已选中的自定义组 = 打开分组管理（改名/排序/删除）。
+ * 活跃工作区所在自定义组的 chip 挂一个小指示点（不自动切 tab，G3）。
  */
-function renderGroupTabs({ searching, activePath, workspaces = [] }) {
+function renderGroupTabs({ searching, activePath }) {
   const host = $("workspace-group-tabs");
   if (!host) return;
   host.textContent = "";
   host.hidden = Boolean(searching);
   if (searching) return;
-  const tabs = workspaceGroupTabs(state.workspaceGroups, workspaces);
+  const tabs = workspaceGroupTabs(state.workspaceGroups);
   const current = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
   const activeTab = activeWorkspaceGroupTab(state.workspaceGroups, activePath);
   for (const tab of tabs) {
@@ -427,7 +428,6 @@ function renderGroupTabs({ searching, activePath, workspaces = [] }) {
     btn.setAttribute("aria-selected", tab.id === current ? "true" : "false");
     btn.setAttribute("aria-pressed", tab.id === current ? "true" : "false");
     if (tab.kind === "all") btn.textContent = t("drawer.groupAll");
-    else if (tab.kind === "ungrouped") btn.textContent = t("drawer.groupUngrouped");
     else btn.textContent = state.workspaceGroups.find((g) => g.id === tab.id)?.name ?? tab.id;
     if (tab.kind !== "all" && tab.id === activeTab) {
       const dot = document.createElement("span");
@@ -439,13 +439,13 @@ function renderGroupTabs({ searching, activePath, workspaces = [] }) {
     }
     host.append(btn);
   }
-  const manage = document.createElement("button");
-  manage.type = "button";
-  manage.className = "group-tab group-tab-manage";
-  manage.textContent = t("drawer.groupManage");
-  manage.title = t("drawer.groupManage");
-  manage.setAttribute("aria-label", t("drawer.groupManage"));
-  host.append(manage);
+  const create = document.createElement("button");
+  create.type = "button";
+  create.className = "group-tab group-tab-create";
+  create.textContent = t("drawer.groupCreate");
+  create.title = t("drawer.groupCreate");
+  create.setAttribute("aria-label", t("drawer.groupCreate"));
+  host.append(create);
 }
 
 export function renderDrawer() {
@@ -477,7 +477,7 @@ export function renderDrawer() {
     previousOrder: state.workspaceOrder,
   };
   applyWorkspaceSortButton();
-  renderGroupTabs({ searching, activePath, workspaces: state.workspaces.length ? state.workspaces : state.sessions });
+  renderGroupTabs({ searching, activePath });
   const inGroupTab = (group) => searching || workspaceInGroupTab(state.workspaceGroups, groupTab, group.path);
   const visiblePaths = [];
   const sessionGroups = groupSessions(filtered, state.workspaces, sortCtx);

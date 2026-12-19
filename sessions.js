@@ -744,21 +744,27 @@ export function bindSessions() {
   // 折叠态图标栏（56px）：与侧栏内同名入口等价，没入口就不存在
   $("btn-rail-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
   $("btn-refresh").addEventListener("click", () => refreshSessionList());
-  // workspace-groups-r1：分组切换条（tab = 过滤工作区；管理按钮开分组管理弹层）由 drawer.js 重画，
-  // 监听挂在稳定容器 #workspace-group-tabs 上（委托，节点重画不丢事件）。
+  // workspace-groups-r1 / web-group-ux-r1：分组切换条（tab = 过滤工作区；末尾「新建分组」= 直接建组；
+  // 再次点击当前自定义组 = 管理该分组）由 drawer.js 重画，监听挂在稳定容器上（委托，节点重画不丢事件）。
   $("workspace-group-tabs").addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    const manage = target.closest(".group-tab-manage");
-    if (manage) {
+    const create = target.closest(".group-tab-create");
+    if (create) {
       event.stopPropagation();
-      openGroupManageDialog();
+      openGroupManageDialog({ createOnly: true });
       return;
     }
     const tab = target.closest("[data-group-tab]");
     if (!tab) return;
     event.stopPropagation();
-    state.activeWorkspaceGroupTab = resolveGroupTab(state.workspaceGroups, tab.dataset.groupTab ?? "__all__");
+    const next = resolveGroupTab(state.workspaceGroups, tab.dataset.groupTab ?? "__all__");
+    const current = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
+    if (next !== "__all__" && next === current) {
+      openGroupManageDialog();
+      return;
+    }
+    state.activeWorkspaceGroupTab = next;
     renderDrawer();
   });
   // ui-r18 T3（X7）：工作区排序三档（最近活跃 / 客户端交互 / 工作区体积）循环切换。

@@ -19,6 +19,7 @@ let homeDir = null;
 let homeInflight = null;
 let sugSeq = 0;
 let sugTimer = null;
+let skipFocusSuggest = false;
 let suggestions = [];
 let activeIndex = -1;
 let listSeq = 0;
@@ -65,6 +66,19 @@ async function ensureHome() {
       homeInflight = null;
     });
   return homeInflight;
+}
+
+/** 归一化路径用于“自身候选”比较：去首尾空白与尾斜杠（保留根 `/`）。 */
+export function stripTrailingSlash(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw === "/") return raw;
+  return raw.replace(/\/+$/, "");
+}
+
+/** 候选是否就是当前输入本身（选中/输入完整目录后不该再弹同值气泡；web-group-ux-r1）。 */
+export function isSelfSuggestion(value, input) {
+  const a = stripTrailingSlash(value);
+  return Boolean(a) && a === stripTrailingSlash(input);
 }
 
 /** 已有工作区：会话行 cwd + /v1/workspaces 的 path（去重、保持出现顺序）。 */
@@ -144,8 +158,9 @@ export async function loadCwdSuggestions() {
   let knownCount = 0;
   for (const p of known) {
     if (knownCount >= KNOWN_LIMIT) break;
+    if (isSelfSuggestion(p, trimmed)) continue;
     if (matchPrefix) {
-      if (p === trimmed || !p.startsWith(matchPrefix)) continue;
+      if (!p.startsWith(matchPrefix)) continue;
     }
     items.push({ kind: "known", value: p });
     knownCount += 1;
@@ -168,7 +183,9 @@ export async function loadCwdSuggestions() {
       if (!name || name === "." || name === "..") continue;
       if (name.startsWith(".") && !showHidden) continue;
       if (prefix && !name.startsWith(prefix)) continue;
-      dirHits.push({ kind: "dir", name, value: joinDir(dir, name) });
+      const value = joinDir(dir, name);
+      if (isSelfSuggestion(value, trimmed)) continue;
+      dirHits.push({ kind: "dir", name, value });
     }
     dirHits.sort((a, b) => a.name.localeCompare(b.name));
     for (const hit of dirHits.slice(0, SUGGEST_LIMIT)) items.push(hit);
@@ -186,6 +203,7 @@ function applySuggestion(index) {
   const input = $("new-cwd");
   input.value = item.value;
   hideSuggestions();
+  if (document.activeElement !== input) skipFocusSuggest = true;
   input.focus();
 }
 
@@ -307,6 +325,7 @@ function pickCurrentDir() {
   input.value = pickerCurrent;
   hideSuggestions();
   closeCwdPicker();
+  if (document.activeElement !== input) skipFocusSuggest = true;
   input.focus();
 }
 
@@ -320,6 +339,11 @@ export function bindCwdPicker() {
       scheduleSuggestions();
     });
     input.addEventListener("focus", () => {
+      // 选择器/点候选刚写回值时不要立刻再弹候选（尤其同值自身气泡）
+      if (skipFocusSuggest) {
+        skipFocusSuggest = false;
+        return;
+      }
       if (input.value.trim()) scheduleSuggestions();
     });
     input.addEventListener("blur", () => {

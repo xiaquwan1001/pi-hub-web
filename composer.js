@@ -549,10 +549,10 @@ export async function loadModels() {
   } catch {
     state.models = [];
   }
-  for (const id of ["model-select", "new-model"]) {
-    const select = $(id);
+  const select = $("model-select");
+  if (select) {
     select.textContent = "";
-    select.append(new Option(id === "new-model" ? t("composer.modelDefault") : t("composer.modelPlaceholder"), ""));
+    select.append(new Option(t("composer.modelPlaceholder"), ""));
     for (const model of state.models) {
       const value = `${model.provider}/${model.id}`;
       select.append(new Option(model.name || model.id, value));

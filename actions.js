@@ -316,14 +316,12 @@ function setCreateBusy(on) {
  * 守卫放这里而不是各入口：组头＋ 在飞时表单里回车也不能再校验一次。
  * @returns {Promise<string>} 校验通过的工作区路径
  */
-export async function prepareNewSession(cwd, model = "") {
+export async function prepareNewSession(cwd) {
   if (creatingSession) throw new Error(t("actions.createBusy"));
   creatingSession = true;
   try {
     const check = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(cwd)}`);
     if (!check.exists || !check.isDir) throw new Error(t("actions.cwdNotDir", { cwd }));
-    // 表单里显式选的模型留到首次建会话时随 body.model 带上（对齐安卓 r13 C3）
-    if (model) state.pendingModel = model;
     return check.path;
   } finally {
     creatingSession = false;
@@ -548,14 +546,14 @@ export function bindSessionActions() {
   $("new-session").addEventListener("submit", async (event) => {
     event.preventDefault();
     const cwd = $("new-cwd").value.trim();
-    const model = $("new-model").value;
     const error = $("new-error");
     error.hidden = true;
     // 与 ＋ 直达同一份在飞态：表单提交时 ＋ 也灰着，两个入口的观感不再一边有反馈一边静默
     setCreateBusy(true);
     try {
-      // 指定工作区的新建会话也是本地草稿态（`n:<cwd>` 缓冲区），首次发送才建服务端会话
-      const path = await prepareNewSession(cwd, model);
+      // 指定工作区的新建会话也是本地草稿态（`n:<cwd>` 缓冲区），首次发送才建服务端会话。
+      // 模型统一只在输入栏 #model-select 选（不再在新建表单重复一份）。
+      const path = await prepareNewSession(cwd);
       resetNewDraft(path);
     } catch (err) {
       error.textContent = t("actions.createFailed", { message: err.message });
