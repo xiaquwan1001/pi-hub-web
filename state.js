@@ -5,8 +5,24 @@
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 // B-4（platform-intent-r1）：队列帧/行/附件尾注/取回计划是纯函数，已抽到模型层叶子 model-queue.js；
-// 这里 import 供本模块调用，并 re-export 兼容既有调用方与单测。
-import { dequeuePlan, normalizeQueueFrame, queueCount, queueRows, stripQueuedAttachments } from "./model-queue.js";
+// 这里 import 供本模块调用，并 re-export 兼容既有调用方与单测。queue-reorder-r1 Stage 2 的改序/切 kind/
+// 来源徽标/快照合并同样落在 model-queue.js（纯函数），本层只做 DOM 接线与乐观/回滚。
+import {
+  applyQueueSnapshot,
+  dequeuePlan,
+  movePlan,
+  normalizeQueueFrame,
+  queueCount,
+  queueItemsOf,
+  queueMoveRequestBody,
+  queueRows,
+  queueSupportsReorder,
+  queueWithRows,
+  removedQueueTexts,
+  sourceBadgeOf,
+  stripQueuedAttachments,
+  toggleKindPlan,
+} from "./model-queue.js";
 export { dequeuePlan, normalizeQueueFrame, queueCount, queueRows, stripQueuedAttachments } from "./model-queue.js";
 
 export const $ = (id) => document.getElementById(id);
@@ -57,6 +73,8 @@ export const STORE_KEYS = {
   pinnedWorkspaces: "pihub.pinnedWorkspaces",
   /** 工作区自定义分组（workspace-groups-r1）：本地偏好 JSON；对齐安卓 prefs workspaceGroups。 */
   workspaceGroups: "pihub.workspaceGroups",
+  /** 排队改序/切 kind 的丢失面警告已确认「不再提示」（queue-reorder-r1 Stage 2）。 */
+  queueReorderWarned: "pihub.queueReorderWarned",
 };
 
 /** sessionStorage：上次是否已登录（只为决定首帧画哪屏）。 */
@@ -278,7 +296,9 @@ export const state = {
   slash: { open: false, items: [], active: 0, from: -1, to: -1 },
   /**
    * 当前会话的排队消息（dispatch-r11 W4）：SSE `queue` 帧的 `{steering, followUp}` 两列表原样落这里；
-   * 读写口径只在 `applyQueueFrame` / `removeQueuedItem` / `dequeueAll` / `clearQueue`。
+   * queue-reorder-r1 Stage 2 追加 `items`（带 id/来源，旧服务端帧为 null）与 `version`；
+   * 读写口径只在 `applyQueueFrame` / `removeQueuedItem` / `editQueuedItem` / `moveQueuedItem` /
+   * `toggleQueuedItemKind` / `dequeueAll` / `clearQueue`。
    */
   queue: { steering: [], followUp: [] },
   /**
@@ -347,6 +367,7 @@ export function linkQueue(deps) {
 export function recordQueuedAttachments(sessionId, entry = {}) {
   if (!sessionId) return null;
   const record = {
+    id: typeof entry.id === "string" && entry.id ? entry.id : null,
     text: String(entry.text ?? ""),
     images: Array.isArray(entry.images) ? entry.images.slice() : [],
     docs: Array.isArray(entry.docs) ? entry.docs.slice() : [],
@@ -361,7 +382,12 @@ export function recordQueuedAttachments(sessionId, entry = {}) {
 /** 编辑前拍一份登记副本（避免 await 期间 SSE queue 帧/回包把记录消费掉）。 */
 export function queuedAttachmentSnapshot(sessionId) {
   const list = state.queuedAttachments.get(sessionId) ?? [];
-  return list.map((record) => ({ text: String(record?.text ?? ""), images: [...(record?.images ?? [])], docs: [...(record?.docs ?? [])] }));
+  return list.map((record) => ({
+    id: record?.id ?? null,
+    text: String(record?.text ?? ""),
+    images: [...(record?.images ?? [])],
+    docs: [...(record?.docs ?? [])],
+  }));
 }
 
 /** 按同文本 FIFO 消费掉若干条登记（纯撤回 / 编辑成功 / SSE 队列帧消失时调用；多出/不足不抛）。 */
@@ -426,54 +452,95 @@ function dropQueuedEchoesForText(text) {
   if (index >= 0) dropQueuedEchoItem(state.items[index]);
 }
 
-/** 旧队列 → 新队列里被撤掉的那些文本（按出现次数，重复文本一次撤几条就吐几次）。 */
-function removedQueueTexts(prevQueue, nextQueue) {
-  const oldCounts = new Map();
-  for (const row of queueRows(prevQueue)) oldCounts.set(row.text, (oldCounts.get(row.text) ?? 0) + 1);
-  const newCounts = new Map();
-  for (const row of queueRows(nextQueue)) newCounts.set(row.text, (newCounts.get(row.text) ?? 0) + 1);
-  const out = [];
-  for (const [text, oldN] of oldCounts) {
-    const removed = oldN - (newCounts.get(text) ?? 0);
-    for (let i = 0; i < removed; i += 1) out.push(text);
-  }
-  return out;
+// queue-reorder-r1 Stage 2：单飞 in-flight 标记 + 操作 token（切会话/清队列时作废挂起回调）。
+let queueMoveInFlight = false;
+let queueOpToken = 0;
+let queueOpSeq = 0;
+
+function queueReorderWarned() {
+  return store(STORE_KEYS.queueReorderWarned) === "1";
 }
 
+/** 首次改序/切 kind 的丢失面确认警告（可勾「不再提示」，本地记住）；返回 Promise<boolean>。 */
+function confirmQueueReorderLoss() {
+  if (queueReorderWarned()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const wrap = document.createElement("div");
+    wrap.className = "queue-warn";
+    wrap.setAttribute("role", "dialog");
+    wrap.innerHTML = '<div class="queue-warn-text"></div><label class="queue-warn-dontask"><input type="checkbox" class="queue-warn-box"></label><div class="queue-warn-actions"><button type="button" class="btn primary queue-warn-ok"></button><button type="button" class="btn queue-warn-cancel"></button></div>';
+    wrap.querySelector(".queue-warn-text").textContent = t("state.queueReorderWarn");
+    wrap.querySelector(".queue-warn-dontask").append(document.createTextNode(t("state.queueReorderWarnDontAsk")));
+    wrap.querySelector(".queue-warn-ok").textContent = t("state.queueReorderWarnOk");
+    wrap.querySelector(".queue-warn-cancel").textContent = t("common.cancel");
+    const done = (result) => {
+      if (result && wrap.querySelector(".queue-warn-box").checked) store(STORE_KEYS.queueReorderWarned, "1");
+      wrap.remove();
+      resolve(result);
+    };
+    wrap.querySelector(".queue-warn-ok").onclick = () => done(true);
+    wrap.querySelector(".queue-warn-cancel").onclick = () => done(false);
+    document.body.append(wrap);
+  });
+}
+
+/** SSE `queue` 帧落地：version 合并 + 附件按 id 对账重排；新帧按 id 摘乐观气泡，旧帧退回文本差。 */
 export function applyQueueFrame(ev) {
   const prev = state.queue;
-  state.queue = normalizeQueueFrame(ev);
-  const removed = removedQueueTexts(prev, state.queue);
-  for (const text of removed) dropQueuedEchoesForText(text);
-  dropQueuedAttachments(state.sessionId, removed);
+  const snapshot = applyQueueSnapshot(prev, ev, {
+    sessionId: state.sessionId,
+    queuedAttachments: state.queuedAttachments,
+    inFlight: queueMoveInFlight,
+  });
+  if (snapshot.stale) return queueCount(prev);
+  const next = snapshot.queue;
+  if (next.items) {
+    const nextIds = new Set(next.items.map((row) => row.id));
+    for (const row of queueItemsOf(prev)) if (row.id && !nextIds.has(row.id)) dropQueuedEchoesForText(row.text);
+  } else {
+    for (const text of removedQueueTexts(prev, next)) dropQueuedEchoesForText(text);
+  }
+  state.queue = next;
   renderQueueBar();
   syncQueueSubText();
   return queueCount(state.queue);
 }
 
-/** 切会话/换草稿键时清空排队条（旧会话的队列不得带进新会话）。 */
+/** 切会话/换草稿键时清空排队条（旧会话的队列不得带进新会话；挂起的改序回调作废）。 */
 export function clearQueue() {
   const prev = state.queue;
   state.queue = { steering: [], followUp: [] };
   for (const text of removedQueueTexts(prev, state.queue)) dropQueuedEchoesForText(text);
+  queueOpToken += 1;
+  queueMoveInFlight = false;
   renderQueueBar();
   syncQueueSubText();
 }
 
-/** 输入框上方排队条：每条 × 撤该条（`POST /queue/remove`），条尾「撤回并编辑」= 取回全部。 */
+/** 输入框上方排队条：新帧两段分组（插队/排队）+ ↑↓/kind 切换/来源徽标；既有 ×/✎/撤回并编辑不回归。 */
 export function renderQueueBar() {
   const box = $("queue-bar");
   if (!box) return;
-  const rows = queueRows(state.queue);
+  const rows = queueItemsOf(state.queue);
+  const supportsReorder = queueSupportsReorder(state.queue);
   box.textContent = "";
-  for (const row of rows) {
+  const addRow = (row) => {
     const item = document.createElement("div");
     item.className = "queue-item";
     item.dataset.kind = row.kind;
     item.dataset.index = String(row.index);
-    const tag = document.createElement("span");
-    tag.className = "queue-kind";
+    if (row.id) item.dataset.id = row.id;
+    const tag = document.createElement(supportsReorder ? "button" : "span");
+    tag.className = supportsReorder ? "queue-kind queue-kind-toggle" : "queue-kind";
     tag.textContent = row.kind === "steering" ? t("state.queueKindSteering") : t("state.queueKindQueue");
+    if (supportsReorder) {
+      const target = row.kind === "steering" ? t("state.queueKindQueue") : t("state.queueKindSteering");
+      tag.type = "button";
+      tag.title = t("state.queueKindSwitchTitle", { kind: target });
+      tag.setAttribute("aria-label", t("state.queueKindSwitchAria", { text: row.text, kind: target }));
+      tag.disabled = row.locked === true || queueMoveInFlight;
+      tag.onclick = () => toggleQueuedItemKind(row.id);
+    }
     const text = document.createElement("span");
     text.className = "queue-text";
     text.textContent = row.text;
@@ -492,8 +559,50 @@ export function renderQueueBar() {
     remove.title = t("state.queueRemoveTitle");
     remove.setAttribute("aria-label", t("state.queueRemoveAria", { text: row.text }));
     remove.addEventListener("click", () => removeQueuedItem(row.kind, row.index));
-    item.append(tag, text, edit, remove);
-    box.append(item);
+    const parts = [tag];
+    const badge = sourceBadgeOf(row);
+    if (badge) {
+      const badgeEl = document.createElement("span");
+      badgeEl.className = "queue-source";
+      badgeEl.textContent = badge;
+      parts.push(badgeEl);
+    }
+    parts.push(text);
+    if (supportsReorder) {
+      const count = rows.filter((r) => r.kind === row.kind).length;
+      const moveBtn = (cls, label, titleKey, ariaKey, delta) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `queue-move ${cls}`;
+        b.textContent = label;
+        b.title = t(titleKey);
+        b.setAttribute("aria-label", t(ariaKey, { text: row.text }));
+        b.disabled = row.locked === true || queueMoveInFlight || (delta < 0 ? row.index <= 0 : row.index >= count - 1);
+        b.onclick = () => moveQueuedItem(row.id, row.kind, row.index + delta);
+        return b;
+      };
+      parts.push(
+        moveBtn("queue-move-up", "↑", "state.queueMoveUpTitle", "state.queueMoveUpAria", -1),
+        moveBtn("queue-move-down", "↓", "state.queueMoveDownTitle", "state.queueMoveDownAria", 1),
+      );
+    }
+    parts.push(edit, remove);
+    item.append(...parts);
+    return item;
+  };
+  if (supportsReorder) {
+    for (const kind of ["steering", "followUp"]) {
+      const group = rows.filter((row) => row.kind === kind);
+      if (!group.length) continue;
+      const head = document.createElement("div");
+      head.className = "queue-group-head";
+      head.dataset.kind = kind;
+      head.textContent = t(kind === "steering" ? "state.queueGroupSteering" : "state.queueGroupQueue", { n: group.length });
+      box.append(head);
+      for (const row of group) box.append(addRow(row));
+    }
+  } else {
+    for (const row of rows) box.append(addRow(row));
   }
   if (rows.length) {
     const edit = document.createElement("button");
@@ -508,6 +617,82 @@ export function renderQueueBar() {
   box.hidden = !rows.length;
 }
 
+function makeQueueOpId() {
+  queueOpSeq += 1;
+  return `web-${Date.now().toString(36)}-${queueOpSeq}`;
+}
+
+/** 409 无 `error.data.current` 时的回退：读 `GET /queue` 快照（不触发 clear）；拿不到就等下一帧。 */
+async function refreshQueueSnapshot(sessionId, token) {
+  try {
+    const data = await queueDeps.api(endpointPath("session-queue-get", { id: sessionId }));
+    if (token !== queueOpToken || state.sessionId !== sessionId) return;
+    if (!data || !Array.isArray(data.items)) return;
+    const merged = applyQueueSnapshot(state.queue, data, { sessionId, queuedAttachments: state.queuedAttachments });
+    if (!merged.stale) state.queue = merged.queue;
+  } catch {
+    // 读不到就等下一帧权威 queue 帧收敛
+  }
+}
+
+/** 改序/切 kind 执行：丢失面警告闸门 → 乐观重排 → POST /queue/move → 收敛/409 回滚/500 回滚 toast。 */
+async function runQueueMove(plan) {
+  const sessionId = state.sessionId;
+  if (!sessionId || !plan || plan.noop || queueMoveInFlight) return;
+  if (!queueSupportsReorder(state.queue)) return; // 旧服务端帧（无 items）：新控件不展示也不弹警告
+  if (!(await confirmQueueReorderLoss())) return;
+  if (state.sessionId !== sessionId || queueMoveInFlight) return;
+  const prevQueue = state.queue;
+  const token = ++queueOpToken;
+  queueMoveInFlight = true;
+  const optimistic = applyQueueSnapshot(prevQueue, queueWithRows(prevQueue, plan.next), {
+    sessionId,
+    queuedAttachments: state.queuedAttachments,
+  });
+  if (!optimistic.stale) state.queue = optimistic.queue;
+  renderQueueBar();
+  syncQueueSubText();
+  const body = queueMoveRequestBody(plan, prevQueue.version, makeQueueOpId());
+  try {
+    const data = await queueDeps.api(endpointPath("session-queue-move", { id: sessionId }), { method: "POST", body });
+    if (token !== queueOpToken || state.sessionId !== sessionId) return;
+    const merged = applyQueueSnapshot(state.queue, data, { sessionId, queuedAttachments: state.queuedAttachments });
+    if (!merged.stale) state.queue = merged.queue;
+  } catch (err) {
+    if (token !== queueOpToken || state.sessionId !== sessionId) return;
+    state.queue = prevQueue;
+    applyQueueSnapshot(prevQueue, prevQueue, { sessionId, queuedAttachments: state.queuedAttachments });
+    if (err?.code === "queue_conflict") {
+      const current = err?.data?.current;
+      if (current) {
+        const merged = applyQueueSnapshot(state.queue, current, { sessionId, queuedAttachments: state.queuedAttachments });
+        if (!merged.stale) state.queue = merged.queue;
+      } else {
+        await refreshQueueSnapshot(sessionId, token);
+      }
+      queueDeps.toast?.(t("state.queueConflictRefreshed"));
+    } else if (err?.code === "queue_entry_not_movable") {
+      queueDeps.toast?.(t("state.queueNotMovable"));
+    } else {
+      queueDeps.toast?.(t("state.queueMoveFailed", { message: err?.message ?? String(err) }));
+    }
+  } finally {
+    if (token === queueOpToken) queueMoveInFlight = false;
+    renderQueueBar();
+    syncQueueSubText();
+  }
+}
+
+/** ↑/↓ 同 kind 改序（按 id 定位；plan 来自纯函数 movePlan）。 */
+export function moveQueuedItem(id, toKind, toIndex) {
+  return runQueueMove(movePlan(queueItemsOf(state.queue), id, toKind, toIndex));
+}
+
+/** 切 kind（请求省略 to.index，服务端按「保持原相对位置」钳制；本地乐观用同一公式）。 */
+export function toggleQueuedItemKind(id) {
+  return runQueueMove(toggleKindPlan(queueItemsOf(state.queue), id));
+}
+
 /** 单条 ×：`POST /queue/remove {kind, index}`，用回包（剩余队列）重画。 */
 export async function removeQueuedItem(kind, index) {
   if (!state.sessionId) return;
@@ -519,13 +704,12 @@ export async function removeQueuedItem(kind, index) {
     const prev = state.queue;
     const removed = queueRows(prev).find((row) => row.kind === kind && row.index === index);
     state.queue = normalizeQueueFrame(data);
+    const merged = applyQueueSnapshot(prev, data, { sessionId: state.sessionId, queuedAttachments: state.queuedAttachments });
+    if (!merged.stale) state.queue = merged.queue;
     if (removed) {
       dropQueuedEchoesForText(removed.text);
-      dropQueuedAttachments(state.sessionId, [removed.text]);
     } else {
-      const gone = removedQueueTexts(prev, state.queue);
-      for (const text of gone) dropQueuedEchoesForText(text);
-      dropQueuedAttachments(state.sessionId, gone);
+      for (const text of removedQueueTexts(prev, state.queue)) dropQueuedEchoesForText(text);
     }
     renderQueueBar();
     syncQueueSubText();
@@ -551,14 +735,12 @@ export async function editQueuedItem(kind, index) {
     });
     const prev = state.queue;
     const removed = queueRows(prev).find((r) => r.kind === kind && r.index === index);
-    state.queue = normalizeQueueFrame(data);
+    const merged = applyQueueSnapshot(prev, data, { sessionId, queuedAttachments: state.queuedAttachments });
+    state.queue = merged.stale ? normalizeQueueFrame(data) : merged.queue;
     if (removed) {
       dropQueuedEchoesForText(removed.text);
-      dropQueuedAttachments(sessionId, [removed.text]);
     } else {
-      const gone = removedQueueTexts(prev, state.queue);
-      for (const text of gone) dropQueuedEchoesForText(text);
-      dropQueuedAttachments(sessionId, gone);
+      for (const text of removedQueueTexts(prev, state.queue)) dropQueuedEchoesForText(text);
     }
     renderQueueBar();
     syncQueueSubText();

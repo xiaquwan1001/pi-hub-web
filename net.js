@@ -25,12 +25,14 @@ export function link(deps) {
 }
 
 class ApiError extends Error {
-  constructor(status, code, message, hint) {
+  constructor(status, code, message, hint, data) {
     super(message || `HTTP ${status}`);
     this.status = status;
     this.code = code;
     // 403 门禁那种「得去电脑上做一步」的提示（本轮：unsupported_native_command 的中文 hint）
     this.hint = hint;
+    // queue-reorder-r1 Stage 2：error.data（409 queue_conflict 的 current 快照）；缺省 null。
+    this.data = data ?? null;
   }
 }
 
@@ -63,6 +65,7 @@ async function request(path, { method = "GET", body, raw = false, contentType } 
       payload?.error?.code ?? null,
       payload?.error?.message ?? `HTTP ${res.status}`,
       payload?.error?.hint ?? null,
+      payload?.error?.data ?? null,
     );
   }
   return payload;

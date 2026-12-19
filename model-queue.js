@@ -97,3 +97,259 @@ export function dequeuePlan(queue, currentText = "", records = null) {
   const text = [queued, draft].filter((part) => part.trim()).join("\n\n");
   return { count: rawRows.length, text, images, docs, rows };
 }
+
+// ---------- queue-reorder-r1 Stage 2：改序/切 kind/来源/快照合并（纯函数，DOM-free） ----------
+
+const QUEUE_KINDS = ["steering", "followUp"];
+
+/** 行数据按 steering 在前、followUp 在后重排，并把 index 归一成该 kind 内下标（契约冻结口径）。 */
+function rebuildQueueRows(rows) {
+  const steering = rows.filter((row) => row.kind === "steering").map((row, index) => ({ ...row, index }));
+  const followUp = rows.filter((row) => row.kind === "followUp").map((row, index) => ({ ...row, index }));
+  return [...steering, ...followUp];
+}
+
+/**
+ * `queue` 帧/回包 → 统一行数据 `[{id, kind, index, text, source, sourceTag, locked, legacy}]`。
+ * 新服务端带 `items`（`index` 是 kind 内下标，顺序 `[steering..., followUp...]`）；旧服务端的帧没有 `items`
+ * ⇒ 从 `steering/followUp` 合成无 id 行并标 `legacy: true`（UI 按它隐藏排序/切 kind 控件、不弹警告）。
+ */
+export function queueItemsOf(frame) {
+  const raw = Array.isArray(frame?.items) ? frame.items : null;
+  if (raw && raw.length) {
+    const rows = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const kind = QUEUE_KINDS.includes(item.kind) ? item.kind : null;
+      if (!kind) continue;
+      const tag = item.sourceTag && typeof item.sourceTag === "object" ? item.sourceTag : null;
+      rows.push({
+        id: typeof item.id === "string" && item.id ? item.id : null,
+        kind,
+        index: Number.isInteger(item.index) && item.index >= 0 ? item.index : 0,
+        text: typeof item.text === "string" ? item.text : "",
+        source: item.source === "system" || item.source === "user" || item.source === "unknown" ? item.source : "unknown",
+        sourceTag: tag ? { source: String(tag.source ?? ""), kind: tag.kind == null ? null : String(tag.kind) } : null,
+        locked: item.locked === true,
+        legacy: false,
+      });
+    }
+    if (rows.length) return rebuildQueueRows(rows);
+  }
+  return queueRows(frame).map((row) => ({
+    ...row,
+    id: null,
+    source: "unknown",
+    sourceTag: null,
+    locked: false,
+    legacy: true,
+  }));
+}
+
+/** 是否支持新控件（排序/切 kind/丢失面警告）：帧带 items 且每行都有 id；旧服务端帧一律 false。 */
+export function queueSupportsReorder(queue) {
+  const items = Array.isArray(queue?.items) ? queue.items : null;
+  return Boolean(items && items.length && items.every((row) => !row.legacy && typeof row.id === "string" && row.id));
+}
+
+/** 把行数组套回队列快照（乐观更新用；保留 version 等既有字段）。 */
+export function queueWithRows(queue, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const base = queue && typeof queue === "object" ? queue : {};
+  return {
+    ...base,
+    steering: list.filter((row) => row.kind === "steering").map((row) => row.text),
+    followUp: list.filter((row) => row.kind === "followUp").map((row) => row.text),
+    items: list.map((row) => ({ ...row })),
+  };
+}
+
+/** 把源项挪到目标 kind 的下标（splice 语义：先摘源项再按目标下标插入），再归一各 kind 的 index。 */
+function moveRows(rows, item, toKind, toIndex) {
+  const rest = rows.filter((row) => row !== item);
+  const target = rest.filter((row) => row.kind === toKind);
+  const others = rest.filter((row) => row.kind !== toKind);
+  const inserted = [...target.slice(0, toIndex), { ...item, kind: toKind }, ...target.slice(toIndex)];
+  return rebuildQueueRows([...others, ...inserted]);
+}
+
+/**
+ * 同 kind 改序 / 跨 kind 显式落点的计划：`{id, from, to, omitIndex, noop, next}`（找不到项/坏参数返回 null）。
+ * 同 kind 必须给整数 `toIndex`；`to.index === 删除前长度` 规范化为末尾（`len-1`）；等价目标判 `noop`。
+ * 跨 kind 省略 `toIndex` 按 §4.3 钳制 `min(fromIndex, targetLen)`；显式下标越界返回 null。
+ */
+export function movePlan(rows, id, toKind, toIndex) {
+  const list = Array.isArray(rows) ? rows : [];
+  const item = list.find((row) => row?.id && row.id === id);
+  if (!item || !QUEUE_KINDS.includes(toKind)) return null;
+  const targetLen = list.filter((row) => row.kind === toKind).length;
+  if (toKind === item.kind) {
+    if (!Number.isInteger(toIndex)) return null;
+    const lastIndex = Math.max(0, targetLen - 1);
+    const normalized = toIndex === targetLen ? lastIndex : toIndex;
+    if (normalized < 0 || normalized > lastIndex) return null;
+    const next = moveRows(list, item, toKind, normalized);
+    return {
+      id,
+      from: { kind: item.kind, index: item.index },
+      to: { kind: toKind, index: normalized },
+      omitIndex: false,
+      noop: normalized === item.index,
+      next,
+    };
+  }
+  const index = toIndex == null ? Math.min(item.index, targetLen) : toIndex;
+  if (!Number.isInteger(index) || index < 0 || index > targetLen) return null;
+  return {
+    id,
+    from: { kind: item.kind, index: item.index },
+    to: { kind: toKind, index },
+    omitIndex: false,
+    noop: false,
+    next: moveRows(list, item, toKind, index),
+  };
+}
+
+/** 切 kind 的目标位置（两端/服务端同一公式）：`min(fromIndex, 目标组当前长度)`，保持原相对位置。 */
+export function toggleKindTarget(item, snapshot) {
+  const list = Array.isArray(snapshot) ? snapshot : queueItemsOf(snapshot);
+  const kind = item?.kind === "steering" ? "followUp" : "steering";
+  const targetLen = list.filter((row) => row.kind === kind).length;
+  const fromIndex = Number.isInteger(item?.index) && item.index >= 0 ? item.index : 0;
+  return { kind, index: Math.min(fromIndex, targetLen) };
+}
+
+/** 切 kind 计划：请求省略 `to.index`（`omitIndex: true`，由服务端按同一公式钳制）；本地乐观预演用 `next`。 */
+export function toggleKindPlan(rows, id) {
+  const list = Array.isArray(rows) ? rows : [];
+  const item = list.find((row) => row?.id && row.id === id);
+  if (!item) return null;
+  const to = toggleKindTarget(item, list);
+  return {
+    id,
+    from: { kind: item.kind, index: item.index },
+    to,
+    omitIndex: true,
+    noop: false,
+    next: moveRows(list, item, to.kind, to.index),
+  };
+}
+
+/** 来源徽标文案（system → 带 tag；unknown → 外部；user 无徽标；旧帧 legacy 不显示）。 */
+export function sourceBadgeOf(item) {
+  if (!item || item.legacy) return null;
+  if (item.source === "system") {
+    const tag = item.sourceTag?.source
+      ? (item.sourceTag.kind ? `${item.sourceTag.source}:${item.sourceTag.kind}` : item.sourceTag.source)
+      : "";
+    return tag ? t("state.queueSourceSystem", { tag }) : t("state.queueSourceSystemPlain");
+  }
+  if (item.source === "unknown") return t("state.queueSourceUnknown");
+  return null;
+}
+
+/**
+ * 附件登记按队列项 id 对账/重排：id 优先（改序/切 kind 后附件跟着项走）；无 id 的记录按文本 FIFO 认领
+ * 当前行并回写 id（旧服务端/首次绑定）；未被任何当前行认领的记录（项已撤回/被消费）丢弃。
+ * 返回按 `nextRows` 顺序排好的新登记表。
+ */
+export function reconcileQueuedAttachments(records, nextRows) {
+  const list = Array.isArray(records) ? records : [];
+  const rows = Array.isArray(nextRows) ? nextRows : [];
+  const byId = new Map();
+  for (const row of rows) if (row?.id) byId.set(row.id, row);
+  const taken = new Map();
+  for (const record of list) {
+    if (!record?.id) continue;
+    const row = byId.get(record.id);
+    if (row && !taken.has(row)) taken.set(row, record);
+  }
+  for (const record of list) {
+    if (record?.id && byId.has(record.id)) continue;
+    const want = String(record?.text ?? "");
+    const row = rows.find((candidate) => !taken.has(candidate) && String(candidate?.text ?? "") === want);
+    if (row) taken.set(row, record);
+  }
+  const out = [];
+  for (const row of rows) {
+    const record = taken.get(row);
+    if (!record) continue;
+    out.push(row.id ? { ...record, id: row.id } : { ...record });
+  }
+  return out;
+}
+
+/**
+ * 权威队列快照合并（version 单调 + 附件按 id 重排）：
+ *  - 帧带更旧 version → 丢弃（`stale: true`，保持当前快照）；
+ *  - `deps.inFlight`（本端有乐观操作在飞）且帧 version 不高于当前 → 丢弃（中间/旧帧不闪回，等权威回包或更高版帧）；
+ *  - 旧服务端帧（无 items）保留 `items: null`（UI 隐藏新控件、走旧文本差口径）；
+ *  - `deps.queuedAttachments`（Map）按 id 对账重排该会话的附件登记。
+ */
+export function applyQueueSnapshot(prevQueue, frame, deps = {}) {
+  const prev = prevQueue && typeof prevQueue === "object" ? prevQueue : null;
+  const prevVersion = Number.isFinite(prev?.version) ? prev.version : null;
+  const frameVersion = Number.isFinite(frame?.version) ? frame.version : null;
+  if (prevVersion !== null && frameVersion !== null) {
+    if (frameVersion < prevVersion) return { queue: prev, stale: true };
+    if (deps.inFlight && frameVersion <= prevVersion) return { queue: prev, stale: true };
+  }
+  const normalized = normalizeQueueFrame(frame);
+  const hasItems = Array.isArray(frame?.items);
+  const rows = queueItemsOf(frame);
+  const queue = {
+    steering: normalized.steering,
+    followUp: normalized.followUp,
+    items: hasItems ? rows : null,
+    version: frameVersion !== null ? frameVersion : (prevVersion ?? undefined),
+  };
+  const sessionId = deps.sessionId;
+  const map = deps.queuedAttachments;
+  if (sessionId && map && typeof map.get === "function") {
+    const before = map.get(sessionId) ?? [];
+    const next = reconcileQueuedAttachments(before, rows);
+    if (next.length) map.set(sessionId, next);
+    else if (before.length || (typeof map.has === "function" && map.has(sessionId))) map.delete(sessionId);
+  }
+  return { queue, stale: false };
+}
+
+/**
+ * 改序/切 kind 请求体（纯函数，便于断言「切 kind 省略 to.index」）：
+ * `{id, from, to:{kind,index?}, expectedVersion?, opId?}`。
+ */
+export function queueMoveRequestBody(plan, expectedVersion, opId) {
+  if (!plan || !plan.id) return null;
+  const to = plan.omitIndex ? { kind: plan.to.kind } : { kind: plan.to.kind, index: plan.to.index };
+  const body = { id: plan.id, from: { kind: plan.from.kind, index: plan.from.index }, to };
+  if (Number.isFinite(expectedVersion)) body.expectedVersion = expectedVersion;
+  if (opId) body.opId = opId;
+  return body;
+}
+
+/** 旧队列 → 新队列里被撤掉的那些文本（按出现次数，重复文本一次撤几条就吐几次；旧服务端无 id 帧的回退口径）。 */
+export function removedQueueTexts(prevQueue, nextQueue) {
+  const count = (queue) => {
+    const map = new Map();
+    for (const row of queueRows(queue)) map.set(row.text, (map.get(row.text) ?? 0) + 1);
+    return map;
+  };
+  const oldCounts = count(prevQueue);
+  const newCounts = count(nextQueue);
+  const out = [];
+  for (const [text, oldN] of oldCounts) {
+    for (let i = 0; i < oldN - (newCounts.get(text) ?? 0); i += 1) out.push(text);
+  }
+  return out;
+}
+
+/**
+ * 拖动计划：同组内走 `movePlan`；跨组分支第一阶段不接线（Stage 4 放开）——返回 null，不产生 move 请求。
+ */
+export function dragPlan(rows, id, toKind, toIndex) {
+  const list = Array.isArray(rows) ? rows : [];
+  const item = list.find((row) => row?.id && row.id === id);
+  if (!item) return null;
+  if (toKind !== item.kind) return null; // 第一阶段不接线（Stage 4 放开）：跨组拖动不产生 move 请求
+  return movePlan(list, id, toKind, toIndex);
+}
