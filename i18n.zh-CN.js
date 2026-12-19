@@ -321,6 +321,7 @@ export const ZH_CN = {
   "state.queueReorderWarnDontAsk": "不再提示",
   "state.queueReorderWarnOk": "继续重排",
   "state.queueConflictRefreshed": "队列已被其它客户端修改，已刷新",
+  "state.queueSnapshotRefreshed": "队列已刷新，请重试",
   "state.queueNotMovable": "这条排队消息不可调整",
   "state.queueMoveFailed": "调整排队顺序失败：{message}",
 

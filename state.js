@@ -674,6 +674,10 @@ async function runQueueMove(plan) {
       queueDeps.toast?.(t("state.queueConflictRefreshed"));
     } else if (err?.code === "queue_entry_not_movable") {
       queueDeps.toast?.(t("state.queueNotMovable"));
+    } else if (err?.code === "invalid_queue_move") {
+      // 复核 P2-4：known:false（hub 重启/影子重建）用 id 改序被 400 拒绝 → 刷新快照降级。
+      await refreshQueueSnapshot(sessionId, token);
+      queueDeps.toast?.(t("state.queueSnapshotRefreshed"));
     } else {
       queueDeps.toast?.(t("state.queueMoveFailed", { message: err?.message ?? String(err) }));
     }

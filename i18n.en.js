@@ -319,6 +319,7 @@ export const EN = {
   "state.queueReorderWarnDontAsk": "Don't ask again",
   "state.queueReorderWarnOk": "Continue",
   "state.queueConflictRefreshed": "Queue changed by another client; refreshed",
+  "state.queueSnapshotRefreshed": "Queue refreshed; please try again",
   "state.queueNotMovable": "This queued message cannot be reordered",
   "state.queueMoveFailed": "Failed to reorder the queue: {message}",
 
