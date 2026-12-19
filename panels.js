@@ -3,7 +3,7 @@
 import { $, state, store, STORE_KEYS } from "./state.js";
 import { api, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
-import { closeOpsPanel, loadOpsPanel, openOpsPanel } from "./ops-panel.js";
+import { closeOpsPanel, loadOpsPanel, markOpsOperatorDenied, openOpsPanel, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
 import { applySession, loadSessions, openSession, postSessionInactive } from "./sessions.js";
 import { renderDrawer } from "./drawer.js";
@@ -159,6 +159,7 @@ export function renderSettings() {
   $("settings-cache").textContent = stats.count
     ? t("settings.cacheStats", { count: stats.count, bytes: formatBytes(stats.bytes) })
     : t("settings.cacheEmpty");
+  applyMaxLiveOperatorGate();
   renderServerInfo();
 }
 
@@ -227,6 +228,23 @@ export function applyLiveLimit(view) {
   if (input && document.activeElement !== input) input.value = String(cap);
 }
 
+/**
+ * Q7/P1-2 降级：未授权（非 operator）时把 maxLive 保存控件置灰，并常驻主机侧授权引导文案；
+ * `opsIsOperatorKnown() === false` 由 `probeOpsOperator()` 探测得到，未知（旧 hub/未探测）不置灰。
+ */
+function applyMaxLiveOperatorGate() {
+  const denied = opsIsOperatorKnown() === false;
+  const input = $("settings-maxlive-input");
+  const submit = $("settings-maxlive-form")?.querySelector('button[type="submit"]');
+  const hint = $("settings-maxlive-op-hint");
+  if (input) input.disabled = denied;
+  if (submit) submit.disabled = denied;
+  if (hint) {
+    hint.textContent = denied ? t("settings.operatorRequiredHint") : "";
+    hint.hidden = !denied;
+  }
+}
+
 /** 活跃会话清单（N/M 徽标的弹层）：把「数字」变成「哪几个」，行可点直接跳过去。 */
 function liveRowState(row) {
   // 判活细粒度状态（dispatch-r12 U4）：active/生成中 优先；idle+parked ⇒ 待唤醒；其余 live ⇒ 运行中。
@@ -260,7 +278,12 @@ export async function reclaimSessionSlot(id, button = null) {
     await postSessionInactive(id, true);
   } catch (err) {
     if (button) button.disabled = false;
-    toast(err?.code === "operator_required" ? t("error.operator_required") : t("settings.reclaimFailed", { message: tError(err) }));
+    const denied = err?.code === "operator_required";
+    if (denied) {
+      markOpsOperatorDenied();
+      applyMaxLiveOperatorGate();
+    }
+    toast(denied ? t("error.operator_required") : t("settings.reclaimFailed", { message: tError(err) }));
     return false;
   }
   // 计数（活跃会话 N/M）与抽屉行（live:false + 不活跃徽标）都跟着变：settings 强制刷一次，列表交给 SSE/兜底重拉
@@ -275,7 +298,7 @@ export async function reclaimSessionSlot(id, button = null) {
 async function fillLiveMenu(anchor) {
   const menu = $("live-menu");
   try {
-    const data = await api(`${endpointPath("sessions-list")}?live=1`);
+    const [data] = await Promise.all([api(`${endpointPath("sessions-list")}?live=1`), probeOpsOperator()]);
     // 请求途中菜单可能被关掉/改挂：只在它还挂在同一个锚点上时落内容
     if (anchoredMenu.el === menu && anchoredMenu.anchor === anchor) {
       renderLiveMenu(data?.sessions ?? []);
@@ -330,6 +353,11 @@ function renderLiveMenu(rows) {
     reclaim.textContent = t("settings.liveMenuReclaim");
     reclaim.title = t("settings.liveMenuReclaimTitle");
     reclaim.setAttribute("aria-label", t("settings.liveMenuReclaimAria", { name: name.textContent }));
+    if (opsIsOperatorKnown() === false) {
+      reclaim.disabled = true;
+      reclaim.title = t("settings.liveMenuReclaimNeedOperator");
+      reclaim.setAttribute("aria-label", t("settings.liveMenuReclaimNeedOperator"));
+    }
     reclaim.addEventListener("click", (event) => {
       event.stopPropagation();
       reclaimSessionSlot(row.id, reclaim);
@@ -551,6 +579,7 @@ export async function toggleAgentPanel(anchor) {
 export function openSettings() {
   renderSettings();
   refreshLiveSettings({ force: true });
+  probeOpsOperator().then(() => applyMaxLiveOperatorGate());
   $("settings").hidden = false;
 }
 
@@ -705,7 +734,12 @@ export function bindPanels() {
       applyLiveLimit(view);
       toast(t("settings.maxLiveSaved", { value: view.effective.value }));
     } catch (err) {
-      toast(err?.code === "operator_required" ? t("error.operator_required") : t("settings.maxLiveSaveFailed", { message: tError(err) }));
+      const denied = err?.code === "operator_required";
+      if (denied) {
+        markOpsOperatorDenied();
+        applyMaxLiveOperatorGate();
+      }
+      toast(denied ? t("error.operator_required") : t("settings.maxLiveSaveFailed", { message: tError(err) }));
     }
   });
   $("btn-settings").addEventListener("click", () => {

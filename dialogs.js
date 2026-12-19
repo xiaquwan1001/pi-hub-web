@@ -26,6 +26,7 @@ import { turnKeyOfItem } from "./selection-model.js";
 import { HOTKEY_ACTIONS, hotkeyAction } from "./model-hotkeys.js";
 // dispatch-r14 W-PIN：固定工作区（本地 prefs 有序列表，纯逻辑/文案在 pins.js）。
 import { pinSessionMenuLabel, pinWorkspaceMenuLabel, serializePinned, togglePinned } from "./pins.js";
+import { markOpsOperatorDenied, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
 import {
   createWorkspaceGroup,
   deleteWorkspaceGroup,
@@ -364,8 +365,23 @@ export function toggleGroupMenu(anchor) {
   const inactiveBtn = $("btn-group-inactive");
   inactiveBtn.hidden = !groupMenuCwd;
   inactiveBtn.textContent = inactiveMenuLabel(inactive);
+  applyGroupInactiveOperatorGate(inactiveBtn, Boolean(groupMenuCwd));
+  probeOpsOperator().then(syncGroupInactiveGate);
   syncGroupMenuPin();
   openMenuAt(menu, anchor);
+}
+
+/** Q7/P1-2：未授权（非 operator）时把「标记为不活跃」置灰并给主机侧授权提示（工作区写端点同入 operator 门）。 */
+function applyGroupInactiveOperatorGate(btn, hasCwd) {
+  if (!btn) return;
+  const denied = hasCwd && opsIsOperatorKnown() === false;
+  btn.disabled = !hasCwd || denied;
+  if (denied) btn.title = t("workspaces.markInactiveNeedOperator");
+  else btn.removeAttribute("title");
+}
+
+function syncGroupInactiveGate() {
+  if (!$("group-menu").hidden) applyGroupInactiveOperatorGate($("btn-group-inactive"), Boolean(groupMenuCwd));
 }
 
 /** dispatch-r14 W-PIN：固定工作区菜单文案（文案随 state.pinnedWorkspaces 切换；未分类空 cwd 不可固定）。 */
@@ -402,6 +418,9 @@ export function toggleSessionMenu(anchor, id) {
   sessionMenuId = id ?? null;
   syncSessionMenuInactive();
   syncSessionMenuPin();
+  probeOpsOperator().then(() => {
+    if (!$("session-menu").hidden) syncSessionMenuInactive();
+  });
   openMenuAt(menu, anchor);
 }
 
@@ -427,6 +446,13 @@ function syncSessionMenuInactive() {
       (state.sessions ?? []).some((row) => row?.id === id && row.live === true));
   btn.hidden = !live;
   btn.disabled = !live;
+  // Q7/P1-2：未授权（非 operator）时置灰 + 主机侧授权提示（未知/旧 hub 不置灰）。
+  if (live && opsIsOperatorKnown() === false) {
+    btn.disabled = true;
+    btn.title = t("sessionMenu.reclaimNeedOperator");
+  } else if (live) {
+    btn.title = t("sessionMenu.reclaimTitle");
+  }
 }
 
 /** 会话行菜单的目标 id（缺省 = 当前会话，顶栏 ⋯ 行为不变）。 */
@@ -519,7 +545,12 @@ export async function toggleWorkspaceInactive() {
   try {
     await postWorkspaceInactive(cwd, inactive);
   } catch (err) {
-    showError(t("dialogs.markWorkspaceFailed", { message: err.message }));
+    if (err?.code === "operator_required") {
+      markOpsOperatorDenied();
+      toast(t("error.operator_required"));
+    } else {
+      showError(t("dialogs.markWorkspaceFailed", { message: err.message }));
+    }
     return;
   }
   const currentPath = normalizeWorkspacePath(

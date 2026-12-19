@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 ab84e110c50c19ddb0a3da4b267fc691d6d8db37a31131681103b4d56c014adc）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 a7abd077697c309c9e73b61283a12319dac46c9058fc66a61da1ecdce558db13）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。

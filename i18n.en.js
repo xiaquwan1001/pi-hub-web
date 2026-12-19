@@ -201,6 +201,8 @@ export const EN = {
   "settings.maxLiveUnlimited": "unlimited",
   "settings.maxLiveSaved": "Set to {value} (takes effect immediately, no hub restart needed)",
   "settings.maxLiveSaveFailed": "Save failed: {message}",
+  "settings.operatorRequiredHint": "This setting needs host-side operator authorization: unauthorized web sessions stay read-only and these controls are disabled; the pairing authorization entry arrives in a later version (for now the host can authorize this browser session).",
+  "settings.liveMenuReclaimNeedOperator": "Needs operator authorization: this web session is read-only and cannot reclaim slots",
   "settings.cacheCleared": "Cleared {count} session caches",
   "settings.cacheNothing": "No cache to clear",
   "settings.originInvalid": "Invalid address (expected http(s)://host[:port])",
@@ -546,6 +548,7 @@ export const EN = {
   "workspaces.inactiveSection": "Marked inactive",
   "workspaces.inactiveSectionTitle": "Marked inactive ({n})",
   "workspaces.markInactive": "Mark as inactive",
+  "workspaces.markInactiveNeedOperator": "Needs operator authorization: this web session is read-only and cannot change the workspace inactive flag",
   "workspaces.unmarkInactive": "Clear the inactive flag",
 
   // ---------- selection ----------
@@ -658,6 +661,7 @@ export const EN = {
   "sessionMenu.delete": "Delete",
   "sessionMenu.reclaim": "Reclaim slot (mark inactive)",
   "sessionMenu.reclaimTitle": "Mark inactive and stop this session's live process (reclaims a slot; the session file is kept)",
+  "sessionMenu.reclaimNeedOperator": "Needs operator authorization: this web session is read-only and cannot reclaim slots",
   "sessionMenu.multiSelect": "Multi-select (choose sessions)",
 
   // ---------- usageStats / sharePreview / entries ----------
@@ -725,7 +729,7 @@ export const EN = {
   "ops.overviewLine": "Version {version} · Uptime {uptime} · Listen {host}:{port} · Live {live} · Limit {limit}",
   "ops.overviewExtra": "Mode {mode} · Installed {installed} · Version skew {skew} · Can update {canUpdate}",
   "ops.modeReason": "Mode reason: {reason}",
-  "ops.countsLine": "Live {live} · Working {working} · Parked {parked} · Inactive {inactive} · Revivable {revivable}",
+  "ops.countsLine": "Live {live} · Working {working} · Parked {parked} · Inactive {inactive} · Revivable {revivable} (live sessions only; full revivable aggregation in Phase 2)",
   "ops.countsUnavailable": "(requires read-only ops authorization or operator)",
   "ops.sessionsEmpty": "No live sessions",
   "ops.sessionRow": "{title} · {state} · {cwd}",
@@ -751,6 +755,6 @@ export const EN = {
   "ops.diagUnknownEvents": "Unknown events",
   "ops.diagEmpty": "No diagnostics data",
   "ops.doctorLine": "pi {pi} · models {models} · sessions dir {sessions}",
-  "error.operator_required": "This action requires operator authorization; unauthorized web sessions stay read-only",
+  "error.operator_required": "This action requires operator authorization; unauthorized web sessions stay read-only (host-side pairing authorization arrives in a later version)",
   ...TUTORIAL_EN,
 };

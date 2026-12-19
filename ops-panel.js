@@ -9,6 +9,26 @@ import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
 import { formatUptime, liveLivenessOf } from "./model.js";
 
+// Q7/P1-2 UI 降级：探测当前网页会话是否具备 operator 写能力（结果只用于置灰/引导，服务端仍每次强制 operator 门）。
+// 探针 = GET /v1/admin/diagnostics：operator → 200 且 operator:true；未授权/只读 cookie → 403；
+// 旧 hub（无该端点）非 403 → 记未知（不误置灰旧服务端）。
+let opsOperatorKnown = null;
+export function opsIsOperatorKnown() {
+  return opsOperatorKnown;
+}
+export function markOpsOperatorDenied() {
+  opsOperatorKnown = false;
+}
+export async function probeOpsOperator() {
+  try {
+    const diag = await api(endpointPath("admin-diagnostics"));
+    opsOperatorKnown = diag?.operator === true;
+  } catch (err) {
+    opsOperatorKnown = err?.status === 403 ? false : null;
+  }
+  return opsOperatorKnown;
+}
+
 // 入口：设置弹层里的「打开服务器与运维」；数据来自 health、settings GET 与两个 admin 只读端点
 // （admin-status / admin-diagnostics；Q6：admin 面默认对 cookie 403，主机侧开关/授权后才可读）。只读、零写操作；
 // 所有渲染走 textContent（不做 innerHTML 拼接服务端字符串），且绝不展示主令牌。

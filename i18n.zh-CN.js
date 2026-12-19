@@ -204,6 +204,8 @@ export const ZH_CN = {
   "settings.maxLiveUnlimited": "不限",
   "settings.maxLiveSaved": "已改为 {value}（立即生效，不用重启 hub）",
   "settings.maxLiveSaveFailed": "保存失败：{message}",
+  "settings.operatorRequiredHint": "该设置需主机侧运维授权（operator）：未授权的网页会话只读，控件已置灰；配对式授权入口将在后续版本提供（当前可由主机侧授权本条浏览器会话）。",
+  "settings.liveMenuReclaimNeedOperator": "需运维授权（operator）：当前网页会话只读，无法回收槽位",
   "settings.cacheCleared": "已清理 {count} 个会话缓存",
   "settings.cacheNothing": "没有可清理的缓存",
   "settings.originInvalid": "地址不合法（需 http(s)://host[:port]）",
@@ -548,6 +550,7 @@ export const ZH_CN = {
   "workspaces.inactiveSection": "已标记不活跃",
   "workspaces.inactiveSectionTitle": "已标记不活跃（{n}）",
   "workspaces.markInactive": "标记为不活跃",
+  "workspaces.markInactiveNeedOperator": "需运维授权（operator）：当前网页会话只读，无法修改工作区不活跃标记",
   "workspaces.unmarkInactive": "取消不活跃标记",
 
   // ---------- selection（多选 / 分享 markdown） ----------
@@ -660,6 +663,7 @@ export const ZH_CN = {
   "sessionMenu.delete": "删除",
   "sessionMenu.reclaim": "回收槽位（标记不活跃）",
   "sessionMenu.reclaimTitle": "标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）",
+  "sessionMenu.reclaimNeedOperator": "需运维授权（operator）：当前网页会话只读，无法回收槽位",
   "sessionMenu.multiSelect": "多选（选择会话）",
 
   // ---------- usageStats / sharePreview / entries 静态文案 ----------
@@ -727,7 +731,7 @@ export const ZH_CN = {
   "ops.overviewLine": "版本 {version} · 运行时长 {uptime} · 监听 {host}:{port} · 活跃 {live} · 上限 {limit}",
   "ops.overviewExtra": "模式 {mode} · 磁盘版本 {installed} · 进程/磁盘不一致 {skew} · 可更新 {canUpdate}",
   "ops.modeReason": "模式原因：{reason}",
-  "ops.countsLine": "活跃 {live} · 工作中 {working} · 待唤醒 {parked} · 不活跃 {inactive} · 可重建 {revivable}",
+  "ops.countsLine": "活跃 {live} · 工作中 {working} · 待唤醒 {parked} · 不活跃 {inactive} · 可重建 {revivable}（仅统计活跃会话；可重建全量统计 Phase 2）",
   "ops.countsUnavailable": "（需只读运维授权或 operator）",
   "ops.sessionsEmpty": "没有活跃会话",
   "ops.sessionRow": "{title} · {state} · {cwd}",
@@ -753,6 +757,6 @@ export const ZH_CN = {
   "ops.diagUnknownEvents": "未知事件数",
   "ops.diagEmpty": "暂无诊断数据",
   "ops.doctorLine": "pi {pi} · models {models} · 会话目录 {sessions}",
-  "error.operator_required": "该操作需要运维授权（operator）；未授权的网页会话保持只读",
+  "error.operator_required": "该操作需要运维授权（operator）；未授权的网页会话保持只读（主机侧配对式授权入口将在后续版本提供）",
   ...TUTORIAL_ZH_CN,
 };
