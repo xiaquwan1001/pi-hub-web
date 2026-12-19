@@ -4,6 +4,15 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.66.0 — 2026-12-19（工作区自定义分组 / 固定标记 / 列表菜单精简 / 上翻不回拉）
+
+> 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
+
+- **工作区自定义分组（workspace-groups-r1，X19）**：新增 `workspace-groups.js` 纯函数（坏值归一化、移动剥旧组、分组 CRUD/顺序、tab 过滤口径，对齐安卓 `WorkspaceGroups.kt`）；抽屉顶部加分​​组切换条（全部 / 自定义组 / 未分组 + 管理分组），点 chip 快速过滤切换，非搜索态先过滤再走排序三档与 `pinnedFirst`（活跃工作区所在组 chip 指示点），搜索态隐藏并跨全部分组；工作区组头 ⋮ 加「移动到分组」；管理弹层支持新建/改名/上移下移/删除（二次确认，工作区回未分组）；本地偏好 `pihub.workspaceGroups`（不改协议）。
+- **固定会话/工作区可见标记 + 会话列表菜单精简（web-pin-menu-r1 U1/U2）**：抽屉组头/会话行显示主题色图钉「已固定」；列表 ⋮ 只留列表级操作（重命名/删除/回收槽位/多选/固定），内容级操作（复制为新分支/导出分享/压缩上下文/压缩前历史）移入会话内入口。
+- **上翻滚动不再被流式写入回拉（U3）**：`scroll-anchor.js` 阅读锚记录 `scrollTop`，用户滚动时帧前/帧间 rebase，`endAnchorWrite` restore 后同步锚；真 DOM 场景 S8 判据 + 阴性控制。
+- **回归探针**：`test/web-workspace-groups.mjs`（含 `--selftest` 阴控）、`test/web-render.mjs` 场景 S8/场景 WG、`test/web-ui.mjs`/`web-model.mjs`、`check-i18n --web --strict-zero`、模型层 20 文件 DOM-free；`dist/` 已重建。
+
 ## v0.65.0 — 2026-12-18（渲染层隐藏 acceptance-report 报告块）
 
 > 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
