@@ -249,7 +249,8 @@ export function sourceBadgeOf(item) {
 }
 
 /**
- * 附件登记按队列项 id 对账/重排：id 优先（改序/切 kind 后附件跟着项走）；无 id 的记录按文本 FIFO 认领
+ * 附件登记按队列项 id 对账/重排：id 优先（改序/切 kind 后附件跟着项走），但 id 命中还须文本一致
+ * （hub 重启/影子重建后 id 会复用，只认 id 会把附件串到别项）；文本不符或无 id 的记录按文本 FIFO 认领
  * 当前行并回写 id（旧服务端/首次绑定）；未被任何当前行认领的记录（项已撤回/被消费）丢弃。
  * 返回按 `nextRows` 顺序排好的新登记表。
  */
@@ -259,13 +260,17 @@ export function reconcileQueuedAttachments(records, nextRows) {
   const byId = new Map();
   for (const row of rows) if (row?.id) byId.set(row.id, row);
   const taken = new Map();
+  const claimed = new Set();
   for (const record of list) {
     if (!record?.id) continue;
     const row = byId.get(record.id);
-    if (row && !taken.has(row)) taken.set(row, record);
+    if (row && !taken.has(row) && String(row?.text ?? "") === String(record?.text ?? "")) {
+      taken.set(row, record);
+      claimed.add(record);
+    }
   }
   for (const record of list) {
-    if (record?.id && byId.has(record.id)) continue;
+    if (claimed.has(record)) continue;
     const want = String(record?.text ?? "");
     const row = rows.find((candidate) => !taken.has(candidate) && String(candidate?.text ?? "") === want);
     if (row) taken.set(row, record);

@@ -11,7 +11,6 @@ import {
   applyQueueSnapshot,
   dequeuePlan,
   movePlan,
-  normalizeQueueFrame,
   queueCount,
   queueItemsOf,
   queueMoveRequestBody,
@@ -478,8 +477,8 @@ function confirmQueueReorderLoss() {
       wrap.remove();
       resolve(result);
     };
-    wrap.querySelector(".queue-warn-ok").onclick = () => done(true);
-    wrap.querySelector(".queue-warn-cancel").onclick = () => done(false);
+    wrap.querySelector(".queue-warn-ok").addEventListener("click", () => done(true));
+    wrap.querySelector(".queue-warn-cancel").addEventListener("click", () => done(false));
     document.body.append(wrap);
   });
 }
@@ -539,7 +538,7 @@ export function renderQueueBar() {
       tag.title = t("state.queueKindSwitchTitle", { kind: target });
       tag.setAttribute("aria-label", t("state.queueKindSwitchAria", { text: row.text, kind: target }));
       tag.disabled = row.locked === true || queueMoveInFlight;
-      tag.onclick = () => toggleQueuedItemKind(row.id);
+      tag.addEventListener("click", () => toggleQueuedItemKind(row.id));
     }
     const text = document.createElement("span");
     text.className = "queue-text";
@@ -559,6 +558,7 @@ export function renderQueueBar() {
     remove.title = t("state.queueRemoveTitle");
     remove.setAttribute("aria-label", t("state.queueRemoveAria", { text: row.text }));
     remove.addEventListener("click", () => removeQueuedItem(row.kind, row.index));
+    edit.disabled = remove.disabled = queueMoveInFlight;
     const parts = [tag];
     const badge = sourceBadgeOf(row);
     if (badge) {
@@ -578,7 +578,7 @@ export function renderQueueBar() {
         b.title = t(titleKey);
         b.setAttribute("aria-label", t(ariaKey, { text: row.text }));
         b.disabled = row.locked === true || queueMoveInFlight || (delta < 0 ? row.index <= 0 : row.index >= count - 1);
-        b.onclick = () => moveQueuedItem(row.id, row.kind, row.index + delta);
+        b.addEventListener("click", () => moveQueuedItem(row.id, row.kind, row.index + delta));
         return b;
       };
       parts.push(
@@ -611,6 +611,7 @@ export function renderQueueBar() {
     edit.className = "queue-edit";
     edit.textContent = t("state.queueEditAll");
     edit.title = t("state.queueEditAllTitle");
+    edit.disabled = queueMoveInFlight;
     edit.addEventListener("click", dequeueAll);
     box.append(edit);
   }
@@ -703,9 +704,8 @@ export async function removeQueuedItem(kind, index) {
     });
     const prev = state.queue;
     const removed = queueRows(prev).find((row) => row.kind === kind && row.index === index);
-    state.queue = normalizeQueueFrame(data);
     const merged = applyQueueSnapshot(prev, data, { sessionId: state.sessionId, queuedAttachments: state.queuedAttachments });
-    if (!merged.stale) state.queue = merged.queue;
+    state.queue = merged.stale ? prev : merged.queue;
     if (removed) {
       dropQueuedEchoesForText(removed.text);
     } else {
@@ -736,7 +736,7 @@ export async function editQueuedItem(kind, index) {
     const prev = state.queue;
     const removed = queueRows(prev).find((r) => r.kind === kind && r.index === index);
     const merged = applyQueueSnapshot(prev, data, { sessionId, queuedAttachments: state.queuedAttachments });
-    state.queue = merged.stale ? normalizeQueueFrame(data) : merged.queue;
+    state.queue = merged.stale ? prev : merged.queue;
     if (removed) {
       dropQueuedEchoesForText(removed.text);
     } else {
@@ -772,9 +772,7 @@ export async function dequeueAll() {
   const records = queuedAttachmentSnapshot(sessionId);
   try {
     const data = await queueDeps.api(endpointPath("session-queue-clear", { id: state.sessionId }), { method: "POST", body: {} });
-    const prev = state.queue;
-    state.queue = { steering: [], followUp: [] };
-    for (const text of removedQueueTexts(prev, state.queue)) dropQueuedEchoesForText(text);
+    clearQueue();
     renderQueueBar();
     syncQueueSubText();
     const plan = dequeuePlan(data, input?.value ?? "", records);
