@@ -4,6 +4,16 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.67.0 — 2026-12-19（排队改序/切 kind 与来源徽标 + 一键已读 + 只读运维面板 + 连发幂等；契约锁 1.12.1）
+
+> 依赖 `pi-hub-protocol` 契约锁更新到 **1.12.1**（queue-reorder-r1 / dup-session-send-r1 / session-ops-panel-r1 Phase 1 契约增量，protocolVersion 仍 1）；`dist/` 已重建。
+
+- **queue-reorder-r1 Stage 2**：排队条按 `[steering..., followUp...]` 分组（只渲染非空组），行内 kind 切换 chip（保持相对位置，省略 to.index）、同 kind ↑/↓、来源徽标（user 无徽标 / system 带标签 / unknown 外部）、首次改序丢失面确认警告（不再提示持久化）、旧服务端无 items 帧隐藏新控件、乐观更新+单飞+409 current 回滚与附件按 id 对账。
+- **一键已读（B-9，X21）**：抽屉工具栏 `#btn-mark-all-read` 点击把全部已载入会话写成本地已读（`allReadAt` 时间戳 max(now, updatedAt, 旧值)），抽屉最新未读绿点全部消失并 toast「已全部标为已读」；与安卓同口径。
+- **只读运维面板（session-ops-panel-r1 Phase 1）**：新增只读运维面板（概览/会话投影/诊断折叠区）+ 403/404 降级 + 授权引导文案；未授权时 maxLive/回收槽位/工作区不活跃控件置灰（复核 P1-2）；`operator_required` 错误本地化与 i18n 双表同步。
+- **连点发送单飞（dup-session-send-r1）**：`POST /v1/sessions` 增 `clientRequestId` 幂等键；web 端连点发送单飞锁 + `ensureSession` 并发共享，避免并发双建同名会话。
+- **回归探针**：`web-ui`/`web-model`/`web-render` 场景/`web-workspace-groups`/`web-i18n` 等由 `pi-hub-server/scripts/gate.sh --fast` 覆盖；`dist/` 重建与 `pack-check --check` 通过。
+
 ## v0.66.2 — 2026-12-19（契约生成物同步：ERROR_CODES 增 invalid_resume_selection + lock 1.12.0）
 
 > 界面源码零改动；仅契约生成物 + `protocol.lock.json` 随 `pi-hub-protocol@1.12.0` 重写，`dist/` 重建。
