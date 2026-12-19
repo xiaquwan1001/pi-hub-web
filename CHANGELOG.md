@@ -4,6 +4,13 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.66.2 — 2026-12-19（契约生成物同步：ERROR_CODES 增 invalid_resume_selection + lock 1.12.0）
+
+> 界面源码零改动；仅契约生成物 + `protocol.lock.json` 随 `pi-hub-protocol@1.12.0` 重写，`dist/` 重建。
+
+- `protocol.generated.js` 的 `ERROR_CODES` 增 `invalid_resume_selection`（重启控制台错误码）；`protocol.lock.json` 指向 `pi-hub-protocol@1.12.0`（`protocolVersion` 仍 1）。
+- 无新增端点/事件/字段面消费；web 仍按既有安全边界只读展示服务端信息（写操作在手机 App 与 CLI）。
+
 ## v0.66.1 — 2026-12-19（分组切换条收敛 / 新建表单去重 / 选择文件夹不弹自身候选）
 
 > 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。

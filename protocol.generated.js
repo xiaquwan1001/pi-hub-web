@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 2537e57ba2aea88bfc7bc9c08bc611852655d44d66e4a0c2c7dfe7c52ba478cd）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 0ac62f7466292b40a8f14de996a4b3f83df8c084aa04be221d4130fc9d6878d5）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -183,6 +183,7 @@ export const ERROR_CODES = Object.freeze([
   "invalid_session_name",
   "invalid_ui_answer",
   "models_unavailable",
+  "invalid_resume_selection",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
