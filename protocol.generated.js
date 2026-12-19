@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 0ac62f7466292b40a8f14de996a4b3f83df8c084aa04be221d4130fc9d6878d5）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 f32d49028ca2a91b599ec577803ece2a5af668fe1d87da105ca90cb5becfd787）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -105,6 +105,7 @@ export const ERROR_CODES = Object.freeze([
   "invalid_public_key",
   "invalid_queue_index",
   "invalid_queue_kind",
+  "invalid_queue_move",
   "invalid_queue_text",
   "invalid_root",
   "invalid_session",
@@ -134,6 +135,8 @@ export const ERROR_CODES = Object.freeze([
   "pi_stdin_closed",
   "primary_token_required",
   "prompt_rejected",
+  "queue_conflict",
+  "queue_entry_not_movable",
   "queue_rewrite_failed",
   "rate_limited",
   "read_only_session",
@@ -298,6 +301,22 @@ export const EVENT_FIELDS = Object.freeze({
       items: Object.freeze({ type: "string", nullable: false }) }),
     Object.freeze({ name: "followUp", type: "array", required: true, nullable: false,
       items: Object.freeze({ type: "string", nullable: false }) }),
+    Object.freeze({ name: "items", type: "array", required: false, nullable: false,
+      items: Object.freeze({ type: "object", nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "id", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "kind", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "index", type: "integer", required: true, nullable: false }),
+          Object.freeze({ name: "text", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "source", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "sourceTag", type: "object", required: true, nullable: true,
+            fields: Object.freeze([
+              Object.freeze({ name: "source", type: "string", required: true, nullable: false }),
+              Object.freeze({ name: "kind", type: "string", required: true, nullable: true }),
+            ]) }),
+          Object.freeze({ name: "locked", type: "boolean", required: true, nullable: false }),
+        ]) }) }),
+    Object.freeze({ name: "version", type: "integer", required: false, nullable: false }),
   ]),
   "ready": Object.freeze([
     Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
@@ -1150,6 +1169,8 @@ export const ENDPOINTS = Object.freeze({
   "session-follow-up-mode": Object.freeze({ method: "POST", path: "/v1/sessions/:id/follow-up-mode", auth: "device" }),
   "session-ui-answer": Object.freeze({ method: "POST", path: "/v1/sessions/:id/ui/:uiId", auth: "device" }),
   "session-queue-clear": Object.freeze({ method: "POST", path: "/v1/sessions/:id/queue/clear", auth: "device" }),
+  "session-queue-get": Object.freeze({ method: "GET", path: "/v1/sessions/:id/queue", auth: "device" }),
+  "session-queue-move": Object.freeze({ method: "POST", path: "/v1/sessions/:id/queue/move", auth: "device" }),
   "session-queue-remove": Object.freeze({ method: "POST", path: "/v1/sessions/:id/queue/remove", auth: "device" }),
   "session-queue-update": Object.freeze({ method: "POST", path: "/v1/sessions/:id/queue/update", auth: "device" }),
   "session-retry-abort": Object.freeze({ method: "POST", path: "/v1/sessions/:id/retry/abort", auth: "device" }),
