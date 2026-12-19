@@ -55,6 +55,8 @@ export const STORE_KEYS = {
   pinnedSessions: "pihub.pinnedSessions",
   /** 固定工作区（dispatch-r14 W-PIN）：有序归一化 cwd 列表，JSON 数组；对齐安卓 prefs pinnedWorkspaces。 */
   pinnedWorkspaces: "pihub.pinnedWorkspaces",
+  /** 工作区自定义分组（workspace-groups-r1）：本地偏好 JSON；对齐安卓 prefs workspaceGroups。 */
+  workspaceGroups: "pihub.workspaceGroups",
 };
 
 /** sessionStorage：上次是否已登录（只为决定首帧画哪屏）。 */
@@ -195,6 +197,13 @@ export const state = {
    */
   pinnedSessions: [],
   pinnedWorkspaces: [],
+  /**
+   * 工作区自定义分组（workspace-groups-r1）：`[{id,name,paths}]`；启动时由 sessions.js#loadWorkspaceGroupPrefs
+   * 从 [STORE_KEYS.workspaceGroups] 读入，坏值由 workspace-groups.js#parseWorkspaceGroups 归一化回空表。
+   */
+  workspaceGroups: [],
+  /** 当前抽屉选中的分组 tab（内存态，不持久化；刷新回 `__all__`）。 */
+  activeWorkspaceGroupTab: "__all__",
   /** 「压缩前历史」只读视图状态（dispatch-r14 W-PIN；entries-view.js）：null = 关闭。 */
   sessionEntries: null,
   /**

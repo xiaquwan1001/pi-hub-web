@@ -312,6 +312,9 @@
           <p id="new-error" class="error" hidden></p>
         </form>
       </div>
+      <!-- 工作区自定义分组切换条（workspace-groups-r1 G1）：全部 / 自定义组 / 未分组 + 管理分组；
+           内容由 drawer.js#renderGroupTabs 重画，点击由 sessions.js 委托。搜索态整体隐藏（G4）。 -->
+      <div id="workspace-group-tabs" class="group-tabs" role="tablist" data-i18n-attr="aria-label:drawer.groupTabsAria"></div>
       <div id="session-list" class="session-list"></div>
       <!-- 会话多选工具条（D11，dispatch-r14 W-MULTI）：无选中项时整条隐藏（selection.js#syncSelectionUi）。
            已选 N / 全选（当前组）/ 取消 / 生成分享内容 / 删除选中（弹确认）；按钮都有文案（非纯图标）。
@@ -371,6 +374,8 @@
       <!-- 固定工作区（dispatch-r14 W-PIN）：本地 prefs 有序列表；文案由 dialogs.js#toggleGroupMenu
            按 state.pinnedWorkspaces 写成「固定工作区 / 取消固定工作区」；未分类组没有真实 cwd ⇒ hidden。 -->
       <button id="btn-pin-workspace" type="button" data-i18n="pins.pinWorkspace"></button>
+      <!-- 工作区自定义分组（workspace-groups-r1 G5）：打开「移动到分组」弹层，选一个分组即改归属。 -->
+      <button id="btn-group-move" type="button" data-i18n="drawer.groupMoveTo"></button>
       <!-- 删除工作区 = 删该 cwd 下全部会话 + 移出入口，不删磁盘目录/文件（对齐安卓 mobile-r14 #4）；
            红字 + 二次确认（数量与「目录未动」写进确认文案）。 -->
       <button id="btn-group-delete" type="button" class="danger" data-i18n="groupMenu.deleteWorkspace"></button>
@@ -412,6 +417,33 @@
 
     <!-- 工作区文件夹选择器（`#new-cwd` 右侧「选择文件夹」按钮打开）：逐级浏览服务端一级目录，确认写回输入框。
          路径列举走 `GET /v1/workspace?path=<dir>&list=1`；默认隐藏点目录，选择器在抽屉(z-index:40)之上。 -->
+    <!-- 工作区「移动到分组」弹层（workspace-groups-r1 G5）：列出未分组 + 各自定义分组，点选即移动。 -->
+    <section id="move-group-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="move-group-title" hidden>
+      <div class="modal-card">
+        <h2 id="move-group-title" data-i18n="drawer.groupMoveTo"></h2>
+        <p class="hint small" data-i18n="drawer.groupMoveHint"></p>
+        <div id="move-group-list" class="group-pick-list" role="listbox" data-i18n-attr="aria-label:drawer.groupMoveTo"></div>
+        <div class="modal-actions">
+          <button id="move-group-cancel" class="btn" type="button" data-i18n="common.cancel"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分组管理弹层（workspace-groups-r1 G6/G7）：改名 / 上移下移 / 删除（二次确认）/ 新建。 -->
+    <section id="group-manage-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="group-manage-title" hidden>
+      <div class="modal-card">
+        <h2 id="group-manage-title" data-i18n="drawer.groupManage"></h2>
+        <div id="group-manage-list" class="group-manage-list"></div>
+        <form id="group-manage-new" class="settings-origin-form" autocomplete="off">
+          <input id="group-manage-new-name" type="text" data-i18n-attr="placeholder:drawer.groupNamePlaceholder" spellcheck="false" />
+          <button class="btn primary" type="submit" data-i18n="drawer.groupCreate"></button>
+        </form>
+        <div class="modal-actions">
+          <button id="group-manage-close" class="btn" type="button" data-i18n="common.close"></button>
+        </div>
+      </div>
+    </section>
+
     <section id="cwd-picker-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cwd-picker-title" hidden>
       <div class="modal-card cwd-picker-card">
         <h2 id="cwd-picker-title" data-i18n="cwdPicker.title"></h2>

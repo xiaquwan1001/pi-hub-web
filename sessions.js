@@ -45,6 +45,7 @@ import { groupPageOf, historyTsFloor, searchClearVisible, setGroupPage } from ".
 import { WORKSPACE_PAGE_SIZE, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { parsePinned } from "./pins.js";
+import { parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
 import { applyLiveEvent, applyLiveSnapshot, applyLocalSessionStatus, patchDrawerLive } from "./live-status.js";
 import {
   applyWorkspaceSortButton,
@@ -167,7 +168,7 @@ export function kickLiveSnapshot() {
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
-let hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge, loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer;
+let hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge, loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer, openGroupManageDialog;
 
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
@@ -184,6 +185,7 @@ export function link(deps) {
   newSessionIn,
   setNewSessionOpen,
   closeDrawer,
+  openGroupManageDialog,
 } = deps);
 }
 
@@ -208,6 +210,24 @@ export function loadPinnedPrefs() {
   state.pinnedSessions = parsePinned(store(STORE_KEYS.pinnedSessions));
   state.pinnedWorkspaces = parsePinned(store(STORE_KEYS.pinnedWorkspaces));
   return { pinnedSessions: state.pinnedSessions, pinnedWorkspaces: state.pinnedWorkspaces };
+}
+
+/**
+ * 工作区自定义分组（workspace-groups-r1）：从 localStorage 回放、归一化坏值（不崩不清别的键）。
+ * 与安卓 prefs `workspaceGroups` 同口径（workspace-groups.js / WorkspaceGroups.kt）。
+ */
+export function loadWorkspaceGroupPrefs() {
+  state.workspaceGroups = parseWorkspaceGroups(store(STORE_KEYS.workspaceGroups));
+  state.activeWorkspaceGroupTab = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
+  return state.workspaceGroups;
+}
+
+/** 写回工作区自定义分组（唯一写入口：归一化 → state → localStorage）。 */
+export function saveWorkspaceGroups(groups) {
+  state.workspaceGroups = Array.isArray(groups) ? groups : [];
+  store(STORE_KEYS.workspaceGroups, serializeWorkspaceGroups(state.workspaceGroups));
+  state.activeWorkspaceGroupTab = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
+  return state.workspaceGroups;
 }
 
 /** 切换下一档 + 写盘 + 重画抽屉（保搜索词与滚动位置，机制同 refreshSessionList）。 */
@@ -724,9 +744,27 @@ export function bindSessions() {
   // 折叠态图标栏（56px）：与侧栏内同名入口等价，没入口就不存在
   $("btn-rail-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
   $("btn-refresh").addEventListener("click", () => refreshSessionList());
+  // workspace-groups-r1：分组切换条（tab = 过滤工作区；管理按钮开分组管理弹层）由 drawer.js 重画，
+  // 监听挂在稳定容器 #workspace-group-tabs 上（委托，节点重画不丢事件）。
+  $("workspace-group-tabs").addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const manage = target.closest(".group-tab-manage");
+    if (manage) {
+      event.stopPropagation();
+      openGroupManageDialog();
+      return;
+    }
+    const tab = target.closest("[data-group-tab]");
+    if (!tab) return;
+    event.stopPropagation();
+    state.activeWorkspaceGroupTab = resolveGroupTab(state.workspaceGroups, tab.dataset.groupTab ?? "__all__");
+    renderDrawer();
+  });
   // ui-r18 T3（X7）：工作区排序三档（最近活跃 / 客户端交互 / 工作区体积）循环切换。
   loadWorkspaceSortMode();
   loadPinnedPrefs();
+  loadWorkspaceGroupPrefs();
   applyWorkspaceSortButton();
   $("btn-sort-workspaces").addEventListener("click", () => cycleWorkspaceSortMode());
   $("btn-new-session-toggle").addEventListener("click", () => setNewSessionOpen($("new-session").hidden));

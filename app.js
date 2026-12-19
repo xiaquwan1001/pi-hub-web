@@ -366,6 +366,7 @@ function linkModules() {
     newSessionIn: actions.newSessionIn,
     setNewSessionOpen: actions.setNewSessionOpen,
     closeDrawer: dialogs.closeDrawer,
+    openGroupManageDialog: dialogs.openGroupManageDialog,
   });
   // drawer.js 的回调：切会话来自 sessions，组头/行 ⋮ 菜单来自 dialogs（它不能 import sessions.js：反向就是环）。
   drawer.link({

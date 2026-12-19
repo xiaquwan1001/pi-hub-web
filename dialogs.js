@@ -9,6 +9,7 @@ import {
   postWorkspaceInactive,
   processFoldedNow,
   renderDrawer,
+  saveWorkspaceGroups,
   syncProcessFoldLabel,
 } from "./sessions.js";
 import { resetToEmptyView } from "./session-delete.js";
@@ -25,6 +26,14 @@ import { turnKeyOfItem } from "./selection-model.js";
 import { HOTKEY_ACTIONS, hotkeyAction } from "./model-hotkeys.js";
 // dispatch-r14 W-PIN：固定工作区（本地 prefs 有序列表，纯逻辑/文案在 pins.js）。
 import { pinSessionMenuLabel, pinWorkspaceMenuLabel, serializePinned, togglePinned } from "./pins.js";
+import {
+  createWorkspaceGroup,
+  deleteWorkspaceGroup,
+  groupOfWorkspace,
+  moveWorkspaceGroup,
+  moveWorkspaceToGroup,
+  renameWorkspaceGroup,
+} from "./workspace-groups.js";
 import {
   inactiveMenuLabel,
   menuPlacement,
@@ -367,6 +376,12 @@ function syncGroupMenuPin() {
   btn.hidden = !path;
   btn.disabled = !path;
   btn.textContent = pinWorkspaceMenuLabel(Boolean(path && state.pinnedWorkspaces.includes(path)));
+  // workspace-groups-r1 G5：未分类（空 cwd）没有可归组的工作区路径 ⇒ 「移动到分组」不可用。
+  const moveBtn = $("btn-group-move");
+  if (moveBtn) {
+    moveBtn.hidden = !path;
+    moveBtn.disabled = !path;
+  }
 }
 
 /** 会话行 ⋮ 当前指向的会话 id（抽屉重画后锚点会换新，选择存这里不掉）。 */
@@ -543,6 +558,152 @@ export function toggleGroupCollapsed() {
   renderDrawer();
 }
 
+// ---------- 工作区自定义分组（workspace-groups-r1 G5/G6/G7） ----------
+
+/** 「移动到分组」弹层的目标 cwd。 */
+let moveGroupCwd = "";
+
+function openModalById(id) {
+  const el = $(id);
+  if (el) el.hidden = false;
+}
+
+function closeModalById(id) {
+  const el = $(id);
+  if (el) el.hidden = true;
+}
+
+function closeGroupModals() {
+  closeModalById("move-group-modal");
+  closeModalById("group-manage-modal");
+  moveGroupCwd = "";
+}
+
+/** 打开「移动到分组」弹层：列出未分组 + 各自定义分组，当前归属项打勾/置灰标记。 */
+export function openMoveGroupDialog(cwd = groupMenuCwd) {
+  closeAnchoredMenu();
+  moveGroupCwd = cwd ? normalizeWorkspacePath(cwd) : "";
+  if (!moveGroupCwd) return;
+  const list = $("move-group-list");
+  if (!list) return;
+  list.textContent = "";
+  const current = groupOfWorkspace(state.workspaceGroups, moveGroupCwd);
+  const entries = [
+    { id: "", name: t("drawer.groupUngrouped") },
+    ...state.workspaceGroups.map((g) => ({ id: g.id, name: g.name })),
+  ];
+  for (const entry of entries) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "group-pick-item" + (entry.id === current ? " active" : "");
+    btn.dataset.targetGroup = entry.id;
+    btn.setAttribute("role", "option");
+    btn.setAttribute("aria-selected", entry.id === current ? "true" : "false");
+    btn.textContent = entry.name;
+    if (entry.id === current) btn.append(document.createTextNode(` · ${t("drawer.groupCurrent")}`));
+    list.append(btn);
+  }
+  openModalById("move-group-modal");
+}
+
+function chooseMoveGroup(targetGroupId) {
+  if (!moveGroupCwd) return;
+  const next = moveWorkspaceToGroup(state.workspaceGroups, moveGroupCwd, targetGroupId);
+  saveWorkspaceGroups(next);
+  renderDrawer();
+  closeGroupModals();
+  toast(t("dialogs.groupMoved"));
+}
+
+/** 分组管理弹层：改名 / 上移下移 / 删除（二次确认）/ 新建。 */
+export function openGroupManageDialog() {
+  closeAnchoredMenu();
+  renderGroupManageList();
+  openModalById("group-manage-modal");
+}
+
+function renderGroupManageList() {
+  const list = $("group-manage-list");
+  if (!list) return;
+  list.textContent = "";
+  if (!state.workspaceGroups.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint small";
+    empty.textContent = t("drawer.groupEmpty");
+    list.append(empty);
+    return;
+  }
+  state.workspaceGroups.forEach((group, index) => {
+    const row = document.createElement("div");
+    row.className = "group-manage-row";
+    row.dataset.groupId = group.id;
+    const name = document.createElement("span");
+    name.className = "group-manage-name";
+    name.textContent = group.name;
+    name.title = group.name;
+    const actions = document.createElement("span");
+    actions.className = "group-manage-actions";
+    const makeBtn = (cls, label, disabled = false) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn small ${cls}`;
+      btn.dataset.groupAction = cls;
+      btn.dataset.groupId = group.id;
+      btn.textContent = label;
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.disabled = disabled;
+      return btn;
+    };
+    actions.append(
+      makeBtn("group-rename", t("drawer.groupRename")),
+      makeBtn("group-up", t("drawer.groupMoveUp"), index === 0),
+      makeBtn("group-down", t("drawer.groupMoveDown"), index === state.workspaceGroups.length - 1),
+      makeBtn("group-delete", t("drawer.groupDelete")),
+    );
+    row.append(name, actions);
+    list.append(row);
+  });
+}
+
+function onGroupManageClick(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const btn = target.closest("[data-group-action]");
+  if (!btn || btn.disabled) return;
+  const id = btn.dataset.groupId ?? "";
+  const action = btn.dataset.groupAction ?? "";
+  const current = state.workspaceGroups.find((g) => g.id === id);
+  if (!current) return;
+  if (action === "group-rename") {
+    const nextName = window.prompt(t("dialogs.groupRenamePrompt"), current.name);
+    if (nextName === null) return;
+    saveWorkspaceGroups(renameWorkspaceGroup(state.workspaceGroups, id, nextName));
+  } else if (action === "group-up") {
+    saveWorkspaceGroups(moveWorkspaceGroup(state.workspaceGroups, id, -1));
+  } else if (action === "group-down") {
+    saveWorkspaceGroups(moveWorkspaceGroup(state.workspaceGroups, id, 1));
+  } else if (action === "group-delete") {
+    if (!window.confirm(t("dialogs.groupDeleteConfirm", { name: current.name }))) return;
+    saveWorkspaceGroups(deleteWorkspaceGroup(state.workspaceGroups, id));
+  } else {
+    return;
+  }
+  renderGroupManageList();
+  renderDrawer();
+}
+
+function submitNewGroup(event) {
+  event.preventDefault();
+  const input = $("group-manage-new-name");
+  const name = input ? input.value : "";
+  if (!name.trim()) return;
+  saveWorkspaceGroups(createWorkspaceGroup(state.workspaceGroups, name));
+  if (input) input.value = "";
+  renderGroupManageList();
+  renderDrawer();
+}
+
 /** 销毁路径：外部点击 / 失焦 / 任何滚动（fixed 菜单不跟滚）/ resize（窗口变了就得重算）。 */
 export function bindAnchoredMenu() {
   for (const menu of [$("menu"), $("group-menu"), $("session-menu"), $("live-menu"), $("agent-panel")]) {
@@ -644,11 +805,27 @@ export function bindDialogs() {
   $("btn-group-toggle").addEventListener("click", toggleGroupCollapsed);
   $("btn-group-inactive").addEventListener("click", () => toggleWorkspaceInactive());
   $("btn-pin-workspace").addEventListener("click", () => toggleWorkspacePin());
+  $("btn-group-move").addEventListener("click", () => openMoveGroupDialog());
   $("btn-group-delete").addEventListener("click", () => deleteWorkspace());
+  // workspace-groups-r1：移动弹层（点项即选）+ 分组管理弹层（事件委托容器）
+  $("move-group-list").addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-target-group]") : null;
+    if (!target) return;
+    chooseMoveGroup(target.dataset.targetGroup ?? "");
+  });
+  $("move-group-cancel").addEventListener("click", closeGroupModals);
+  $("group-manage-list").addEventListener("click", onGroupManageClick);
+  $("group-manage-new").addEventListener("submit", submitNewGroup);
+  $("group-manage-close").addEventListener("click", closeGroupModals);
   $("scrim").addEventListener("click", closeDrawer);
   // 键盘：Esc 关「更多」菜单 / 窄屏抽屉；Ctrl(⌘)+K 直接跳到会话搜索
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      // 分组弹层开着时 Esc 先关弹层（D12 返回键语义）
+      if (!$("move-group-modal").hidden || !$("group-manage-modal").hidden) {
+        closeGroupModals();
+        return;
+      }
       // 行内编辑先吃 Esc（取消编辑、恢复原气泡；不动底部草稿）：它是最新一次用户动作
       if (cancelInlineEdit()) return;
       if (closeAnchoredMenu()) return;

@@ -44,6 +44,14 @@ import { groupHasOlderSessions, groupOlderLabel, groupPageOf, olderBannerVisible
 import { decorateSessionRow } from "./selection-view.js";
 // dispatch-r14 W-PIN：固定会话/工作区在抽屉内稳定置顶（纯逻辑在 pins.js，对齐安卓 Pins.kt）。
 import { pinnedFirst } from "./pins.js";
+// workspace-groups-r1：工作区自定义分组（本地偏好，纯逻辑在 workspace-groups.js，对齐安卓 WorkspaceGroups.kt）。
+import {
+  ALL_GROUP_TAB,
+  activeWorkspaceGroupTab,
+  resolveGroupTab,
+  workspaceGroupTabs,
+  workspaceInGroupTab,
+} from "./workspace-groups.js";
 import { getLocale, t } from "./i18n.js";
 import { formatDateParts, relativeTimeSlot } from "./locale-format.js";
 // B-3（platform-intent-r1）：组头指示器判据在模型层叶子 model-indicator.js（A6 DOM-free）；
@@ -396,6 +404,50 @@ function releasePointerPress() {
 /** 抽屉「已标记不活跃」折叠段的本屏展开态：默认收起，不写长期 prefs；搜索非空时强制展开。 */
 let inactiveSectionExpanded = false;
 
+/**
+ * 分组切换条（workspace-groups-r1 G1/G3）：`全部` + 自定义组（按序）+ `未分组`（有未归属工作区时）
+ * + 末尾「管理分组」按钮。只造 DOM；点击由 sessions.js#bindSessions 在稳定容器上委托。
+ * 活跃工作区所在 tab 的 chip 挂一个小指示点（不自动切 tab，G3）。
+ */
+function renderGroupTabs({ searching, activePath, workspaces = [] }) {
+  const host = $("workspace-group-tabs");
+  if (!host) return;
+  host.textContent = "";
+  host.hidden = Boolean(searching);
+  if (searching) return;
+  const tabs = workspaceGroupTabs(state.workspaceGroups, workspaces);
+  const current = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
+  const activeTab = activeWorkspaceGroupTab(state.workspaceGroups, activePath);
+  for (const tab of tabs) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "group-tab" + (tab.id === current ? " active" : "");
+    btn.dataset.groupTab = tab.id;
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", tab.id === current ? "true" : "false");
+    btn.setAttribute("aria-pressed", tab.id === current ? "true" : "false");
+    if (tab.kind === "all") btn.textContent = t("drawer.groupAll");
+    else if (tab.kind === "ungrouped") btn.textContent = t("drawer.groupUngrouped");
+    else btn.textContent = state.workspaceGroups.find((g) => g.id === tab.id)?.name ?? tab.id;
+    if (tab.kind !== "all" && tab.id === activeTab) {
+      const dot = document.createElement("span");
+      dot.className = "group-tab-dot";
+      dot.setAttribute("role", "img");
+      dot.title = t("drawer.groupActiveHere");
+      dot.setAttribute("aria-label", t("drawer.groupActiveHere"));
+      btn.append(dot);
+    }
+    host.append(btn);
+  }
+  const manage = document.createElement("button");
+  manage.type = "button";
+  manage.className = "group-tab group-tab-manage";
+  manage.textContent = t("drawer.groupManage");
+  manage.title = t("drawer.groupManage");
+  manage.setAttribute("aria-label", t("drawer.groupManage"));
+  host.append(manage);
+}
+
 export function renderDrawer() {
   if (pointerPressed) {
     renderDeferred = true;
@@ -415,6 +467,8 @@ export function renderDrawer() {
   // `state.expandedGroups` 是内存态，刷新页面回到截断态（与安卓导航式二级页的差异见 WEB-AUDIT P1-2）。
   const searching = Boolean(needle);
   const activePath = activeWorkspacePath();
+  // workspace-groups-r1：搜索态忽略/隐藏分组 tab（搜索跨全部分组，G4）；非搜索态把选中 tab 归一化。
+  const groupTab = searching ? ALL_GROUP_TAB : resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
   // ui-r18 T3（X7）：三档排序都走纯函数；上一版组序作为平手兜底（新组不插队）。
   const sortCtx = {
     mode: state.workspaceSortMode,
@@ -423,6 +477,8 @@ export function renderDrawer() {
     previousOrder: state.workspaceOrder,
   };
   applyWorkspaceSortButton();
+  renderGroupTabs({ searching, activePath, workspaces: state.workspaces.length ? state.workspaces : state.sessions });
+  const inGroupTab = (group) => searching || workspaceInGroupTab(state.workspaceGroups, groupTab, group.path);
   const visiblePaths = [];
   const sessionGroups = groupSessions(filtered, state.workspaces, sortCtx);
   // 搜索态：已载入会话里没有、但工作区名/路径命中的工作区也要出现（只带组头，数字取服务端口径）。
@@ -449,6 +505,8 @@ export function renderDrawer() {
   const splitHits = splitByInactive(workspaceHits);
   const splitWorkspaceOnly = splitByInactive(workspaceOnly);
   let activeGroups = [...splitSessions.active, ...splitHits.active, ...splitWorkspaceOnly.active];
+  // workspace-groups-r1 G3：先按分组 tab 过滤，再排序与固定置顶。
+  activeGroups = activeGroups.filter(inGroupTab);
   // 非搜索态把「/v1/workspaces 补出来的组头」并进同一套排序（三档 + 上一版组序兜底）；
   // 搜索态维持既有顺序（会话命中在前、工作区命中在后）。
   if (!searching) activeGroups = pinnedFirst(sortWorkspaceGroups(activeGroups, sortCtx.mode, sortCtx), state.pinnedWorkspaces, (g) => g.path);
@@ -458,6 +516,7 @@ export function renderDrawer() {
     for (const group of inactiveWorkspaceGroups(state.workspaces, sessionGroups.map((g) => g.path))) {
       inactiveGroups.push(group);
     }
+    inactiveGroups.splice(0, inactiveGroups.length, ...inactiveGroups.filter(inGroupTab));
     inactiveGroups.splice(0, inactiveGroups.length, ...pinnedFirst(sortWorkspaceGroups(inactiveGroups, sortCtx.mode, sortCtx), state.pinnedWorkspaces, (g) => g.path));
   }
   const inactiveTotal = inactiveGroups.length;

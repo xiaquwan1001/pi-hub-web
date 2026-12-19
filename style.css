@@ -4063,3 +4063,105 @@ body.creating-session .group-new {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+
+/* ---------- 工作区自定义分组（workspace-groups-r1，X19） ---------- */
+.group-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 2px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+.group-tabs[hidden] {
+  display: none;
+}
+.group-tab {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.group-tab:hover,
+.group-tab:focus-visible {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+.group-tab.active,
+.group-tab[aria-selected="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-weight: 600;
+}
+.group-tab-manage {
+  margin-left: auto;
+  color: var(--fg-dim);
+}
+.group-tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.group-pick-list,
+.group-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.group-pick-item {
+  min-height: 40px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+.group-pick-item.active,
+.group-pick-item:hover,
+.group-pick-item:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.group-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.group-manage-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.group-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.group-manage-actions .btn.small {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+}
