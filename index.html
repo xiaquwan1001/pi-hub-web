@@ -535,8 +535,46 @@
           <p class="hint small" data-i18n="settings.aboutHint"></p>
           <p class="hint small"><a id="settings-repo" href="https://github.com/xiaquwan1001/pi-hub" target="_blank" rel="noopener" data-i18n="settings.aboutRepo"></a> · <a href="/tutorial.html" target="_blank" rel="noopener" data-i18n="settings.aboutTutorial"></a></p>
         </div>
+        <!-- 服务器与运维（只读运维面板入口，session-ops-panel-r1 Phase 1）：概览/会话/诊断折叠区 -->
+        <div class="settings-group">
+          <div class="settings-label" data-i18n="ops.entryLabel"></div>
+          <p class="hint small" data-i18n="ops.entryHint"></p>
+          <button id="btn-ops-panel" class="btn" type="button" data-i18n="ops.open"></button>
+        </div>
         <div class="modal-actions">
           <button id="settings-close" class="btn primary" type="button" data-i18n="common.close"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 服务器与运维（只读面板，session-ops-panel-r1 Phase 1）：只读概览/会话列表/诊断折叠区；
+         字段来自 /v1/health、/v1/settings、/v1/admin/status、/v1/admin/diagnostics；不提供任何写操作，
+         全部 textContent 渲染（不做 innerHTML 拼接），不展示主令牌。 -->
+    <section id="ops-panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="ops-title" hidden>
+      <div class="modal-card ops-card">
+        <h2 id="ops-title" data-i18n="ops.title"></h2>
+        <p id="ops-degrade" class="hint small ops-degrade" hidden></p>
+        <div class="ops-actions">
+          <button id="btn-ops-refresh" class="btn" type="button" data-i18n="ops.refresh"></button>
+        </div>
+        <div class="ops-section">
+          <div class="settings-label" data-i18n="ops.overview"></div>
+          <div id="ops-overview" class="ops-kv"></div>
+        </div>
+        <div class="ops-section">
+          <div class="settings-label" data-i18n="ops.counts"></div>
+          <p id="ops-counts" class="hint small"></p>
+        </div>
+        <div class="ops-section">
+          <div class="settings-label" data-i18n="ops.sessions"></div>
+          <div id="ops-sessions-list" class="ops-sessions-list"></div>
+        </div>
+        <details id="ops-diagnostics" class="ops-diagnostics">
+          <summary data-i18n="ops.diagnostics"></summary>
+          <div id="ops-diagnostics-body" class="ops-diagnostics-body"></div>
+        </details>
+        <div class="modal-actions">
+          <button id="btn-ops-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
       </div>
     </section>

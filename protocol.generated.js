@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 23e66d922f1dd1f14c946193c7c359d1990dcac987a86dddb7cf339e6c0e12f1）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 ab84e110c50c19ddb0a3da4b267fc691d6d8db37a31131681103b4d56c014adc）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -187,6 +187,7 @@ export const ERROR_CODES = Object.freeze([
   "invalid_ui_answer",
   "models_unavailable",
   "invalid_resume_selection",
+  "operator_required",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
@@ -1182,4 +1183,5 @@ export const ENDPOINTS = Object.freeze({
   "admin-restart-state": Object.freeze({ method: "GET", path: "/v1/admin/restart/:id", auth: "primary" }),
   "admin-update": Object.freeze({ method: "POST", path: "/v1/admin/update", auth: "primary" }),
   "admin-update-state": Object.freeze({ method: "GET", path: "/v1/admin/update/:id", auth: "primary" }),
+  "admin-diagnostics": Object.freeze({ method: "GET", path: "/v1/admin/diagnostics", auth: "primary" }),
 });

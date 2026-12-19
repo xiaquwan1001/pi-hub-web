@@ -3,6 +3,7 @@
 import { $, state, store, STORE_KEYS } from "./state.js";
 import { api, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
+import { closeOpsPanel, loadOpsPanel, openOpsPanel } from "./ops-panel.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
 import { applySession, loadSessions, openSession, postSessionInactive } from "./sessions.js";
 import { renderDrawer } from "./drawer.js";
@@ -259,7 +260,7 @@ export async function reclaimSessionSlot(id, button = null) {
     await postSessionInactive(id, true);
   } catch (err) {
     if (button) button.disabled = false;
-    toast(t("settings.reclaimFailed", { message: tError(err) }));
+    toast(err?.code === "operator_required" ? t("error.operator_required") : t("settings.reclaimFailed", { message: tError(err) }));
     return false;
   }
   // 计数（活跃会话 N/M）与抽屉行（live:false + 不活跃徽标）都跟着变：settings 强制刷一次，列表交给 SSE/兜底重拉
@@ -660,8 +661,10 @@ export function dismissFirstRun() {
   store(STORE_KEYS.firstRunSeen, "1");
 }
 
-/** 设置面 / 存活上限 / 子代理面板 / 更新横幅 / 首次运行 / 用量弹层关闭（由 app.js#wire 调用）。 */
 export function bindPanels() {
+  $("btn-ops-panel").addEventListener("click", () => openOpsPanel());
+  $("btn-ops-refresh").addEventListener("click", () => loadOpsPanel());
+  $("btn-ops-close").addEventListener("click", closeOpsPanel);
   $("btn-update").addEventListener("click", async () => {
     closeAnchoredMenu();
     store(STORE_KEYS.updateCheckedAt, String(Date.now()));
@@ -702,7 +705,7 @@ export function bindPanels() {
       applyLiveLimit(view);
       toast(t("settings.maxLiveSaved", { value: view.effective.value }));
     } catch (err) {
-      toast(t("settings.maxLiveSaveFailed", { message: tError(err) }));
+      toast(err?.code === "operator_required" ? t("error.operator_required") : t("settings.maxLiveSaveFailed", { message: tError(err) }));
     }
   });
   $("btn-settings").addEventListener("click", () => {
