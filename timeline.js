@@ -1,84 +1,55 @@
 // 会话时间线：右侧进度轨（全局检查点刻度）、按页加载更早历史与本地缓存、用量统计弹层。
 
-import {
-  $,
-  HISTORY_CACHE_MAX,
-  HISTORY_CACHE_TTL_MS,
-  HISTORY_PAGE_SIZE,
-  OLDER_SCROLL_THRESHOLD_PX,
-  state,
-  store,
-  unstore,
-} from "./state.js";
+import { $, HISTORY_PAGE_SIZE, state } from "./state.js";
 import { api, showError, toast } from "./net.js";
-import { patchItem, renderMessages } from "./messages.js";
+import { patchItem } from "./messages.js";
 import { isPinned } from "./compose.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 // R4 互斥（PLAN web-scroll-anchor-r1）：跳转 / prepend 恢复 / 进度轨手势期间 Restore 与折叠补偿都跳过；「↑ 最早 / ↓ 最新」行判据与 DOM 在 jump-row.js。
 import { anchorGate, followGateTransition, forgetReadAnchor, withoutAnchor } from "./scroll-anchor.js";
 import { bindJumpRow, refreshJumpRow, scheduleJumpRow } from "./jump-row.js";
+// P3 触发闸（web-scroll-top-jitter-r1）：纯函数在 model-view.js；scroll 事件做防抖后调用。
+import { shouldAutoLoadOlder } from "./model-view.js";
+// 历史分页/缓存/锚点（web-scroll-top-jitter-r1）：实现迁到 history-paging.js（800 行门限），按原名转出。
+import { historyCooldownUntil, link as linkHistoryPaging, loadOlderHistory, renderHistoryMore, renderHistoryPreservingLive } from "./history-paging.js";
+export {
+  captureScrollAnchor,
+  clearHistoryCaches,
+  loadHistoryCache,
+  loadOlderHistory,
+  renderHistoryMore,
+  renderHistoryPreservingLive,
+  restoreScrollAnchor,
+  saveHistoryCache,
+} from "./history-paging.js";
+// 进度轨共享状态与窗口块绘制拆到 progress-view.js（让 scroll-prepend.js 同步进度条而不成环），按原名转出。
+import { drawProgress, progress, progressInvalidate, scheduleProgress } from "./progress-view.js";
+export { drawProgress, progress, progressInvalidate, scheduleProgress };
 import {
-  HISTORY_CACHE_PREFIX,
   fullFetchAllowed,
   historyAroundQuery,
-  historyCacheExpired,
-  historyCacheKey,
   historyPageQuery,
-  historyToItems,
   jumpDirectionAfter,
   markRatio,
   markSeekIndex,
-  markWindow,
   mergeOlderPage,
   oldestEntryId,
   oldestJumpPlan,
   progressHitTest,
   progressTickMarks,
-  progressWindowMaxPx,
   statsUsageRows,
-  windowBoxPx,
 } from "./model.js";
 
 // 上行回调（打破 import 环）：上层函数由 app.js 在 boot() 前用 link() 注入，调用写法不变。
-let openSession;
-
+// history-paging.js 的 stale_history_cursor 降级要 openSession，由这里转发。
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
-  ({ openSession } = deps);
+  linkHistoryPaging(deps);
 }
 
 /** 松手后轨道保持粗的时长（ms，与安卓 `SCROLL_BAR_ACTIVE_HOLD_MS` 同值）。 */
 const PROGRESS_RELEASE_HOLD_MS = 300;
-
-export const progress = {
-  dragging: false,
-  pointerId: -1,
-  /** 手势用的轨道几何（视口 px，取自 track 的 rect；只在起手/尺寸变化时量）。 */
-  railTop: 0,
-  railHeight: 0,
-  /** 容器顶（视口 px）：预览气泡按手指 y 定位用。 */
-  barTop: 0,
-  /** 渲染项/字号变化就 +1；刻度 DOM 用它判断要不要重建（滚动帧一律不重建）。 */
-  rev: 0,
-  ticksRev: -1,
-  /** 刻度渲染缓存：[{ratio, preview, kind, index, entryId}]，ratio 0=轨道顶/最旧。 */
-  ticks: [],
-  /** `entryId → state.items 下标`（renderMessages 时重建）：刻度/窗口块按身份查，不按像素猜。 */
-  entryIndex: new Map(),
-  drawFrame: 0,
-  seekFrame: 0,
-  pendingY: 0,
-  idleTimer: 0,
-};
-
-/**
- * 渲染项或刻度集合换了（新消息 / prepend / 整屏重画 / `/marks` 落地）：刻度 DOM 失效。
- * 滚动帧不重建，只有 `rev` 变了才重建一次（`refreshProgressTicks`）。
- */
-export function progressInvalidate() {
-  progress.rev += 1;
-}
 
 /**
  * 把进度条贴到消息区右缘：容器 top/height = `#messages` 的实测矩形。
@@ -99,84 +70,6 @@ function positionProgressRail() {
     progress.railTop = rail.top;
     progress.railHeight = rail.height;
   }
-}
-
-/** 视口里首/末可见刻度的序号（拿不到某刻度的已加载条目就跳过它）。 */
-function visibleMarkRange() {
-  const box = $("messages");
-  const marks = state.marks ?? [];
-  if (!box || !marks.length) return { first: -1, last: -1 };
-  const boxRect = box.getBoundingClientRect();
-  const top = boxRect.top;
-  const bottom = boxRect.bottom;
-  let firstItem = -1;
-  let lastItem = -1;
-  state.items.forEach((item, index) => {
-    if (!item.el) return;
-    const rect = item.el.getBoundingClientRect();
-    if (rect.bottom <= top + 1 || rect.top >= bottom - 1) return;
-    if (firstItem < 0) firstItem = index;
-    lastItem = index;
-  });
-  if (firstItem < 0) return { first: -1, last: -1 };
-  let first = -1;
-  let last = -1;
-  let atOrBefore = -1;
-  marks.forEach((mark, k) => {
-    const index = progress.entryIndex.get(mark?.entryId);
-    if (index === undefined) return; // 该检查点还没加载：窗口块无从映射
-    if (index <= firstItem) atOrBefore = k;
-    if (index >= firstItem && index <= lastItem) {
-      if (first < 0) first = k;
-      last = k;
-    }
-  });
-  // 视口里一个刻度都没有（超长单条）：退化到「视口顶之前的最后一条刻度」，块高给最小值
-  if (first < 0) {
-    const k = atOrBefore >= 0 ? atOrBefore : 0;
-    return { first: k, last: k };
-  }
-  return { first, last };
-}
-
-/** 窗口块（当前可见刻度范围）。滚动帧只碰 transform/height，不重建 DOM。 */
-export function drawProgress() {
-  const bar = $("scroll-progress");
-  const box = $("messages");
-  const track = $("scroll-progress-track");
-  const block = $("scroll-progress-window");
-  if (!bar || !box || !track || !block) return;
-  const contentPx = box.scrollHeight;
-  const viewportPx = box.clientHeight;
-  const marksCount = state.marks?.length ?? 0;
-  // 内容不够一屏就没有可滚的；刻度是服务端全局检查点，拿不到（未回/失败）就整条收起 ——
-  // 绝不退回「用已加载 items 自算」：那正是用户报的错（只看得到懒加载范围内的检查点）。
-  bar.hidden = contentPx - viewportPx <= 1 || marksCount <= 0;
-  if (bar.hidden) return;
-  const range = visibleMarkRange();
-  const win = markWindow(state.marks, range.first, range.last);
-  // translateY 用布局 px；轨道高度取 positionProgressRail 缓存的 railHeight（= 轨道 rect 高）。
-  // **不要**在这里读 track.clientHeight：滚动帧里「先写 style.height 再读布局」会强制一次同步布局，
-  // 长会话 60fps 下拉低帧率（复核 #1）。缓存失效由 ResizeObserver → positionProgressRail 负责。
-  // 块高写 px（不是 %）：轮次少的会话比例窗口能到轨道的 50–55%，靠 `windowBoxPx` 削到 96px 上限；
-  // 刻度多时 `progressWindowMaxPx` 退回纯比例，块仍等于可见范围。
-  const px = windowBoxPx({
-    top: win.top,
-    height: win.height,
-    railHeightPx: progress.railHeight,
-    maxPx: progressWindowMaxPx(marksCount, progress.railHeight),
-  });
-  block.style.height = `${px.height}px`;
-  block.style.transform = `translateY(${px.top}px)`;
-}
-
-/** 合帧：滚动事件可能每帧来好几个，画窗口块并到下一帧一次。 */
-export function scheduleProgress() {
-  if (progress.drawFrame) return;
-  progress.drawFrame = requestAnimationFrame(() => {
-    progress.drawFrame = 0;
-    drawProgress();
-  });
 }
 
 /**
@@ -599,165 +492,38 @@ export function closeUsageStats() {
   $("usage-stats").hidden = true;
 }
 
-// ---------- 历史分页 / 本地缓存（X5） ----------
+/** 自动翻页防抖（ms）：等惯性/拖拽停下来再拉页，不把 DOM 手术插在滚动中途。 */
+const AUTO_LOAD_DEBOUNCE_MS = 100;
+let autoLoadTimer = 0;
+/** 最近一次「向上滚」的 {top, prev}；向下滚立刻撤销，避免拿旧探针触发。 */
+let autoLoadProbe = null;
 
-export function loadHistoryCache(id) {
-  try {
-    const raw = store(historyCacheKey(id));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.messages)) return [];
-    if (historyCacheExpired(parsed.at, Date.now(), HISTORY_CACHE_TTL_MS)) {
-      unstore(historyCacheKey(id));
-      return [];
-    }
-    return parsed.messages;
-  } catch {
-    return [];
-  }
-}
-
-export function saveHistoryCache(id, messages) {
-  if (!id || !Array.isArray(messages) || !messages.length) return;
-  try {
-    // 只留尾部（最新）HISTORY_CACHE_MAX 条：往上翻过很多页也不至于把 localStorage 写爆。
-    store(historyCacheKey(id), JSON.stringify({ at: Date.now(), messages: messages.slice(-HISTORY_CACHE_MAX) }));
-  } catch {
-    // 配额满/隐私模式：缓存是增强，不阻塞主流程
-  }
-}
-
-export function clearHistoryCaches() {
-  let removed = 0;
-  try {
-    const keys = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(HISTORY_CACHE_PREFIX)) keys.push(key);
-    }
-    for (const key of keys) {
-      localStorage.removeItem(key);
-      removed += 1;
-    }
-  } catch {
-    // 隐私模式：没得清
-  }
-  return removed;
-}
-
-/** 「加载更早」：按最旧一条的 entryId 拉上一页，prepend 后锚定当前阅读位置。 */
-export async function loadOlderHistory() {
-  const id = state.sessionId;
-  if (!id || state.historyLoadingOlder || !state.historyHasMore) return;
-  state.historyLoadingOlder = true;
-  renderHistoryMore();
-  // 先记锚点再改 DOM：prepend 后把视口顶部那条消息贴回原位置。
-  const anchor = captureScrollAnchor();
-  try {
-    const before = state.historyNextBefore || oldestEntryId(state.historyRaw);
-    const hist = before
-      ? await api(historyPageQuery(id, before, HISTORY_PAGE_SIZE))
-      : await api(historyPageQuery(id, null, 0)); // 老消息没 entryId：退回全量，诚实降级
-    const older = hist?.messages ?? [];
-    state.historyRaw = before ? mergeOlderPage(older, state.historyRaw) : older;
-    state.historyTotal = Number.isFinite(Number(hist?.total)) ? Number(hist.total) : state.historyRaw.length;
-    state.historyNextBefore = hist?.nextBefore ?? oldestEntryId(state.historyRaw);
-    state.historyHasMore = state.historyRaw.length < state.historyTotal;
-    // R4：prepend 的落点由 restoreScrollAnchor 独家负责，期间 R1/R3 都跳过（别再补第二次）
-    withoutAnchor(() => {
-      renderHistoryPreservingLive({ keepScroll: true });
-      restoreScrollAnchor(anchor);
+/**
+ * P3 触发闸接线（web-scroll-top-jitter-r1）：先记向上滚探针，防抖 ~100ms 后再用纯函数
+ * shouldAutoLoadOlder 判（hasMore / !loading / cooldown / 向上滚 / top<=120）。
+ * 程序化滚动（scrollItemTop/restoreScrollAnchor/scrollToBottom）已同步 state.lastScrollTop ⇒ top===prev ⇒ 不记探针。
+ */
+function queueAutoLoadOlder(top, prev) {
+  if (!Number.isFinite(top) || !Number.isFinite(prev)) return;
+  if (top < prev - 1) autoLoadProbe = { top, prev };
+  else if (top > prev + 1) autoLoadProbe = null;
+  if (!autoLoadProbe) return;
+  clearTimeout(autoLoadTimer);
+  autoLoadTimer = setTimeout(() => {
+    autoLoadTimer = 0;
+    const probe = autoLoadProbe;
+    autoLoadProbe = null;
+    if (!probe) return;
+    const ready = shouldAutoLoadOlder({
+      top: probe.top,
+      prev: probe.prev,
+      hasMore: state.historyHasMore,
+      loading: state.historyLoadingOlder,
+      now: Date.now(),
+      cooldownUntil: historyCooldownUntil(),
     });
-    saveHistoryCache(id, state.historyRaw);
-  } catch (err) {
-    if (err.code === "stale_history_cursor") {
-      // 会话被压缩/分叉后游标失效：清空重拉最新一页（不装作「没有更早」）。
-      toast(t("error.stale_history_cursor"));
-      unstore(historyCacheKey(id));
-      state.historyRaw = [];
-      state.historyNextBefore = null;
-      await openSession(id);
-      return;
-    }
-    showError(t("timeline.loadOlderFailed", { message: err.message }));
-  } finally {
-    state.historyLoadingOlder = false;
-    renderHistoryMore();
-  }
-}
-
-/** 重画历史但保留流式/live 追加项（用户上翻时可能在生成），并可用 keepScroll 保住阅读位置；`keepLive=false`：回滚刷新时连 live 旧项一并丢弃。 */
-export function renderHistoryPreservingLive({ keepScroll = false, keepLive = true } = {}) {
-  state.items = historyToItems(state.historyRaw).concat(keepLive ? state.items.filter((it) => it.live) : []);
-  renderMessages({ keepScroll });
-}
-
-/**
- * 「加载更早」行与「↑ 最早」入口的可见性与文案：由 `historyRaw/historyTotal/historyHasMore` 决定
- * （DRAFT §2.2 第 4 条：两键判据不同，隐藏状态与文案曾经不同步）。
- * - 「加载更早」只在 `historyHasMore` 时出现（文案带 loaded/total）；
- * - 「↑ 最早」不由本行判：显隐走 `jumpOldestVisibility`（全量在手但还滚在正文里也要显示）。
- */
-export function renderHistoryMore() {
-  const wrap = $("history-more");
-  if (!wrap) return;
-  const loaded = state.historyRaw.length;
-  const more = Boolean(state.sessionId) && state.historyHasMore && loaded > 0;
-  const oldest = Boolean(state.sessionId) && state.historyTotal > loaded;
-  wrap.hidden = !more && !oldest;
-  const btn = $("btn-load-history");
-  if (btn) {
-    btn.hidden = !more;
-    btn.disabled = state.historyLoadingOlder;
-    btn.textContent = state.historyLoadingOlder ? t("common.loading") : t("timeline.loadOlderCount", { loaded, total: state.historyTotal });
-  }
-  // 「↑ 最早」只有一个入口，显隐判据是 `jumpOldestVisibility`（纯函数，见模型层）：
-  // 还有更早 / 全量在手但还滚在正文里都显示，贴顶才隐藏（2026-12-13 用户报「点一次就消失」）。
-  refreshJumpRow();
-}
-
-/**
- * 记「视口顶部第一条消息」的锚：`{entryId, index, offsetPx}`（offsetPx = 它距滚动容器顶的距离，本地 px）。
- *
- * **不能存 DOM 元素**：`renderMessages` 会把整棵子树换掉，旧元素脱离文档后 rect 全 0，
- * 恢复时算出的 drift 是负数 ⇒ 视野上移进刚 prepend 的旧内容（AUDIT W5/S1，用户报的「焦点跳变」）。
- * 身份用 `entryId`（`blocksToItems` 带进 item），老消息没有 id 时退回下标。
- */
-export function captureScrollAnchor() {
-  const box = $("messages");
-  if (!box) return null;
-  const boxRect = box.getBoundingClientRect();
-  const scale = box.clientHeight > 0 && boxRect.height > 0 ? boxRect.height / box.clientHeight : 1;
-  const top = boxRect.top;
-  const index = state.items.findIndex((item) => item.el && item.el.getBoundingClientRect().bottom > top + 1);
-  if (index < 0) return null;
-  const item = state.items[index];
-  return {
-    entryId: item.entryId ?? null,
-    index,
-    offsetPx: (item.el.getBoundingClientRect().top - top) / scale,
-  };
-}
-
-/**
- * 重画后按**新**元素恢复锚点：先按 `entryId` 认身份，认不到（该条没有 id）才退回按旧下标取新 item。
- * 内容真的被换掉了（压缩/分叉/整页替换）就不猜 scrollTop —— 只记一条审计日志，绝不硬补。
- */
-export function restoreScrollAnchor(anchor) {
-  if (!anchor) return;
-  const box = $("messages");
-  if (!box) return;
-  let item = anchor.entryId ? state.items.find((it) => it.entryId === anchor.entryId) : null;
-  if (!item) item = state.items[anchor.index] ?? null;
-  if (!item?.el) {
-    console.warn(t("dev.prependAnchorLost"), anchor);
-    return;
-  }
-  const boxRect = box.getBoundingClientRect();
-  const scale = box.clientHeight > 0 && boxRect.height > 0 ? boxRect.height / box.clientHeight : 1;
-  const drift = (item.el.getBoundingClientRect().top - boxRect.top) / scale - anchor.offsetPx;
-  if (Math.abs(drift) > 0.5) box.scrollTop += drift;
-  state.lastScrollTop = box.scrollTop; // 同步：否则紧随的 scroll 事件会把这次纠正读成「用户上滑」
+    if (ready) loadOlderHistory().catch(() => {});
+  }, AUTO_LOAD_DEBOUNCE_MS);
 }
 
 /** #messages 滚动（贴底判定 / 自动翻页 / 进度轨合帧）+ 进度轨手势 + 用量弹层入口（由 app.js#wire 调用）。 */
@@ -781,9 +547,7 @@ export function bindTimeline() {
     // 窗口块只跟着 scroll 更新（合帧，不重建 DOM）
     scheduleProgress();
     // 上翻到阈值内就自动 prepend 一页更早历史（按钮仍保留；到底后 historyHasMore=false 自己停）
-    if (top < OLDER_SCROLL_THRESHOLD_PX && state.historyHasMore && !state.historyLoadingOlder) {
-      loadOlderHistory().catch(() => {});
-    }
+    queueAutoLoadOlder(top, prev);
   });
   bindScrollProgress();
   bindJumpRow();

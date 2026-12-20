@@ -4,6 +4,7 @@
 
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
+import { AUTO_LOAD_TOP_PX } from "./model-view.js";
 // B-4（platform-intent-r1）：队列帧/行/附件尾注/取回计划是纯函数，已抽到模型层叶子 model-queue.js；
 // 这里 import 供本模块调用，并 re-export 兼容既有调用方与单测。queue-reorder-r1 Stage 2 的改序/切 kind/
 // 来源徽标/快照合并同样落在 model-queue.js（纯函数），本层只做 DOM 接线与乐观/回滚。
@@ -98,11 +99,8 @@ export const LONG_PRESS_MS = 400;
 // 历史分页（X5）：首屏/每页的原始消息条数、本地缓存上限与保留期。
 export const HISTORY_PAGE_SIZE = 60;
 
-/**
- * 上翻自动加载阈值（px）：`#messages.scrollTop` 掉进这一屏就从上面 prepend 一页
- * （PLAN r5 §0.2-S2：网页原来只有常驻按钮、翻到头也不自动拉）。到底后 `historyHasMore=false` 自己停。
- */
-export const OLDER_SCROLL_THRESHOLD_PX = 600;
+// 上翻自动加载阈值（px）：单一真源在 model-view.js#AUTO_LOAD_TOP_PX（此处仅为兼容旧引用转出）。
+export const OLDER_SCROLL_THRESHOLD_PX = AUTO_LOAD_TOP_PX;
 
 export const HISTORY_CACHE_MAX = 300;
 

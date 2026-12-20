@@ -654,3 +654,38 @@ export function rewindTurnInfo(items, userItem) {
   }
   return { ok: true, cut: list.length - 1 - index, isLast: index === lastUserIndex };
 }
+
+// ---------- 上翻自动加载更早的触发闸（web-scroll-top-jitter-r1 P3） ----------
+
+/** 自动加载更早的顶部阈值（px）：贴近顶部 120px 才拉（原 600 覆盖大半个屏，滚动中途就触发重建）。 */
+export const AUTO_LOAD_TOP_PX = 120;
+/** 一页加载完成后的冷却（ms）：挡住旧页过矮时连续 scroll 触发的级联翻页。 */
+export const AUTO_LOAD_COOLDOWN_MS = 400;
+
+/**
+ * 上翻自动加载更早的触发闸（纯函数，矩阵在 test/web-model.mjs；接线在 timeline.js#bindTimeline）。
+ * 必须同时满足：还有更早 && 不在加载 && 已过冷却 && 真的在向上滚（top < prev - 1）&& 落进顶部阈值。
+ * 程序化滚动（scrollItemTop / restoreScrollAnchor / scrollToBottom）都会同步 state.lastScrollTop，
+ * 随之而来的 scroll 事件 top === prev ⇒ 方向条件自然为假，不需要额外标志。
+ * @param {{top?:number, prev?:number|null, hasMore?:boolean, loading?:boolean, now?:number,
+ *          cooldownUntil?:number, thresholdPx?:number}} input
+ * @returns {boolean}
+ */
+export function shouldAutoLoadOlder({
+  top = 0,
+  prev = null,
+  hasMore = false,
+  loading = false,
+  now = 0,
+  cooldownUntil = 0,
+  thresholdPx = AUTO_LOAD_TOP_PX,
+} = {}) {
+  if (!hasMore || loading) return false;
+  if (Number(now) < Number(cooldownUntil || 0)) return false;
+  if (prev === null || prev === undefined) return false;
+  const t = Number(top);
+  const p = Number(prev);
+  if (!Number.isFinite(t) || !Number.isFinite(p)) return false;
+  if (!(t < p - 1)) return false;
+  return t <= Number(thresholdPx);
+}

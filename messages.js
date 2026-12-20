@@ -25,6 +25,7 @@ import { refreshJumpRow } from "./jump-row.js";
 import { bindMessageInteractions } from "./message-bind.js";
 import { thinkingHint, toolSections } from "./message-parts.js";
 import { t } from "./i18n.js";
+import { rebuildSessionIndex } from "./session-index.js";
 
 // 上行回调（打破 import 环）：由 app.js 在 boot() 之前用 link() 注入。
 let drawProgress, progress, progressInvalidate, scheduleProgress, processFoldedNow, runMsgAction;
@@ -709,17 +710,8 @@ export function renderMessages({ keepScroll = false } = {}) {
   box.textContent = "";
   // 渲染即重建会话级索引：byKey 只装 live 项（身份 = 一条 message），
   // cardByCallId 覆盖历史 + 实时两个来源（历史卡片也能被后到的 tool_end 收口）。
-  state.byKey.clear();
-  state.cardByCallId.clear();
-  progress.entryIndex = new Map();
-  state.items.forEach((item, index) => {
-    if (item.key) state.byKey.set(item.key, item);
-    // 刻度/跳转按 entryId 认条目：拿不到就说明这条检查点还没加载（跳转会走 around 拉页）
-    if (item.entryId) progress.entryIndex.set(item.entryId, index);
-    for (const block of item.blocks ?? []) {
-      if (block.kind === "toolCall" && block.tool?.id) state.cardByCallId.set(block.tool.id, { item, block, tool: block.tool });
-    }
-  });
+  // 索引重建口径抽到 session-index.js（增量 prepend 走同一份，见 scroll-prepend.js）
+  rebuildSessionIndex({ items: state.items, byKey: state.byKey, cardByCallId: state.cardByCallId, progress });
   if (!state.items.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
