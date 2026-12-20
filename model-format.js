@@ -144,6 +144,19 @@ export function usageLines(stats, usage) {
   return { full: parts.join(" · "), narrow: narrow.join(" · ") };
 }
 
+/**
+ * 顶栏用量饼图点亮的格数（0..4），基线 25% / 50% / 75% / 100%。
+ * 会话刚开始（无 stats / percent 缺失 / 非法 / 负数）⇒ 0 格，不许按满格画。
+ */
+export function usagePieLitCount(percent) {
+  const p = Number(percent);
+  if (!Number.isFinite(p) || p < 25) return 0;
+  if (p < 50) return 1;
+  if (p < 75) return 2;
+  if (p < 100) return 3;
+  return 4;
+}
+
 /** 参数文本：单键 `command` 直接给命令本体，其余按 JSON 缩进（bash 展开后第一眼就是命令）。 */
 export function toolInputText(tool) {
   const args = tool.args;

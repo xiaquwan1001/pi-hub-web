@@ -68,9 +68,10 @@
              右侧图标区 ⇒ 不再单占一条纵向空间；三颗按钮 id 不变，窄屏只留图标（文案在 title/aria-label）。 -->
         <div id="session-actions" class="session-actions" role="toolbar" data-i18n-attr="aria-label:topbar.sessionActions" hidden>
           <button id="act-compact" class="act" type="button" data-i18n-attr="aria-label:topbar.compact;title:topbar.compactTitle">◱</button>
-          <!-- 用量入口（user-todo-20261220 N2）：静态四等份饼图（4×90° 扇区，中心细缝分隔），
+          <!-- 用量入口（user-todo-20261220 N2）：四等份饼图（4×90° 扇区，中心细缝分隔），data-seg=0..3 固定点亮顺序；
+               未点亮扇区弱化（style 的 opacity），点亮 = .lit；条数由 stats.contextUsage.percent 按 25/50/75/100 基线算。
                currentColor 跟随 .act 的主题色；SVG aria-hidden 避免重复朗读，无障碍名仍在 button 的 aria-label/title。 -->
-          <button id="act-usage" class="act" type="button" data-i18n-attr="aria-label:topbar.usage;title:topbar.usage"><svg class="usage-pie" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path class="usage-pie-seg" d="M 8 8 L 8.593 1.226 A 6.8 6.8 0 0 1 14.774 7.407 Z"/><path class="usage-pie-seg" d="M 8 8 L 14.774 8.593 A 6.8 6.8 0 0 1 8.593 14.774 Z"/><path class="usage-pie-seg" d="M 8 8 L 7.407 14.774 A 6.8 6.8 0 0 1 1.226 8.593 Z"/><path class="usage-pie-seg" d="M 8 8 L 1.226 7.407 A 6.8 6.8 0 0 1 7.407 1.226 Z"/></svg></button>
+          <button id="act-usage" class="act" type="button" data-i18n-attr="aria-label:topbar.usage;title:topbar.usage"><svg class="usage-pie" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path class="usage-pie-seg" d="M 8 8 L 8.593 1.226 A 6.8 6.8 0 0 1 14.774 7.407 Z" data-seg="0"/><path class="usage-pie-seg" d="M 8 8 L 14.774 8.593 A 6.8 6.8 0 0 1 8.593 14.774 Z" data-seg="1"/><path class="usage-pie-seg" d="M 8 8 L 7.407 14.774 A 6.8 6.8 0 0 1 1.226 8.593 Z" data-seg="2"/><path class="usage-pie-seg" d="M 8 8 L 1.226 7.407 A 6.8 6.8 0 0 1 7.407 1.226 Z" data-seg="3"/></svg></button>
           <!-- 子代理徽标（r7 V1）：本会话累计 N 个 / 活跃 M；0 个时整块隐藏。点开是 V2 面板。 -->
           <span id="agent-slot" class="agent-slot" hidden data-i18n-attr="title:topbar.agentSlot"></span>
         </div>

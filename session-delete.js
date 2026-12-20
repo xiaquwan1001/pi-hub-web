@@ -16,6 +16,7 @@ import { setStreamingUi } from "./composer.js";
 import { renderMessages } from "./messages.js";
 import { stopLease, stopStream } from "./net.js";
 import { renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
+import { renderUsagePie } from "./timeline.js";
 
 /** 回到空会话视图：关流、清消息区、复位顶栏（只碰视图，不发请求、不连接）。
  * 被 `session_deleted` 帧与「标记工作区不活跃」共用（后者不 DELETE 任何会话）。 */
@@ -29,6 +30,7 @@ export function resetToEmptyView() {
   state.cardByCallId.clear();
   state.streaming = false;
   state.stats = null;
+  renderUsagePie(null);
   state.usage = null;
   store(STORE_KEYS.session, "");
   $("session-title").textContent = "pi hub";

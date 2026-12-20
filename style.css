@@ -430,6 +430,11 @@ body.creating-session .group-new {
 .usage-pie-seg {
   fill: currentColor;
   stroke: none;
+  opacity: 0.28;
+}
+
+.usage-pie-seg.lit {
+  opacity: 1;
 }
 
 .live-slot {

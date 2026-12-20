@@ -9,7 +9,7 @@ import {
   loadMarks,
   progress,
   progressInvalidate,
-  renderHistoryMore,
+  renderHistoryMore, renderUsagePie,
   saveHistoryCache,
 } from "./timeline.js";
 import { draftKeyOf } from "./compose.js";
@@ -546,7 +546,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
   progress.entryIndex = new Map();
   progressInvalidate();
   state.streaming = false;
-  state.stats = null;
+  state.stats = null; renderUsagePie(null);
   state.usage = null;
   state.slash = { open: false, items: [], active: 0, from: -1, to: -1 };
   hideSlash();

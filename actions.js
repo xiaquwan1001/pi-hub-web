@@ -9,7 +9,7 @@ import { draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
 import { planLiveEntryIds } from "./rewind-pending.js";
 import { historyTsFloor } from "./model-view.js";
-import { drawProgress, progressInvalidate, renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
+import { drawProgress, progressInvalidate, renderHistoryMore, renderHistoryPreservingLive, renderUsagePie, saveHistoryCache } from "./timeline.js";
 import { clearFoldMemory } from "./fold-memory.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { endpointPath } from "./protocol-path.js";
@@ -377,6 +377,7 @@ export function resetNewDraft(cwd) {
   state.marksPending = false;
   state.streaming = false;
   state.stats = null;
+  renderUsagePie(null);
   state.usage = null;
   state.claimedFor = null;
   state.replayFloorMs = 0;
@@ -503,6 +504,7 @@ export async function resetSessionView() {
   state.cardByCallId.clear();
   state.streaming = false;
   state.stats = null;
+  renderUsagePie(null);
   state.usage = null;
   store(STORE_KEYS.session, "");
   $("messages").textContent = "";

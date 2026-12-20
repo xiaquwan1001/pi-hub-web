@@ -39,6 +39,7 @@ import {
   progressHitTest,
   progressTickMarks,
   statsUsageRows,
+  usagePieLitCount,
 } from "./model.js";
 
 // 上行回调（打破 import 环）：上层函数由 app.js 在 boot() 前用 link() 注入，调用写法不变。
@@ -448,11 +449,25 @@ export function bindScrollProgress() {
 // ---------- 用量（每轮行 + 直达条 ◔ 用量弹层，W4） ----------
 
 /**
+ * 顶栏用量饼图：按 `stats.contextUsage.percent` 的 25/50/75/100 基线点亮前 N 个扇区
+ * （无 stats / 非法 / 负数 ⇒ 0 格，不亮扇区走 CSS 弱化）；扇区按 `data-seg` 固定顺序排。
+ */
+export function renderUsagePie(stats = state.stats) {
+  const button = $("act-usage");
+  if (!button) return;
+  const lit = usagePieLitCount(stats?.contextUsage?.percent);
+  const segs = [...button.querySelectorAll(".usage-pie-seg")]
+    .sort((a, b) => Number(a.dataset.seg ?? 0) - Number(b.dataset.seg ?? 0));
+  segs.forEach((seg, index) => seg.classList.toggle("lit", index < lit));
+}
+
+/**
  * 会话级 `stats` 落地：缓存到 `state.stats` 并重画每轮用量行（上下文占比需要窗口）。
  * 不再有常驻用量条：统计只在「每轮末尾」与「直达条 ◔ 用量」两处出现。
  */
 export function applyStats(stats) {
   state.stats = stats;
+  renderUsagePie(stats);
   for (const item of state.items) if (item.role === "assistant" && item.usage) patchItem(item);
   if ($("usage-stats") && !$("usage-stats").hidden) renderUsageStats();
 }
@@ -551,6 +566,7 @@ export function bindTimeline() {
   });
   bindScrollProgress();
   bindJumpRow();
+  renderUsagePie();
   $("act-usage").addEventListener("click", openUsageStats);
   // 用量弹层（◔）的两个关法：右上角叉 / 点背板（Escape 由全局 keydown 统一处理）
   $("usage-stats-close").addEventListener("click", closeUsageStats);
