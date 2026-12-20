@@ -4,6 +4,15 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.68.1 — 2026-12-20（web 上翻靠近顶部加载更早不再抽搐/卡顿；契约锁 1.12.1）
+
+> 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.12.1`；`dist/` 已重建。
+
+- **锚点采集时机（R-A）**：`loadOlderHistory` 改为 `await` 返回后、DOM 变更前采滚动锚（网络等待期间用户继续上滑不被拉回）；锚点解析按 `entryId → key → item 引用`，删除旧下标回退猜错（R-D）。
+- **增量 prepend（R-B）**：新增 `scroll-prepend.js`/`history-paging.js`——只把去重后新增的旧页用 `renderItemsInto`+DocumentFragment prepend 到 `#messages` 头部，不再清空重画全部已加载消息；同步 `state.items/byKey/cardByCallId/progress.entryIndex`、`syncTurnActions`/`refreshRunFoldRow`/`drawProgress`。
+- **自动触发闸（R-C）**：`shouldAutoLoadOlder` 移到 `model-view.js`，阈值 600→120、必须向上滚（`top < prev - 1`）、加载后冷却 400ms、scroll ~100ms 防抖；程序化滚动不再误触发；`OLDER_SCROLL_THRESHOLD_PX` 改为转出 `AUTO_LOAD_TOP_PX` 单源。
+- **回归探针**：`web-render.mjs` 场景 P（T1 pullBack≤2px / T2 请求=1 无级联 / T3 节点保持 / T4 触发闸 / T5 S6 锚定回归 + selftest 阴控）；`web-model.mjs` 纯函数矩阵 + 阴控；`web-ui.mjs` 静态断言同步；`web-modules` 行额/无环保持；S6 冻结语义不变。
+
 ## v0.68.0 — 2026-12-20（N1 abort 后可编辑 + N2 四等份用量饼图 + N3 排队撤回不回填图片；契约锁 1.12.1）
 
 > 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.12.1`；`dist/` 已重建。
