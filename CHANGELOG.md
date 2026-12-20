@@ -4,6 +4,15 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.68.0 — 2026-12-20（N1 abort 后可编辑 + N2 四等份用量饼图 + N3 排队撤回不回填图片；契约锁 1.12.1）
+
+> 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.12.1`；`dist/` 已重建。
+
+- **N1 abort 后无需刷新即可编辑（user-todo-20261220 lane a）**：实时 `user_message` 帧不带 entryId，新增 `rewind-pending.js#planLiveEntryIds` 与 `actions.reconcileLiveEntryIds()`——`settled` 收口（含 abort）主动拉 `/history` 按文本补回 live 用户气泡锚点，点 ✎/回滚时缺失锚点也按需补；历史未落盘不伪造，仍给原刷新提示；流式中行为不变。逆反拆出 `drawer-search.js`/`session-prefs.js`/`msg-menu.js` 三叶子修复既有 `web-modules` 超限。
+- **N2 顶栏「用量」改真四等份饼图（lane b）**：`#act-usage` 由 Unicode `◔` 换成内联 SVG `.usage-pie`（4×80° 扇区 + 10° 细缝，`currentColor` 随主题，`aria-hidden`，保留 `aria-label/title` 与点击开 `#usage-stats`）；不新增文案、顶栏 1 行 49px 棘轮不变。
+- **N3 撤回/编辑排队消息图片随之消失（lane c）**：撤回并编辑/全部编辑/停止只回填文本与文档尾注，已发图片不再回填输入区（分支 B，同步 INTERACTION-SPEC X10）；`dequeueAll` 0 条分支与清队列同步消费附件登记，避免同文本残余复现。
+- **回归探针**：`web-rewind.mjs`（W8 正控 + 9 组阴控）、`web-ui.mjs`（N2 结构正/阴控）、`web-render.mjs`（场景 G/Q 正控 + 阴控）、`web-model`/`web-echo`/`web-drafts`/`web-modules`；`build-web --check` OK。
+
 ## v0.67.0 — 2026-12-19（排队改序/切 kind 与来源徽标 + 一键已读 + 只读运维面板 + 连发幂等；契约锁 1.12.1）
 
 > 依赖 `pi-hub-protocol` 契约锁更新到 **1.12.1**（queue-reorder-r1 / dup-session-send-r1 / session-ops-panel-r1 Phase 1 契约增量，protocolVersion 仍 1）；`dist/` 已重建。
