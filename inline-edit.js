@@ -92,6 +92,7 @@ export function startInlineEdit(item) {
   if (active) cancelInlineEdit();
   const split = splitAttachments(target.text ?? "");
   // 既有附件按 `{name, path}` 保留（`path=null` 的是老客户端 `📎 name`：仍可点/可删，提交时按 `📎` 回拼）。
+  // N3 分支 B（2026-12-20）：历史只投影文本/文档尾注，已发图片不回填编辑框（编辑重发也不带 images）。
   const attachments = split.attachments.map((att) => ({ name: att.name, path: att.path ?? null }));
 
   target.editing = true;

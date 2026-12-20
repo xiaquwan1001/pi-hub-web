@@ -403,7 +403,7 @@ export async function send() {
       if (data?.disposition === "queued") {
         // queued：这句话还在服务端队列里（pi 直到真正执行才发 user_message），只在上方排队条展示；
         // 对话区不能把「尚未发出」的它当已发送气泡留着（真正执行时服务端会发 user_message 再落气泡）。
-        // 队列帧只带文本 ⇒ 附件在这里按会话登记，撤回并编辑时原样放回输入区。
+        // 队列帧只带文本 ⇒ 附件在这里按会话登记；撤回并编辑时只回填文本与文档附件，图片不回填（N3 分支 B）。
         if (echoItem) {
           if (echoItem.pending !== false) removeItem(echoItem);
           echoItem = null;

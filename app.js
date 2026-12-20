@@ -118,7 +118,7 @@ export function handleEvent(ev) {
       // 空轮收口（abort/没有 assistant_message）只到这里：必须在这里同步一次操作行，
       // 否则「撤回本轮」要等下一条消息的 flushPatch 才出现（用户报告的就是这个）。
       messages.syncTurnActions();
-      net.refreshStats();
+      net.refreshStats(); actions.reconcileLiveEntryIds().catch(() => {}); // N1：轮收口后补 live 气泡 entryId
       panels.refreshSubagents();
       break;
     }

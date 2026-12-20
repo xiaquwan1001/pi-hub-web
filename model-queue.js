@@ -68,8 +68,9 @@ function takeQueueRecord(pool, text) {
  * 「撤回并编辑」的回填计划（逐字照 TUI `restoreQueuedMessagesToEditor`，PLAN r11 D6 冻结口径）：
  * `[steering..., followUp...]` 以空行（`\n\n`）连接，**排在当前草稿之前**；0 条时草稿原样不动。
  * 空/纯空白草稿不产生尾随空行（与 TUI 的 `filter(t => t.trim())` 同义）。
- * 同时把每条队列项尾部的 `[附件] <path>` 尾注剥掉并按顺序收进 `docs`（原附件登记里的图片/文档一并带上，
- * 文本回输入框、附件回附件区，不再让 `[附件]` 文本残留在输入框/跑到附件卡片里）。
+ * 同时把每条队列项尾部的 `[附件] <path>` 尾注剥掉并按顺序收进 `docs`（登记里的图片/文档原件一并放进
+ * 计划快照，不再让 `[附件]` 文本残留在输入框/跑到附件卡片里）。N3 分支 B（2026-12-20）：计划里的
+ * `images` 只是原件快照，调用方回填输入区时只取 `docs`、图片不回填（`state.js#restoreRestoredAttachments`）。
  * @param {{steering?:string[], followUp?:string[]}} queue
  * @param {string} [currentText] 当前草稿
  * @param {Array<{text:string, images?:any[], docs?:any[]}>|null} [records] 附件登记副本（缺省无附件）

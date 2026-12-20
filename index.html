@@ -68,7 +68,9 @@
              右侧图标区 ⇒ 不再单占一条纵向空间；三颗按钮 id 不变，窄屏只留图标（文案在 title/aria-label）。 -->
         <div id="session-actions" class="session-actions" role="toolbar" data-i18n-attr="aria-label:topbar.sessionActions" hidden>
           <button id="act-compact" class="act" type="button" data-i18n-attr="aria-label:topbar.compact;title:topbar.compactTitle">◱</button>
-          <button id="act-usage" class="act" type="button" data-i18n-attr="aria-label:topbar.usage;title:topbar.usage">◔</button>
+          <!-- 用量入口（user-todo-20261220 N2）：静态四等份饼图（4×90° 扇区，中心细缝分隔），
+               currentColor 跟随 .act 的主题色；SVG aria-hidden 避免重复朗读，无障碍名仍在 button 的 aria-label/title。 -->
+          <button id="act-usage" class="act" type="button" data-i18n-attr="aria-label:topbar.usage;title:topbar.usage"><svg class="usage-pie" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path class="usage-pie-seg" d="M 8 8 L 8.593 1.226 A 6.8 6.8 0 0 1 14.774 7.407 Z"/><path class="usage-pie-seg" d="M 8 8 L 14.774 8.593 A 6.8 6.8 0 0 1 8.593 14.774 Z"/><path class="usage-pie-seg" d="M 8 8 L 7.407 14.774 A 6.8 6.8 0 0 1 1.226 8.593 Z"/><path class="usage-pie-seg" d="M 8 8 L 1.226 7.407 A 6.8 6.8 0 0 1 7.407 1.226 Z"/></svg></button>
           <!-- 子代理徽标（r7 V1）：本会话累计 N 个 / 活跃 M；0 个时整块隐藏。点开是 V2 面板。 -->
           <span id="agent-slot" class="agent-slot" hidden data-i18n-attr="title:topbar.agentSlot"></span>
         </div>
@@ -580,7 +582,7 @@
       </div>
     </section>
 
-    <!-- 用量统计弹层（W4）：顶栏直达条 ◔ 用量入口，字段全部来自 /v1/sessions/:id/stats（state.stats）。
+    <!-- 用量统计弹层（W4）：顶栏直达条 饼图 用量入口，字段全部来自 /v1/sessions/:id/stats（state.stats）。
          会话累计口径；每轮的数字在每条 assistant 消息末尾的 .turn-usage 行里。 -->
     <section id="usage-stats" class="modal" role="dialog" aria-modal="true" aria-labelledby="usage-stats-title" hidden>
       <div class="modal-card">

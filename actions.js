@@ -7,6 +7,7 @@ import { autosize, dropDraftAttachments, hideSlash, saveDraft, setStreamingUi, s
 import { clearAgentBadge, reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
 import { draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
+import { planLiveEntryIds } from "./rewind-pending.js";
 import { historyTsFloor } from "./model-view.js";
 import { drawProgress, progressInvalidate, renderHistoryMore, renderHistoryPreservingLive, saveHistoryCache } from "./timeline.js";
 import { clearFoldMemory } from "./fold-memory.js";
@@ -131,6 +132,29 @@ export async function forkSession({ id = state.sessionId, item = null, clone = f
   } catch (err) {
     showError(t("actions.forkFailed", { message: err.message }));
     return null;
+  }
+}
+
+/**
+ * 给 live 用户项补回 entryId（2026-12-19 N1）：实时 `user_message` 帧不带 entryId，
+ * 本机发送/回显的气泡在刷新前没有 `/tree` 回滚锚点（✎/撤回本轮会报 no_entry）。
+ * 拉最新一页 `/history`，由 `planLiveEntryIds` 把历史 user 消息的 entryId 按住配回无 id 的
+ * live 项；只改内存项（DOM 不显示 entryId，不重画/不动滚动位置与 `historyRaw`）。
+ * 失败/未命中静默返回 0（调用方仍可走「请先刷新会话」降级提示）。
+ * @param {{id?: string}} [opts]
+ * @returns {Promise<number>} 本次补上的条目数
+ */
+export async function reconcileLiveEntryIds({ id = state.sessionId } = {}) {
+  const needs = (state.items ?? []).some((it) => it?.role === "user" && it.live === true && !it.entryId);
+  if (!id || !needs) return 0;
+  try {
+    const hist = await api(historyPageQuery(id, null, HISTORY_PAGE_SIZE));
+    if (state.sessionId !== id) return 0;
+    const plan = planLiveEntryIds(state.items, hist?.messages ?? []);
+    for (const { item, entryId } of plan) item.entryId = entryId;
+    return plan.length;
+  } catch {
+    return 0;
   }
 }
 

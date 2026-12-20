@@ -302,8 +302,8 @@ export const state = {
   queue: { steering: [], followUp: [] },
   /**
    * 排队消息的附件登记（会话 id → `[{text, images, docs}]`）：`queue` 帧/`queue/clear` 只回文本，
-   * 客户端按发送顺序记着每条排队消息的附件，撤回并编辑/单条编辑时才能原样放回输入区；
-   * 纯撤回 / 执行落地 / SSE 队列帧消失时按同文本 FIFO 消费掉。
+   * 客户端按发送顺序记着每条排队消息的附件；撤回并编辑/单条编辑只回填文本与文档附件，
+   * 图片不回填输入区（N3 分支 B：已发图片随撤回消失）。纯撤回 / 编辑成功 / 清队列 / SSE 队列帧消失时消费掉。
    */
   queuedAttachments: new Map(),
   /**
@@ -400,14 +400,13 @@ export function dropQueuedAttachments(sessionId, texts) {
   if (!list.length) state.queuedAttachments.delete(sessionId);
 }
 
-/** 把撤回来的附件放回输入区（排在当前已挂附件之前；文档按 path 去重，不覆盖当前草稿的附件）。 */
+// 文档附件放回输入区（按 path 去重）；N3：只回填文档，图片不回填。
 function restoreRestoredAttachments(plan) {
-  const images = Array.isArray(plan?.images) ? plan.images : [];
   const docs = Array.isArray(plan?.docs) ? plan.docs : [];
-  if (!images.length && !docs.length) return false;
-  state.images = [...images, ...state.images];
+  if (!docs.length) return false;
   const seen = new Set(state.docs.map((doc) => doc?.path));
   const extra = docs.filter((doc) => doc?.path && !seen.has(doc.path));
+  if (!extra.length) return false;
   state.docs = [...extra, ...state.docs];
   queueDeps.renderAttachments?.();
   return true;
@@ -724,7 +723,7 @@ export async function removeQueuedItem(kind, index) {
 
 /**
  * 单条编辑：`POST /queue/remove {kind,index}` 撤回这一条 → 原文（剥掉 `[附件]` 尾注）排在草稿前回填输入框，
- * 该条原附件（登记里的图片/文档 + 尾注路径）放回输入区附件列表；失败不动队列/输入区。
+ * 该条的文档附件（登记文档 + 尾注路径）放回输入区附件列表，图片不回填（N3 分支 B）；失败不动队列/输入区。
  */
 export async function editQueuedItem(kind, index) {
   if (!state.sessionId) return;
@@ -780,11 +779,13 @@ export async function dequeueAll() {
     renderQueueBar();
     syncQueueSubText();
     const plan = dequeuePlan(data, input?.value ?? "", records);
+    // N3 根因 3：`/queue/clear` 成功即消费本次登记快照 —— 0 条分支也要清干净，否则残留记录
+    // 会被后续同文本排队项认领并把旧图片弹回（多出/不足不抛；本次没登记的别的项不动）。
+    dropQueuedAttachments(sessionId, records.map((record) => record.text));
     if (plan.count === 0) {
       queueDeps.toast?.(t("state.queueNone"));
       return;
     }
-    dropQueuedAttachments(sessionId, records.map((record) => record.text));
     if (input) {
       input.value = plan.text;
       restoreRestoredAttachments(plan);

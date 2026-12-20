@@ -55,6 +55,47 @@ export function planInlineEdit(input = {}) {
 }
 
 /**
+ * 把 live 用户项（本机乐观气泡 / SSE 追加）与服务端历史里的 user 消息配回 entryId。
+ * 为什么需要（2026-12-19 N1）：实时 `user_message` 帧的契约字段只有 text/ts/source —— 不带 entryId，
+ * 于是「发出去立刻 abort」后的用户气泡没有回滚锚点，✎/撤回本轮必报 no_entry，只能刷新页面重拉
+ * `/history`（那里的 user 消息才带 rec.id）。这里按「从后往前 + 同文本」把历史里尚未被占用的
+ * entryId 配回 `item.live === true` 的无 id user 项（纯函数，不碰网络/DOM）。
+ * - 已有 entryId 的项/历史消息不参与（不覆盖既有锚点）；
+ * - 非 live 项（历史加载来的老会话）不补 —— 缺 id 是会话文件本身没有，不伪造；
+ * - 同文本多条按「新配新」倒序消费，相对顺序不乱。
+ * @param {Array<any>} items 渲染项（`state.items`）
+ * @param {Array<any>} historyMessages `/history` 的 messages
+ * @returns {Array<{item: any, entryId: string}>}
+ */
+export function planLiveEntryIds(items, historyMessages) {
+  const list = Array.isArray(items) ? items : [];
+  const history = Array.isArray(historyMessages) ? historyMessages : [];
+  const used = new Set();
+  for (const item of list) {
+    const id = String(item?.entryId ?? "");
+    if (id) used.add(id);
+  }
+  const matches = [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const item = list[i];
+    if (!item || item.role !== "user" || item.live !== true) continue;
+    if (String(item.entryId ?? "")) continue;
+    const text = String(item.text ?? "").trim();
+    for (let j = history.length - 1; j >= 0; j -= 1) {
+      const msg = history[j];
+      if (!msg || msg.role !== "user") continue;
+      const id = String(msg.entryId ?? "");
+      if (!id || used.has(id)) continue;
+      if (String(msg.text ?? "").trim() !== text) continue;
+      used.add(id);
+      matches.push({ item, entryId: id });
+      break;
+    }
+  }
+  return matches;
+}
+
+/**
  * 行内编辑点「发送」时该走哪条路（纯函数，无副作用）：
  * - 流式中 ⇒ blocked（拒绝并提示，编辑框保留）；
  * - 没有会话 / 编辑态不属于当前会话 ⇒ stale（不跨会话回滚）；
