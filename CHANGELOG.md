@@ -4,6 +4,14 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+
+## v0.72.1 — 2026-12-21（运维授权文案对齐：`pi-hub web` 一次性码兑换即完成一次授权）
+
+> 契约锁不变（protocol 1.14.0）；`dist/` 已重建。
+
+- **授权引导文案**：`settings.operatorRequiredHint` / `workspaces.markInactiveNeedOperator` / `sessionMenu.reclaimNeedOperator` / `settings.liveMenuReclaimNeedOperator` / `ops.needAuth` / `error.operator_required` 双表改为提示「在主机运行 `pi-hub web` 重新打开浏览器完成一次授权」，不再说「后续版本提供」。
+
+
 ## v0.72.0 — 2026-12-21（分享 Markdown 对齐安卓：标题清洗 + 工具摘要；README 精简）
 
 > 契约锁不变（protocol 1.14.0）；`dist/` 已重建。
