@@ -4,6 +4,18 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.71.0 — 2026-12-21（折叠气泡栏修复 + 拖拽/多选附件意图 + 思考/工具/系统通知回到此处 + 文件 chip 鉴权链路 + 单一生成中）
+
+> 契约锁不变（protocol 1.14.0）；`dist/` 已重建。
+
+- **折叠侧栏分组气泡栏**：桌面折叠态隐藏 `.group-tabs`/`.session-selection-bar`，修复分组 chip 泄露到底部。
+- **拖拽附件**：全页面拖入文件高亮提示、拦截浏览器默认打开、目录忽略提示，图片/文档按序入列（`drop-zone.js`/`attach-intake.js`）。
+- **附件多选 B-36**：`#doc-input multiple`、`model-attachments.js#planAttachmentAdds` 统一约束（顺序/部分失败不连坐/首错 key），`composer.js` addImages/addDocs 接线。
+- **回到此处**：思考块/工具调用块右键与 400ms 长按 + 系统通知/`custom_message` 入口；landing 按 pi 原生（user/系统通知/custom_message=before，assistant/tool=at），缺 entryId 诚实提示。
+- **文件 chip 鉴权链路**：file chip 点击走已鉴权预览面板（不裸导航 403）；403 按 error.code 区分 `protectedPath` 与 `needToken`。
+- **生成中文案**：去掉「等待首个输出」，统一单态 `ui.generating`（生成中…/Generating…）。
+- **测试/门**：web-model/web-ui/web-rewind/web-attachments-cross/web-render（含 SIDEBAR/DROP/RW/F-6）/web-modules/build --check/check-i18n --strict-zero 全绿。
+
 ## v0.70.0 — 2026-12-21（附件跨端可见：attachments 渲染/回显/编辑回退；契约锁 1.14.0）
 
 > 契约锁同步 `pi-hub-protocol@1.14.0`（attachments additive）；`dist/` 已重建。
