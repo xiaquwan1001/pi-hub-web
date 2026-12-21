@@ -4,6 +4,15 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.70.0 — 2026-12-21（附件跨端可见：attachments 渲染/回显/编辑回退；契约锁 1.14.0）
+
+> 契约锁同步 `pi-hub-protocol@1.14.0`（attachments additive）；`dist/` 已重建。
+
+- **历史/SSE 附件渲染**：`model-blocks.js` 保留 user 消息 `attachments`（正文 text 不变，纯图空 text 消息保留 item）；`app.js` 在 `user_message` 帧带 attachments 时挂入 item，echo 确认非空替换本地附件、为空保留本地（不双气泡）。
+- **乐观气泡与合并去重**：`composer.js` 发送瞬间带本地 image dataURL 与 doc path；`attachments.js#syncUserAttachments` 合并结构化 attachments 与旧 `[附件] path` 尾注按 path 去重、`type=image` 优先判图、本地预览/服务端 path 切换复用既有卡片与查看器。
+- **编辑/重发**：`inline-edit.js` 附件来源合并结构化+尾注；结构化 image 仅 path 时以 `[附件] path` 尾注回发（不重新内联视觉图片、不把机器尾注写进 textarea）。
+- **测试**：新增 `test/web-attachments-cross.mjs`（36 条正控 + 5 个变异阴控）；web-model/web-compose/web-echo/web-rewind/web-modules 全绿。
+
 ## v0.69.1 — 2026-12-21（P2 收尾：每轮操作行拆出 turn-actions.js）
 
 > 行为零变化；契约锁不变（protocol 1.13.0）；`dist/` 已重建（96 files）。
