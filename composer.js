@@ -376,7 +376,13 @@ export async function send() {
       if (images.length) body.images = images;
       // 乐观气泡（attach-echo-r1）：本机这句话立刻上屏，不等服务端回显；`pending` 让后来的
       // `user_message` 认领它（attach 的 tail ≤500 ms、spawn 的即时回显走同一条去重通路，见 web/echo.js）。
-      echoItem = optimisticUserItem(finalText);
+      // 同时带本地附件清单（attachment-cross-client-visibility-r1 方案 A）：图片用输入区 dataURL 缩略图
+      // （path:null，服务端不回传 base64），文档用已上传 path；回显确认/刷新后由服务端 path 接管。
+      const optimisticAttachments = [
+        ...images.map((img, index) => ({ type: "image", name: t("composer.imageName", { index: index + 1 }), src: `data:${img.mimeType};base64,${img.data}`, path: null })),
+        ...docs.map((doc) => ({ type: "doc", name: doc.name, path: doc.path })),
+      ];
+      echoItem = optimisticUserItem(finalText, undefined, optimisticAttachments);
       state.items.push(echoItem);
       appendItemEl(echoItem);
       // F9 + r11 契约 B：执行中发送必须显式声明语义（服务端 readStreamingBehavior 只认 steer/followUp，

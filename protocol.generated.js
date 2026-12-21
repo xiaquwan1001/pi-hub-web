@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 fdad41d422487bc47a3edb0bced8829d583b3cd095265dee079e17f411f6436d）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 e48e12f936af75cb680720a9d404e9d01b48d3c0268f89e493fe521767c45140）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -630,6 +630,14 @@ export const EVENT_FIELDS = Object.freeze({
     Object.freeze({ name: "text", type: "string", required: true, nullable: false }),
     Object.freeze({ name: "ts", type: "string", required: true, nullable: false }),
     Object.freeze({ name: "source", type: "string", required: false, nullable: false }),
+    Object.freeze({ name: "attachments", type: "array", required: false, nullable: false,
+      items: Object.freeze({ type: "object", nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "path", type: "string", required: true, nullable: false }),
+          Object.freeze({ name: "mimeType", type: "string", required: false, nullable: false }),
+        ]) }) }),
   ]),
 });
 
@@ -1044,6 +1052,14 @@ export const ENDPOINT_FIELDS = Object.freeze({
                   Object.freeze({ name: "id", type: "string", required: false, nullable: true }),
                   Object.freeze({ name: "name", type: "string", required: false, nullable: true }),
                   Object.freeze({ name: "args", type: "any", required: false, nullable: true }),
+                ]) }) }),
+            Object.freeze({ name: "attachments", type: "array", required: false, nullable: false,
+              items: Object.freeze({ type: "object", nullable: false,
+                fields: Object.freeze([
+                  Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
+                  Object.freeze({ name: "name", type: "string", required: true, nullable: false }),
+                  Object.freeze({ name: "path", type: "string", required: true, nullable: false }),
+                  Object.freeze({ name: "mimeType", type: "string", required: false, nullable: false }),
                 ]) }) }),
             Object.freeze({ name: "turnIndex", type: "integer", required: true, nullable: false }),
             Object.freeze({ name: "messageIndex", type: "integer", required: true, nullable: false }),

@@ -269,7 +269,17 @@ export function blocksToItems(messages) {
     if (m?.role === "user") {
       // `entryId` 是服务端检查点（`/marks`）与分页（`nextBefore`/`around`）的同一把钥匙：
       // 渲染项必须带着它，否则「刻度 → 已加载条目」和 prepend 锚点都没法按身份复原。
-      items.push({ role: "user", entryId: rawEntryId(m), text: m.text ?? "", ts: m.ts, el: null, refs: null });
+      // `attachments`（attachment-cross-client-visibility-r1 方案 A）：服务端 history 投影的结构化附件清单
+      // 原样保留（不拼进 text —— 正文与旧口径逐字一致）；纯图消息 text="" 也照样建 item，卡片由清单渲染。
+      items.push({
+        role: "user",
+        entryId: rawEntryId(m),
+        text: m.text ?? "",
+        attachments: Array.isArray(m.attachments) ? m.attachments : [],
+        ts: m.ts,
+        el: null,
+        refs: null,
+      });
       continue;
     }
     if (m?.role !== "assistant") continue;

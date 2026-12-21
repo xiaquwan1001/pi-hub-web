@@ -10,7 +10,7 @@ import { api, showError, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { optimisticUserItem } from "./echo.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
-import { splitAttachments, renderDraftAttachments } from "./attachments.js";
+import { mergeUserAttachments, renderDraftAttachments, splitAttachments } from "./attachments.js";
 import { rewindSessionAt } from "./actions.js";
 import { setStreamingUi } from "./composer.js";
 import { REWIND_BUSY_HINT, planInlineEdit, planInlineSubmit } from "./rewind-pending.js";
@@ -90,9 +90,10 @@ export function startInlineEdit(item) {
   }
   // 同一时刻只允许一条消息处于编辑态：先恢复上一条
   if (active) cancelInlineEdit();
-  const split = splitAttachments(target.text ?? "");
-  // 既有附件按 `{name, path}` 保留（`path=null` 的是老客户端 `📎 name`：仍可点/可删，提交时按 `📎` 回拼）。
-  // N3 分支 B（2026-12-20）：历史只投影文本/文档尾注，已发图片不回填编辑框（编辑重发也不带 images）。
+  // 编辑框附件来源 = 正文尾注 ∪ 结构化 `target.attachments`（attachment-cross-client-visibility-r1 方案 A：
+  // 服务端历史的附件清单，两份按 path 去重；`path=null` 的是老客户端 `📎 name`：仍可点/可删，提交时按 `📎` 回拼）。
+  // 结构化图片只有 path（没有本地数据）：提交时以 `[附件] path` 尾注随文本发回，不重新内联视觉图片（N3 分支 B）。
+  const split = mergeUserAttachments(target);
   const attachments = split.attachments.map((att) => ({ name: att.name, path: att.path ?? null }));
 
   target.editing = true;

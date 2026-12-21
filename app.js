@@ -33,14 +33,14 @@ export function handleEvent(ev) {
       // 命中本机刚发的乐观气泡 ⇒ 只把它标成已确认（DOM 不动，否则同一句话两个气泡）；否则才新增。
       // 判据是纯函数（web/echo.js + test/web-echo.mjs）；`source` 缺省的 spawn 回显走同一条通路。
       const echo = planUserEcho(state.items, ev, { nowMs: Date.now() });
+      // 结构化附件（方案 A）：ev.attachments = 服务端 UPLOAD_DIR 路径清单（非 base64）；confirm 非空替换本地、空保留，append 非空挂上。
+      const evAttachments = Array.isArray(ev.attachments) ? ev.attachments : [];
       if (echo.action === "confirm") {
         const item = state.items[echo.index];
-        item.pending = false;
-        item.queued = false;
-        // 服务端 ts 才是这条消息的真时间（乐观气泡用的是本地时钟，只用于时间窗）
-        item.ts = ev.ts;
+        item.pending = false; item.queued = false; item.ts = ev.ts; // 服务端 ts 才是真时间（本地时钟只用于时间窗）
+        if (evAttachments.length) { item.attachments = evAttachments; messages.patchItem(item); }
       } else {
-        state.items.push({ role: "user", key: nextLiveUserKey(), text: ev.text ?? "", ts: ev.ts, el: null, refs: null, live: true });
+        state.items.push({ role: "user", key: nextLiveUserKey(), text: ev.text ?? "", ts: ev.ts, attachments: evAttachments, el: null, refs: null, live: true });
         messages.appendItemEl(state.items[state.items.length - 1]);
       }
       // 刚建的空会话被抽屉隐了（服务端 `hide_empty=1`）：第一条消息落地就重拉一次列表，

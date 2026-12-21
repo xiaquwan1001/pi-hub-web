@@ -25,11 +25,6 @@ function tsMs(ts) {
 
 const normText = (value) => String(value ?? "").trim();
 
-/**
- * 乐观用户气泡（本机发送时立刻上屏的那条）。`pending` 是**唯一**区分「我发的」与「别人/回显来的」标记。
- * @param {string} text 与 POST body 同一份正文（含 `[附件] <路径>` 行）
- * @param {string} [ts] 本地时钟的 ISO 串（只用于时间窗，不参与对齐）
- */
 let liveUserSeq = 0;
 
 /**
@@ -43,8 +38,18 @@ export function nextLiveUserKey() {
   return `u:live:${liveUserSeq}:${Date.now()}`;
 }
 
-export function optimisticUserItem(text, ts = new Date().toISOString()) {
-  return { role: "user", key: nextLiveUserKey(), text: text ?? "", ts, el: null, refs: null, live: true, pending: true };
+/**
+ * 乐观用户气泡（本机发送时立刻上屏的那条）。`pending` 是**唯一**区分「我发的」与「别人/回显来的」标记。
+ * @param {string} text 与 POST body 同一份正文（含 `[附件] <路径>` 行）
+ * @param {string} [ts] 本地时钟的 ISO 串（只用于时间窗，不参与对齐）
+ * @param {Array<{type:"image"|"doc", name:string, path:string|null, src?:string, mimeType?:string}>} [attachments]
+ *        本地附件清单（attachment-cross-client-visibility-r1 方案 A）：图片带 data URL 缩略图（`path:null`）、
+ *        文档带已上传路径；服务端回显确认时由 `app.js` 换成服务端清单（UPLOAD_DIR 路径）。
+ */
+export function optimisticUserItem(text, ts = new Date().toISOString(), attachments = []) {
+  const item = { role: "user", key: nextLiveUserKey(), text: text ?? "", ts, el: null, refs: null, live: true, pending: true };
+  if (Array.isArray(attachments) && attachments.length) item.attachments = attachments;
+  return item;
 }
 
 /**

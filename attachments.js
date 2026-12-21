@@ -85,8 +85,7 @@ export function splitAttachments(text) {
   return { text: lines.slice(0, end).join("\n"), attachments };
 }
 
-/**
- * 附件分类：`image`（能直显缩略图）/ `text` / `code` / `other`。
+/** 附件分类：`image`（能直显缩略图）/ `text` / `code` / `other`。
  * `null` 路径（只有文件名）一律 `other`：没有路径就没法读，更不能当图片去加载。
  */
 export function attachmentKind(path) {
@@ -96,6 +95,15 @@ export function attachmentKind(path) {
   if (TEXT_EXT.has(ext)) return "text";
   if (CODE_EXT.has(ext)) return "code";
   return "other";
+}
+
+/**
+ * 一张附件算不算图片：结构化 `type==="image"`（服务端 image 块材料化，扩展名可能是 `.bin`）
+ * 或路径扩展名判图（attachment-cross-client-visibility-r1 方案 A Lane W）。
+ * @param {{type?: string, path?: string|null}} att
+ */
+export function isImageAttachment(att) {
+  return att?.type === "image" || attachmentKind(att?.path) === "image";
 }
 
 /** `类型` 段：扩展名大写（无扩展名 → 「文件」）。 */
@@ -211,7 +219,7 @@ function fillCardSize(meta, path) {
 }
 
 function createCard(att) {
-  const kind = attachmentKind(att.path);
+  const kind = isImageAttachment(att) ? "image" : attachmentKind(att.path);
   const card = document.createElement("button");
   card.type = "button";
   card.className = `attachment-card is-${kind}`;
@@ -221,7 +229,8 @@ function createCard(att) {
     img.className = "attachment-thumb";
     img.loading = "lazy";
     img.alt = att.name;
-    img.src = fileUrl(att.path);
+    // 乐观气泡的本地图片只有 data URL（还没有服务端路径）：先看 src，刷新后由服务端 path 接管
+    img.src = att.src || fileUrl(att.path);
     card.append(img);
   }
   const line = document.createElement("span");
@@ -238,10 +247,36 @@ function createCard(att) {
   line.append(icon, name, meta);
   card.append(line);
   card.addEventListener("click", () => {
-    openAttachmentByAction(att, attachmentTapAction({ isImage: kind === "image", path: att.path }));
+    openAttachmentByAction(att, attachmentTapAction({ isImage: kind === "image", src: att.src, path: att.path }));
   });
   if (att.path) fillCardSize(meta, att.path);
   return card;
+}
+
+/**
+ * 用户渲染项的附件清单（唯一合并口径）：
+ * - `item.attachments`（服务端结构化附件，方案 A 权威清单：image 块材料化 + 文档尾注，按 path 去重）；
+ * - `splitAttachments(item.text)`（旧服务端/旧消息兼容的 `[附件] <path>` / `📎 <name>` 尾注）。
+ * 两个来源按 `path` 去重（结构化优先）；`📎 name` 无 path 的老条目原样保留、不参与 path 去重。
+ * @param {{text?: string, attachments?: Array<any>}} item
+ * @returns {{text: string, attachments: Array<{name: string, path: string|null, type?: string, src?: string}>}}
+ */
+export function mergeUserAttachments(item) {
+  const split = splitAttachments(item?.text);
+  const out = [];
+  const seen = new Set();
+  const add = (att) => {
+    const path = att?.path ? String(att.path) : null;
+    if (path) {
+      if (seen.has(path)) return;
+      seen.add(path);
+    }
+    const name = att?.name || basenameOf(path) || t("attachment.defaultName");
+    out.push({ ...att, name, path });
+  };
+  for (const att of Array.isArray(item?.attachments) ? item.attachments : []) add(att);
+  for (const att of split.attachments) add(att);
+  return { text: split.text, attachments: out };
 }
 
 /**
@@ -251,11 +286,14 @@ function createCard(att) {
  * @returns {string} 正文
  */
 export function syncUserAttachments(item) {
-  const { text, attachments } = splitAttachments(item.text);
+  const { text, attachments } = mergeUserAttachments(item);
   const refs = item.refs;
   if (!refs?.bubble || !item.el) return text;
   const host = cardsHost(item);
-  const signature = attachments.map((att) => `${att.path ?? ""}\u0000${att.name}`).join("\u0001");
+  // 签名纳入两个来源的字段：path/name/type 与本地预览 src（回显确认后 data URL → 服务端路径会触发重建）
+  const signature = attachments
+    .map((att) => `${att.path ?? ""}\u0000${att.name}\u0000${att.type ?? ""}\u0000${att.src ?? ""}`)
+    .join("\u0001");
   if (host.dataset.sig !== signature) {
     host.dataset.sig = signature;
     host.textContent = "";
