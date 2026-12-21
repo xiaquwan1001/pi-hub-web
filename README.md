@@ -5,7 +5,6 @@ pi-hub 的浏览器端 SPA 的 **npm 发布包**（独立仓：[xiaquwan1001/pi-
 - **只发构建产物 `dist/`**（`files: ["dist/"]`）：包里没有源码、没有构建工具链；源码与构建器只在源码仓里。
 - 原生 ES module 单页应用：无框架、无 CDN、零运行时依赖。
 - i18n 三档语言：`follow`（跟随系统）/ `zh-CN` / `en`，默认 `follow`。
-- 许可：**MIT**，见 [LICENSE](LICENSE)（Copyright (c) 2026 Qianhui Xu）。
 
 ## 怎么用（服务端已带 / 显式挂载）
 
@@ -52,8 +51,8 @@ PI_HUB_WEB_ROOT=/srv/pi-hub-web/node_modules/pi-hub-web/dist pi-hub start
 
 - 档位 `follow` / `zh-CN` / `en`（默认 `follow`：系统语言首个 `zh*` → `zh-CN`，其余 → `en`）；
   设置面「语言」三档切换即时生效，不整页 reload；持久化 `localStorage["pihub.locale"]`；`<html lang>` 与 manifest 随 locale 更新。
-- 键表：`i18n.zh-CN.js` / `i18n.en.js`（当前各 850 键，键集与占位符集合对称）+ 教程键 `i18n/tutorial.zh-CN.js` /
-  `i18n/tutorial.en.js`（经典脚本，`tutorial.html` 离线 `file://` 也驱动得起来）。
+- 键表：`i18n.zh-CN.js` / `i18n.en.js`（键集与占位符集合对称，确切数量以两表为准；`i18n/` 下是按域拆的片段：
+  tutorial / rewind / attach-drop，其中 `i18n/tutorial.*.js` 是经典脚本，`tutorial.html` 离线 `file://` 也驱动得起来）。
 - 回退链：当前 locale 表 → `zh-CN` 基准表 → key 本身（同一键只 warn 一次）；服务端错误按 `error.<code>` 本地化
   （不改服务端 `err.message`，`tOr` 兜底）；`[附件]` 等协议冻结文案不翻译。
 - 格式化：`locale-format.js`（零依赖、`Intl`）统一日期 / 数字 / 百分比 / 金额 / 文件大小 / 相对时间；
@@ -83,4 +82,4 @@ npm run pack:check                 # 构建 → npm pack（临时目录，不出
 
 ## 许可
 
-MIT。见 [LICENSE](LICENSE)。
+MIT，见 [LICENSE](LICENSE)（Copyright (c) 2026 Qianhui Xu）。
