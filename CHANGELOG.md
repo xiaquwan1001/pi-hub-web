@@ -4,6 +4,13 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.69.1 — 2026-12-21（P2 收尾：每轮操作行拆出 turn-actions.js）
+
+> 行为零变化；契约锁不变（protocol 1.13.0）；`dist/` 已重建（96 files）。
+
+- **P2-4 模块瘦身**：`messages.js`（799/800 余量耗尽）每轮回答末尾操作行 `turnActionDefs`/`syncTurnActions` 原样搬到新模块 `turn-actions.js`；`messages.js` 转出 `syncTurnActions` 保持原导入面（`scroll-prepend.js` / `app.js` / 测试不变），`web-modules` 循环/孤儿/行数门全绿（messages=724 / turn-actions=94）。
+- **P2-2/P2-3 规范与阴控**：SPEC X50 anchor 同步到 `turn-actions.js`；`web-render --selftest` 新增 N4 坏 root（提交后不写 localWorkspaces）并把 N5 三个坏 root 指到 `turn-actions.js`；X51 登记客户端 warning 仅 `at` 落点口径。
+
 ## v0.69.0 — 2026-12-21（N6 任意点位回退 + N4 分组多选目录 + N5 动作 icon 化 + 用量饼图 + 双端对齐 w1/w2/w0；契约锁 1.13.0）
 
 > 契约锁同步 `pi-hub-protocol@1.13.0`（sudo-bridge Lane2 additive + session-entries summary 文案）；web 未消费 bridge 事件/端点（Lane3 另做）；`dist/` 已重建。
