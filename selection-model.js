@@ -11,6 +11,41 @@
 import { normalizeWorkspacePath, orderBlocks } from "./model.js";
 import { t } from "./i18n.js";
 
+/**
+ * 分享标题清洗（对齐安卓 `shareHeadingTitle`）：trim → 取首行 → 去掉前导 `#` 及空白；
+ * 空白返回空串（调用方沿用 `turnShareTitle` 等默认回退）。
+ */
+export function shareHeadingTitle(raw) {
+  const first = String(raw ?? "").trim().split(/\r?\n/)[0] ?? "";
+  return first.replace(/^[#\s]+/, "").trim();
+}
+
+/**
+ * 工具调用参数 → 分享行摘要（对齐安卓 `shareToolSummary`）：
+ * 兼容字符串与对象（对象优先取 `command` 字段字符串，否则 `JSON.stringify`）；
+ * 取第一个非空行、折叠空白、超过 `maxChars`（默认 80）截断加 `…`；空/坏值返回 null。
+ */
+export function shareToolSummary(args, maxChars = 80) {
+  let raw = "";
+  if (typeof args === "string") raw = args;
+  else if (args && typeof args === "object") {
+    if (typeof args.command === "string") raw = args.command;
+    else {
+      try {
+        raw = JSON.stringify(args) ?? "";
+      } catch {
+        return null;
+      }
+    }
+  } else return null;
+  const first = String(raw).split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+  if (!first) return null;
+  const collapsed = first.replace(/\s+/g, " ").trim();
+  if (!collapsed) return null;
+  const limit = Number.isFinite(maxChars) && maxChars > 0 ? Math.floor(maxChars) : 80;
+  return collapsed.length > limit ? `${collapsed.slice(0, limit)}…` : collapsed;
+}
+
 /** 单条消息 → 分享里的一行 markdown（工具调用折叠成一行，其他角色跳过）——对齐安卓 `shareLineFor`。 */
 export function shareLineFor(msg) {
   const role = msg?.role;
@@ -22,7 +57,13 @@ export function shareLineFor(msg) {
     const text = String(msg.text ?? "").trim();
     return text ? `**pi**: ${text}` : null;
   }
-  if (role === "tool") return t("selection.shareLineTool", { name: String(msg.toolName ?? "").trim() || "tool" });
+  if (role === "tool") {
+    const name = String(msg.toolName ?? "").trim() || "tool";
+    const summary = shareToolSummary(msg.toolArgs) ?? shareToolSummary(msg.args);
+    return summary
+      ? t("selection.shareLineToolSummary", { name, summary })
+      : t("selection.shareLineTool", { name });
+  }
   return null;
 }
 
@@ -42,7 +83,7 @@ export function shareLinesForRawMessage(msg) {
     ? msg.blocks
     : [
         ...(msg?.text ? [{ type: "text", text: msg.text }] : []),
-        ...(msg?.toolCalls ?? []).map((call) => ({ type: "toolCall", name: call?.name })),
+        ...(msg?.toolCalls ?? []).map((call) => ({ type: "toolCall", name: call?.name, args: call?.args })),
       ];
   const out = [];
   const parts = [];
@@ -57,7 +98,7 @@ export function shareLinesForRawMessage(msg) {
       if (text) parts.push(text);
     } else if (block?.type === "toolCall") {
       flush();
-      out.push(shareLineFor({ role: "tool", toolName: block.name }));
+      out.push(shareLineFor({ role: "tool", toolName: block.name, args: block.args }));
     }
   }
   flush();
@@ -88,7 +129,7 @@ export function shareLinesForItem(item) {
       if (text) parts.push(text);
     } else if (block?.kind === "toolCall") {
       flush();
-      out.push(shareLineFor({ role: "tool", toolName: block?.tool?.name }));
+      out.push(shareLineFor({ role: "tool", toolName: block?.tool?.name, toolArgs: block?.tool?.args ?? block?.args }));
     }
   }
   flush();
@@ -136,7 +177,7 @@ export function shareTurnMarkdown(item) {
  */
 export function buildTurnShareMarkdown(title, items, selectedTurnKeys) {
   const keys = selectedTurnKeys instanceof Set ? selectedTurnKeys : new Set(selectedTurnKeys ?? []);
-  let out = `${t("selection.turnShareHeader", { title })}\n\n`;
+  let out = `${t("selection.turnShareHeader", { title: shareHeadingTitle(title) })}\n\n`;
   for (const turn of buildTurns(items)) {
     if (!keys.has(turn.key)) continue;
     for (const item of turn.items) {

@@ -592,7 +592,7 @@ export const ZH_CN = {
   "workspaces.unmarkInactive": "取消不活跃标记",
   // ---------- selection（多选 / 分享 markdown） ----------
   "selection.shareLineUser": "**你**: {text}",
-  "selection.shareLineTool": "- 工具: {name}",
+  "selection.shareLineTool": "- 工具: {name}", "selection.shareLineToolSummary": "- 工具: {name} — {summary}",
   "selection.defaultTurnTitle": "会话",
   "selection.defaultSessionTitle": "新会话",
   "selection.turnShareHeader": "# {title} 摘录",

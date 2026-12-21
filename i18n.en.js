@@ -593,7 +593,7 @@ export const EN = {
   "workspaces.unmarkInactive": "Clear the inactive flag",
   // ---------- selection ----------
   "selection.shareLineUser": "**You**: {text}",
-  "selection.shareLineTool": "- Tool: {name}",
+  "selection.shareLineTool": "- Tool: {name}", "selection.shareLineToolSummary": "- Tool: {name} — {summary}",
   "selection.defaultTurnTitle": "Session",
   "selection.defaultSessionTitle": "New session",
   "selection.turnShareHeader": "# {title} excerpt",
