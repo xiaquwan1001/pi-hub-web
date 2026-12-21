@@ -55,3 +55,35 @@ export function attachmentQuota(imageCount, totalCount, isImage, size) {
   if (total >= MAX_ATTACHMENTS) return "attach.reject.totalLimit";
   return null;
 }
+
+// ---------- 附件多选入列计划（B-36；与安卓 AttachmentIntent.kt 同名同参同返回）----------
+
+/**
+ * 批量附件入列计划（B-36 冻结契约，纯函数）：按选择顺序对每个候选跑 B-31 `attachmentQuota`，
+ * 被拒项只跳过自身并记录首个拒绝 key（i18n key，不本地化、不中断批次），接受项按序推进计数。
+ * 分类由入口决定（图片入口 isImage=true / 文档入口 false），不按扩展名猜；不自动去重/不覆盖。
+ * @param {number} existingImageCount 现有图片数
+ * @param {number} existingTotalCount 现有总件数
+ * @param {Array<{isImage?: boolean, size?: number, name?: string}>} candidates 候选文件（选择顺序）
+ * @returns {{accepted: number[], rejected: Array<{index: number, key: string}>, error: string|null}}
+ */
+export function planAttachmentAdds(existingImageCount, existingTotalCount, candidates) {
+  let imageCount = Number(existingImageCount) || 0;
+  let totalCount = Number(existingTotalCount) || 0;
+  const list = Array.isArray(candidates) ? candidates : [];
+  const accepted = [];
+  const rejected = [];
+  for (let index = 0; index < list.length; index += 1) {
+    const candidate = list[index] ?? {};
+    const isImage = candidate.isImage === true;
+    const key = attachmentQuota(imageCount, totalCount, isImage, candidate?.size);
+    if (key) {
+      rejected.push({ index, key });
+      continue;
+    }
+    accepted.push(index);
+    totalCount += 1;
+    if (isImage) imageCount += 1;
+  }
+  return { accepted, rejected, error: rejected.length ? rejected[0].key : null };
+}

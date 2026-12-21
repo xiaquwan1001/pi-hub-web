@@ -357,7 +357,7 @@ function buildItemEl(item) {
   const meta = document.createElement("div");
   meta.className = "meta";
 
-  // B-25：生成中状态行（文案键由 model-view.js#generatingLabel 定；0/等待不画 0 tokens）
+  // B-25：生成中状态行（单一文案键 ui.generating；不区分首次输出、不画 token 计数）
   const gen = Object.assign(document.createElement("div"), { className: "generating-label", hidden: true });
   wrap.append(blocks, meta, gen);
   item.refs = { blocks, meta, gen };
@@ -414,6 +414,8 @@ export function flushPatch(item) {
 /** 渲染一个块（思考 / 正文 / 工具卡）。只填空，不决定位置 —— 位置由 `patchItem` 按块序摆。 */
 function patchBlock(item, block) {
   if (block.kind === "thinking") {
+    // 思考块归属的 message entryId（跨 message 过程组搬运后仍指向原属消息；缺则空串不伪造）
+    block.refs.thinking.dataset.rewindOwner = item?.entryId ?? "";
     // 没有思考正文就整块不画（以前会留一个空的虚线框，看着像空行）
     const thinking = block.text ?? "";
     block.refs.thinking.hidden = !thinking;
@@ -441,6 +443,8 @@ function patchBlock(item, block) {
     return;
   }
   const tool = block.tool;
+  // 工具调用卡没有独立 entry：锚定所属 assistant message 的 entryId（缺则空串不伪造）
+  block.refs.card.dataset.rewindOwner = item?.entryId ?? "";
   block.refs.name.textContent = tool.name || "tool";
   block.refs.status.textContent = toolStateText(tool);
   block.refs.status.classList.toggle("err", Boolean(tool.isError));
@@ -493,7 +497,9 @@ function patchUserItem(item) {
   const wrap = item.el;
   // dispatch-r12 §1.2e：行内编辑中不重画/不覆盖气泡（bubble 已隐藏、编辑框在 DOM 里）。
   if (item.editing === true) return;
-  const tag = notifyTagOf(item.text);
+  const rawTag = notifyTagOf(item.text);
+  const custom = item.messageType === "custom_message";
+  const tag = rawTag ?? (custom ? { tag: item.customType || t("rewind.pickerKindCustom"), body: item.text } : null);
   if (!tag) {
     wrap?.classList.remove("tagged");
     if (refs.sysTag) refs.sysTag.hidden = true;
@@ -562,12 +568,12 @@ export function patchItem(item) {
     refs.meta.textContent = "";
     refs.meta.classList.remove("turn-usage");
   }
-  // B-25：生成中一行（generatingLabel 纯函数给文案键；0/null 走等待态，不画「0 tokens」）
+  // B-25：生成中一行（generatingLabel 恒定给单一 ui.generating；不再按首个输出/token 数分支）
   const gen = refs.gen;
   if (gen) {
     gen.hidden = !item.streaming;
-    const label = item.streaming ? generatingLabel(item.usage?.totalTokens ?? null) : null;
-    if (label) gen.textContent = t(label.key, label.tokens ? { tokens: label.tokens } : undefined);
+    const label = item.streaming ? generatingLabel() : null;
+    if (label) gen.textContent = t(label.key);
   }
   refreshRunFoldRow();
 }

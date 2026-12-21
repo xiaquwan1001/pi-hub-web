@@ -368,6 +368,24 @@ function noteEl(text, className = "attach-preview-note") {
   return p;
 }
 
+/**
+ * 403 响应读服务端 `error.code`（HEAD 没有 body：再发一次同源 GET 读 JSON；失败/无 code 返回空串）。
+ * 只发生在前端已收到 403 时，不改变鉴权方式也不拼令牌进 URL。
+ */
+async function forbiddenErrorCode(url) {
+  try {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) {
+      const data = await res.json();
+      const errCode = data?.error?.code;
+      return typeof errCode === "string" ? errCode : "";
+    }
+  } catch {
+    /* 老 mock / 网络错误：按空 code 回退 needToken */
+  }
+  return "";
+}
+
 function downloadLink(path, name) {
   const a = document.createElement("a");
   a.className = "attach-preview-download";
@@ -381,7 +399,9 @@ function downloadLink(path, name) {
  * 点非图片卡：右侧面板里预览。
  *  - 文本/代码且 ≤ `PREVIEW_TEXT_MAX_BYTES` ⇒ 纯文本（`textContent`，**不渲染 HTML**）；
  *  - 超限 / 二进制 ⇒ 「无法预览」+ 下载链接（`?download=1`）；
- *  - 403（路径不在 `PI_HUB_UPLOAD_DIR` 子树，cookie 读不到）⇒ 明确写「需要设备令牌」，不静默失败。
+ *  - 401/403（cookie 读不到）⇒ 按服务端 `error.code` 区分文案：`session_files_require_token` /
+ *    `session_files_disabled`（或 HEAD 无 body 的老 mock）写「需要设备令牌」；`path_not_allowed`
+ *    （受保护目录/越界）写「该路径受保护，网页端无法预览或下载」。不静默失败。
  * 所有失败都在面板内表达，不往上抛（`window.__errs` 必须保持为空）。
  * @param {{name: string, path: string|null}} att
  */
@@ -415,10 +435,12 @@ export async function openAttachmentPreview(att) {
     status = 0;
   }
   body.textContent = "";
-  if (status === 403) {
-    // 服务端边界：`UPLOAD_DIR` 子树对 cookie 可用，会话 cwd 根只认主令牌/设备令牌（src/files.mjs）。
-    // 下载走同一条路由、同一道身份边界 ⇒ 403 不仅不能预览，**也下载不了**（明确写出原因，不给假入口）。
-    body.append(noteEl(t("attachment.needToken")));
+  if (status === 401 || status === 403) {
+    // 服务端边界：`UPLOAD_DIR` 子树与 handoff briefs 窄口对 cookie 可用；会话 cwd 根只认主令牌/
+    // 设备令牌，其它 AGENT_DIR/CONFIG_DIR 路径受保护（src/files.mjs）。下载走同一条路由、同一道
+    // 身份边界 ⇒ 401/403 不仅不能预览，**也下载不了**（按 error.code 给准确原因，不给假入口）。
+    const code = status === 403 ? await forbiddenErrorCode(url) : "";
+    body.append(noteEl(t(code === "path_not_allowed" ? "attachment.protectedPath" : "attachment.needToken")));
     body.append(noteEl(att.path, "attach-preview-path"));
     return;
   }

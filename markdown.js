@@ -114,9 +114,11 @@ function tableAligns(separator) {
 const alignClass = (align) => (ALIGN_CLASS[align] ? ` class="${ALIGN_CLASS[align]}"` : "");
 
 /**
- * 正文里的文件引用 chip（B-29，web 补 + 修 X16 假绿）：`findFileRefs` 认出来的绝对路径 → `/v1/files` 下载链接。
+ * 正文里的文件引用 chip（B-29，web 补 + 修 X16 假绿）：`findFileRefs` 认出来的绝对路径 → `/v1/files` 链接。
  * 与安卓 `FileLinks.kt` 同判据（只认绝对路径/文件 `file://`、扩展名白名单、去尾标点、保序去重）。
- * 无引用返回空串（不占位）；链接为同源下载，不新增 click 监听（A12 入口锚点不增）。
+ * 无引用返回空串（不占位）。`href` 保留同源链接供复制/中键；左键由 `message-bind.js` 用现有委托
+ * 拦截并走与附件卡片一致的已鉴权预览链路（不再让浏览器直接导航到 403 JSON 错误页）。
+ * `data-file-path`/`data-file-name` 是拦截后的目标来源（与 `attachments.js#openDraftAttachment` 同一入口）。
  */
 function fileChipsHtml(source) {
   const refs = findFileRefs(source, null);
@@ -124,7 +126,7 @@ function fileChipsHtml(source) {
   const chips = refs
     .map((ref) => {
       const href = `${endpointPath("files")}?path=${encodeURIComponent(ref.path)}&download=1`;
-      return `<a class="file-chip" href="${escapeHtml(href)}" download="${escapeHtml(ref.name)}" title="${escapeHtml(ref.path)}">${escapeHtml(ref.name)}</a>`;
+      return `<a class="file-chip" href="${escapeHtml(href)}" data-file-path="${escapeHtml(ref.path)}" data-file-name="${escapeHtml(ref.name)}" download="${escapeHtml(ref.name)}" title="${escapeHtml(ref.path)}">${escapeHtml(ref.name)}</a>`;
     })
     .join("");
   return `<div class="file-chips">${chips}</div>`;

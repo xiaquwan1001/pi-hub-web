@@ -15,6 +15,7 @@ import { toast } from "./net.js";
 // B-28 折叠判据 / B-30 代码块复制内容：都在纯模型层（渲染层只调用，A14）。
 import { userBubbleCollapsed } from "./model-view.js";
 import { codeBlockCopy } from "./markdown.js";
+import { openDraftAttachment } from "./attachments.js";
 
 const FOLD_CLASSES = ["thinking-block", "tool-card", "process-group"];
 
@@ -68,11 +69,44 @@ export function toggleUserBubble(wrapper) {
   });
 }
 
+/**
+ * 文件 chip 的目标（path/name）：优先渲染期写入的 `data-file-path`/`data-file-name`，
+ * 缺失时回退解析同源 `href` 的 `path=` 查询参数（老 DOM / 缓存页面）。
+ * @returns {{path:string, name:string}|null}
+ */
+function fileChipTarget(chip) {
+  const direct = chip?.dataset?.filePath;
+  if (direct) return { path: String(direct), name: String(chip?.dataset?.fileName || chip?.textContent || "") };
+  const href = String(chip?.getAttribute?.("href") ?? "");
+  const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+  for (const part of query.split("&")) {
+    if (!part.startsWith("path=")) continue;
+    try {
+      const path = decodeURIComponent(part.slice(5));
+      if (path) return { path, name: String(chip?.textContent || "") };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function bindMessageInteractions(box, { foldKeyPrefix = "", foldedAll = () => false, runFold = null } = {}) {
   if (!box) return;
   const prefixOf = () => (typeof foldKeyPrefix === "function" ? String(foldKeyPrefix() ?? "") : String(foldKeyPrefix ?? ""));
 
   box.addEventListener("click", async (event) => {
+    // 文件 chip：不直接导航到 `/v1/files`（cookie 读非 UPLOAD_DIR 路径会 403 浏览器错误页），
+    // 改走附件卡片同一条已鉴权预览链路（fetch + 面板内明确提示 403 边界；不新增 click 监听，A12 不增）。
+    const chip = event.target?.closest?.(".file-chip");
+    if (chip) {
+      const target = fileChipTarget(chip);
+      if (target) {
+        event.preventDefault();
+        openDraftAttachment(target);
+        return;
+      }
+    }
     // B-28：点用户气泡（长文本且非多选态才有 user-collapsible）切换折叠，不与 [data-copy] / 多选冲突
     const bubble = event.target?.closest?.(".msg.user > .bubble");
     if (bubble && bubble.classList.contains("user-collapsible")) {

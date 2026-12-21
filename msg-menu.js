@@ -6,6 +6,13 @@ import { t } from "./i18n.js";
 import { turnKeyOfItem } from "./selection-model.js";
 // B-27：消息菜单唯一项表在纯模型层（A14：渲染层不得定义与意图表声明同名的纯函数）。
 import { messageMenuActions } from "./model-view.js";
+// 过程块 / 系统通知的「回到此处」纯判据（landing 对照 pi resolveTreeNavigationTarget；缺 entryId 不伪造）。
+import {
+  REWIND_BLOCK_KINDS,
+  rewindHereMenuTarget,
+  rewindTargetOfBlock,
+  rewindTargetOfItem,
+} from "./rewind-entry.js";
 
 let runMsgActionImpl = null;
 
@@ -19,8 +26,8 @@ export function linkMsgMenu(fn) {
 // pointerdown 到菜单外 / 窗口 blur / Escape / 消息区滚动 即销毁（W1-a）。
 const LONG_PRESS_MOVE_PX = 10;
 
-/** @type {{el: HTMLElement, hideTimer: number}|null} */
-const ctxMenu = { el: null, forItem: null };
+/** @type {{el: HTMLElement, forItem: any, rewindTarget: any}|null} */
+const ctxMenu = { el: null, forItem: null, rewindTarget: null };
 
 /** 当前朗读中的消息项（SpeechSynthesis 全屏只允许一条；再点同一项就是停止）。 */
 
@@ -35,7 +42,13 @@ function ensureCtxMenu() {
   menu.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-act]");
     if (!btn || !ctxMenu.forItem) return;
-    runMsgActionImpl?.(btn.dataset.act, ctxMenu.forItem);
+    const act = btn.dataset.act;
+    // 思考/工具块的锚点是块所属 message 的 entryId（不是过程组宿主）；系统通知取条目自身 entryId。
+    const target = act === "rewindHere" ? ctxMenu.rewindTarget ?? null : null;
+    const item = target
+      ? { ...ctxMenu.forItem, entryId: target.entryId || "", role: target.kind === "system" || target.kind === "customMessage" || target.kind === "user" ? "user" : "assistant" }
+      : ctxMenu.forItem;
+    runMsgActionImpl?.(act, item);
     closeCtxMenu();
   });
   document.body.append(menu);
@@ -43,7 +56,7 @@ function ensureCtxMenu() {
   return menu;
 }
 
-function msgMenuItems(item) {
+function msgMenuItems(item, rewindTarget = null) {
   // 项表/顺序由纯函数 `messageMenuActions` 定（B-27，与安卓 MessageMenu.kt 同源）；这里只映射文案与 speaking 态。
   const acts = messageMenuActions({
     role: item.role,
@@ -72,6 +85,21 @@ function msgMenuItems(item) {
     const at = items.findIndex((entry) => entry.act === "rewind");
     items.splice(at >= 0 ? at + 1 : items.length, 0, { act: "rewindHere", label: t("rewind.menuHere") });
   }
+  // 思考/工具块（锚点为块所属 message entryId）、系统通知与 custom_message：同一「回到此处」入口；
+  // 缺 entryId（旧会话/流式未落盘）也照常给出诚实入口（点击走 confirmNoEntry，不伪造锚点）。
+  const here = rewindHereMenuTarget(rewindTarget ?? rewindTargetOfItem(item));
+  if (here && !items.some((entry) => entry.act === "rewindHere")) {
+    const at = items.findIndex((entry) => entry.act === "rewind");
+    const hereLabel = t("rewind.menuHere");
+    items.splice(at >= 0 ? at + 1 : items.length, 0, { act: "rewindHere", label: hereLabel });
+  }
+  if (here) {
+    const hit = items.find((entry) => entry.act === "rewindHere");
+    if (hit && !here.entryId) {
+      hit.title = t("rewind.confirmNoEntry");
+      hit.missing = true;
+    }
+  }
   return items;
 }
 
@@ -86,18 +114,24 @@ function positionCtxMenu(menu, x, y) {
   menu.style.top = `${Math.round(top)}px`;
 }
 
-function openCtxMenu(item, x, y) {
+function openCtxMenu(item, x, y, rewindTarget = null) {
   const menu = ensureCtxMenu();
   menu.textContent = "";
-  for (const { act, label } of msgMenuItems(item)) {
+  for (const entry of msgMenuItems(item, rewindTarget)) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.dataset.act = act;
+    btn.dataset.act = entry.act;
     btn.setAttribute("role", "menuitem");
-    btn.textContent = label;
+    btn.textContent = entry.label;
+    if (entry.title) btn.title = entry.title;
+    if (entry.missing) {
+      btn.dataset.missingEntry = "1";
+      btn.setAttribute("aria-disabled", "true");
+    }
     menu.append(btn);
   }
   ctxMenu.forItem = item;
+  ctxMenu.rewindTarget = rewindTarget;
   menu.hidden = false;
   positionCtxMenu(menu, x, y);
 }
@@ -106,6 +140,7 @@ function closeCtxMenu() {
   if (!ctxMenu.el || ctxMenu.el.hidden) return;
   ctxMenu.el.hidden = true;
   ctxMenu.forItem = null;
+  ctxMenu.rewindTarget = null;
 }
 
 /** 消息元素 → 渲染项（菜单要拿 item 才能复制/分叉）。 */
@@ -114,15 +149,27 @@ function itemForEl(el) {
   return root ? state.items.find((it) => it.el === root) ?? null : null;
 }
 
+/** 事件目标所属的思考/工具块 → 目标（过程组跨 message 搬运后仍按块上的 dataset.rewindOwner 找原属消息）。 */
+function blockRewindTarget(el) {
+  const block = el?.closest?.(".thinking-block, .tool-card") ?? null;
+  if (!block) return null;
+  const kind = block.classList?.contains("thinking-block") ? REWIND_BLOCK_KINDS.THINKING : REWIND_BLOCK_KINDS.TOOL_CALL;
+  return rewindTargetOfBlock(kind, block.dataset?.rewindOwner ?? "");
+}
+
+function rewindTargetForEl(el, item) {
+  return blockRewindTarget(el) ?? rewindTargetOfItem(item);
+}
+
 export function bindMsgContextMenu() {
   const box = $("messages");
-  let press = null; // {timer, point}
+  let press = null; // {timer, point, rewindTarget}
 
   box.addEventListener("contextmenu", (event) => {
     const item = itemForEl(event.target);
     if (!item) return;
     event.preventDefault();
-    openCtxMenu(item, event.clientX, event.clientY);
+    openCtxMenu(item, event.clientX, event.clientY, rewindTargetForEl(event.target, item));
   });
 
   const cancel = () => {
@@ -136,11 +183,12 @@ export function bindMsgContextMenu() {
     if (!item) return;
     cancel();
     const point = { x: event.clientX, y: event.clientY };
+    const rewindTarget = rewindTargetForEl(event.target, item);
     const timer = setTimeout(() => {
       press = null;
-      openCtxMenu(item, point.x, point.y);
+      openCtxMenu(item, point.x, point.y, rewindTarget);
     }, LONG_PRESS_MS);
-    press = { timer, point };
+    press = { timer, point, rewindTarget };
   });
 
   box.addEventListener("pointermove", (event) => {

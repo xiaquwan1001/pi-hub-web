@@ -26,6 +26,19 @@ export const REWIND_KINDS = Object.freeze({
   CUSTOM_MESSAGE: "customMessage",
 });
 
+/**
+ * 落点语义（pi 原生 `resolveTreeNavigationTarget` / server `treeLandingOf` 的 1:1 对照）：
+ * user / 系统通知 / custom_message ⇒ `"before"`（leaf 移到 parentId）；其它任何 entry（assistant /
+ * 中断 / toolResult 等）⇒ `"at"`（leaf 移到 entry 自身）。接受 kind 或 role 字符串，坏值按 "at"。
+ * @param {string|null|undefined} kindOrRole
+ * @returns {"before"|"at"}
+ */
+export function rewindLandingOfKind(kindOrRole) {
+  return kindOrRole === REWIND_KINDS.USER || kindOrRole === REWIND_KINDS.SYSTEM || kindOrRole === REWIND_KINDS.CUSTOM_MESSAGE
+    ? REWIND_LANDING.BEFORE
+    : REWIND_LANDING.AT;
+}
+
 const POINT_ENTRY_TYPES = new Set(["message", "custom_message"]);
 const TEXT_PREVIEW_MAX = 80;
 

@@ -12,7 +12,7 @@ import { api, showError, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 import { entriesQuerySuffix, withStaleCursorRetry } from "./session-entries.js";
-import { REWIND_LANDING, rewindConfirmPlan, rewindPoints } from "./rewind-points.js";
+import { REWIND_LANDING, rewindConfirmPlan, rewindLandingOfKind, rewindPoints } from "./rewind-points.js";
 import { lastRewindError, rewindSessionAt } from "./actions.js";
 
 /**
@@ -388,13 +388,15 @@ export function openRewindPicker({ sessionId = state.sessionId, focusEntryId = n
  * @param {{itemKind?:string|null}} [opts]
  * @returns {{action:"blocked"|"disabled"|"confirm", message?:string}}
  */
-export function confirmRewindEntry(entryId, { itemKind = null } = {}) {
+export function confirmRewindEntry(entryId, { itemKind = null, landing = null } = {}) {
   const anchor = String(entryId ?? "").trim();
+  // 落点语义 1:1 对照 pi resolveTreeNavigationTarget：user/系统通知/custom_message ⇒ before；其余 ⇒ at。
+  const resolvedLanding = landing === REWIND_LANDING.BEFORE || landing === REWIND_LANDING.AT ? landing : rewindLandingOfKind(itemKind);
   const plan = rewindConfirmPlan({
     streaming: state.streaming === true,
     readOnly: isReadOnly(),
     hasEntry: Boolean(anchor),
-    landing: REWIND_LANDING.AT,
+    landing: resolvedLanding,
     warning: null,
     kind: itemKind,
   });
@@ -415,7 +417,7 @@ export function confirmRewindEntry(entryId, { itemKind = null } = {}) {
     leafId: null,
     points: [],
     activeLeafId: null,
-    confirm: { entryId: anchor, warning: null, warn: plan.warn === true, kind: itemKind },
+    confirm: { entryId: anchor, warning: null, warn: plan.warn === true, kind: itemKind, landing: resolvedLanding },
     busy: false,
     direct: true,
   };

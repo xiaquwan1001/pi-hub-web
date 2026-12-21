@@ -1,8 +1,8 @@
 // pi hub 网页端英文（en）键表：键集合必须与 `i18n.zh-CN.js` 逐键相等（`check-i18n.mjs --web` 机检）。
 // 纯数据叶子（副作用 import 经典脚本化的教程/回退键表 `i18n/*.en.js`）；占位符集合必须与中文表一致；值里不得含 HTML 标签。
 // 排版压缩（user-todo-20261220-r2 n4-web）：为守住 web-modules S2 的 800 行/模块上限，去空行并两键一行；键名与值一字未改。
-import "./i18n/tutorial.en.js"; import "./i18n/rewind.en.js";
-const TUTORIAL_EN = globalThis.PIHUB_I18N_TUTORIAL_EN, REWIND_EN = globalThis.PIHUB_I18N_REWIND_EN;
+import "./i18n/tutorial.en.js"; import "./i18n/rewind.en.js"; import "./i18n/attach-drop.en.js";
+const TUTORIAL_EN = globalThis.PIHUB_I18N_TUTORIAL_EN, REWIND_EN = globalThis.PIHUB_I18N_REWIND_EN, ATTACH_DROP_EN = globalThis.PIHUB_I18N_ATTACH_DROP_EN;
 export const EN = {
   // ---------- common ----------
   "common.close": "Close",
@@ -299,6 +299,7 @@ export const EN = {
   "attachment.download": "Download",
   "attachment.noPath": "This attachment only has a file name; there is no path to preview or download.",
   "attachment.needToken": "This path needs a device token; it cannot be previewed or downloaded in the browser.",
+  "attachment.protectedPath": "This protected path can't be previewed or downloaded from the web.",
   "attachment.networkError": "network error",
   "attachment.readFailedHttp": "Could not read this file (HTTP {status}).",
   "attachment.binary": "Preview unavailable (binary file).",
@@ -514,9 +515,8 @@ export const EN = {
   "messages.systemMessage": "System message",
   "messages.emptySession": "No messages yet — send the first one.",
   "messages.emptyNoSession": "Pick a session at top left, or create a new one.",
-  // ---------- ui（生成中状态条；dual-client-align-r2 w2 B-25，w0 落键） ----------
-  "ui.generatingTokens": "Generating · {tokens} tokens",
-  "ui.generatingWaiting": "Generating · waiting for first output",
+  // ---------- ui（生成中状态条；B-25 单一文案，不区分首次输出） ----------
+  "ui.generating": "Generating…",
   // ---------- model ----------
   "model.progressAttachmentOnly": "(attachment)",
   "model.lineageHandoffFrom": "Handoff from",
@@ -796,5 +796,5 @@ export const EN = {
   "ops.diagEmpty": "No diagnostics data",
   "ops.doctorLine": "pi {pi} · models {models} · sessions dir {sessions}",
   "error.operator_required": "This action requires operator authorization; unauthorized web sessions stay read-only (host-side pairing authorization arrives in a later version)",
-  ...TUTORIAL_EN, ...REWIND_EN,
+  ...TUTORIAL_EN, ...REWIND_EN, ...ATTACH_DROP_EN,
 };

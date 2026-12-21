@@ -3,8 +3,8 @@
 // 键命名空间：common / app / drawer / composer / settings / time / error.<code>（i18n-r1 RESEARCH §6.2）。
 // 占位符统一 `{name}`；值里不得含 HTML 标签（DOM 写入一律走 textContent）。
 // 排版压缩（user-todo-20261220-r2 n4-web）：为守住 web-modules S2 的 800 行/模块上限，去空行并两键一行；键名与值一字未改。
-import "./i18n/tutorial.zh-CN.js"; import "./i18n/rewind.zh-CN.js";
-const TUTORIAL_ZH_CN = globalThis.PIHUB_I18N_TUTORIAL_ZH_CN, REWIND_ZH_CN = globalThis.PIHUB_I18N_REWIND_ZH_CN;
+import "./i18n/tutorial.zh-CN.js"; import "./i18n/rewind.zh-CN.js"; import "./i18n/attach-drop.zh-CN.js";
+const TUTORIAL_ZH_CN = globalThis.PIHUB_I18N_TUTORIAL_ZH_CN, REWIND_ZH_CN = globalThis.PIHUB_I18N_REWIND_ZH_CN, ATTACH_DROP_ZH_CN = globalThis.PIHUB_I18N_ATTACH_DROP_ZH_CN;
 export const ZH_CN = {
   // ---------- common ----------
   "common.close": "关闭",
@@ -297,6 +297,7 @@ export const ZH_CN = {
   "attachment.download": "下载",
   "attachment.noPath": "这条附件只有文件名，没有可预览或下载的路径。",
   "attachment.needToken": "这类路径需要设备令牌，无法在网页预览或下载。",
+  "attachment.protectedPath": "该路径受保护，网页端无法预览或下载。",
   "attachment.networkError": "网络错误",
   "attachment.readFailedHttp": "无法读取这个文件（HTTP {status}）。",
   "attachment.binary": "无法预览（二进制文件）。",
@@ -513,9 +514,8 @@ export const ZH_CN = {
   "messages.systemMessage": "系统消息",
   "messages.emptySession": "还没有消息，直接发第一条吧。",
   "messages.emptyNoSession": "从左上角选一个会话，或新建一个。",
-  // ---------- ui（生成中状态条；dual-client-align-r2 w2 B-25，w0 落键） ----------
-  "ui.generatingTokens": "生成中 · {tokens} tokens",
-  "ui.generatingWaiting": "生成中 · 等待首个输出",
+  // ---------- ui（生成中状态条；B-25 单一文案，不区分首次输出） ----------
+  "ui.generating": "生成中…",
   // ---------- model（血缘 / 拖动预览 / peek 提示） ----------
   "model.progressAttachmentOnly": "（附件）",
   "model.lineageHandoffFrom": "交棒自",
@@ -795,5 +795,5 @@ export const ZH_CN = {
   "ops.diagEmpty": "暂无诊断数据",
   "ops.doctorLine": "pi {pi} · models {models} · 会话目录 {sessions}",
   "error.operator_required": "该操作需要运维授权（operator）；未授权的网页会话保持只读（主机侧配对式授权入口将在后续版本提供）",
-  ...TUTORIAL_ZH_CN, ...REWIND_ZH_CN,
+  ...TUTORIAL_ZH_CN, ...REWIND_ZH_CN, ...ATTACH_DROP_ZH_CN,
 };

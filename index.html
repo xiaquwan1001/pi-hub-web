@@ -182,7 +182,7 @@
               <select id="model-select"><option value="" data-i18n="composer.modelPlaceholder"></option></select>
             </label>
             <label class="icon-btn file" data-i18n-attr="title:composer.docUpload">
-              <input id="doc-input" type="file" hidden />
+              <input id="doc-input" type="file" multiple hidden />
               <span>📎</span>
             </label>
             <!-- 执行中发送方式（r11 契约 B）：默认「⇥ 插队」= steer（立即生效），点一下切「⏳ 排队」= followUp -->
@@ -346,6 +346,16 @@
       </div>
     </aside>
     <div id="scrim" class="scrim" hidden></div>
+    <!-- 拖拽文件提示层（user-todo-20261221-r3 web-ui）：全页面拖入文件时显示高亮 +「松开添加附件」；
+         必须在 .app 外（.app 是 position:fixed 栈上下文，放里面覆盖不了抽屉/顶栏）；
+         显隐由 drop-zone.js 写 hidden（`[hidden] { display:none !important }` 全局规则收口）。 -->
+    <div id="drop-overlay" class="drop-overlay" role="status" aria-live="polite" hidden>
+      <div class="drop-overlay-card">
+        <span class="drop-overlay-glyph" aria-hidden="true">📎</span>
+        <span class="drop-overlay-text" data-i18n="composer.dropHint"></span>
+        <span class="drop-overlay-sub" data-i18n="composer.dropSub"></span>
+      </div>
+    </div>
 
     <!-- 常驻错误横幅（P1-9）：不自动消失、可手动关闭；贴在顶栏下方，不遮输入框。
          必须在 `.app` 外：`.app` 是 position:fixed 栈上下文，放里面时 z-index:44 只在 #app 内部

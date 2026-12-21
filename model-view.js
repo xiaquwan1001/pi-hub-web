@@ -3,7 +3,6 @@
 "use strict";
 
 import { endpointPath } from "./protocol-path.js";
-import { formatTokens } from "./model-format.js";
 import { t } from "./i18n.js";
 
 /**
@@ -615,19 +614,17 @@ export function speechText(markdown) {
     .trim();
 }
 
-// ---------- 生成中状态文案（B-25，R-6 web 补；对齐安卓 Ui.kt#generatingLabel）----------
+// ---------- 生成中状态文案（B-25；user-todo-20261221-r3 generating-label-simplify）----------
 
 /**
- * 生成中那一行的文案键（含 0 不画 0；安卓同口径）：
- * `totalTokens` 为正 ⇒ `ui.generatingTokens`（`tokens` = `formatTokens(n)`）；0/null/坏值 ⇒ `ui.generatingWaiting`。
- * 返回 `{key, tokens?}` 而不是本地化串：两端夹具按 key 对账，渲染层自己 `t(key, {tokens})`。
+ * 生成中那一行的文案键（安卓同口径）：恒定返回单一 `{ key: "ui.generating" }`。
+ * 不再区分是否已收到首个输出、不再读 `totalTokens`、不再返回 `tokens`。
+ * `totalTokens` 仅为跨端夹具输入形状保留；渲染层自己 `t(key)`。
  * @param {any} totalTokens
- * @returns {{key:string, tokens?:string}}
+ * @returns {{key:string}}
  */
 export function generatingLabel(totalTokens) {
-  const n = Number(totalTokens);
-  if (Number.isFinite(n) && n > 0) return { key: "ui.generatingTokens", tokens: formatTokens(n) };
-  return { key: "ui.generatingWaiting" };
+  return { key: "ui.generating" };
 }
 
 // ---------- 消息长按菜单项表（B-27，U13=A；对齐安卓 MessageMenu.kt 同序）----------

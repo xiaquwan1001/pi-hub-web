@@ -18,8 +18,10 @@ import {
 } from "./compose.js";
 import { optimisticUserItem } from "./echo.js";
 import { renderDraftAttachments } from "./attachments.js";
-// B-31 配额预检 / B-32 草稿上限 / B-35 停止取回：纯函数在模型层叶子（这里只调用）
-import { attachmentQuota } from "./model-attachments.js";
+// 拖拽/多选附件入口接线（高亮层 + 批量 addDoc 汇总 + 目录拒绝提示）；纯判据在 attach-intake.js。
+import { bindAttachInputs } from "./drop-zone.js";
+// B-36 批量入列计划 / B-32 草稿上限 / B-35 停止取回：纯函数在模型层叶子（这里只调用）
+import { planAttachmentAdds } from "./model-attachments.js";
 import { abortPlan } from "./model-queue.js";
 import { DRAFTS_INDEX_STORE_KEY, capDraftKeys } from "./model-drafts.js";
 import { endpointPath } from "./protocol-path.js";
@@ -36,8 +38,7 @@ import {
   statsUsageRows,
 } from "./model.js";
 
-// 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
-// 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
+// 上行回调（打破 import 环）：上层模块函数由 app.js 在 boot() 前用 link() 注入，调用写法不变。
 let loadThinking, downloadBlob, openDrawer;
 
 /** 发送在飞锁（单飞）：连点发送 / 连按 Enter 只让第一个 send() 进入；finally 释放（失败不卡死）。 */
@@ -93,8 +94,7 @@ function loadDraft(key) {
 }
 
 /**
- * 当前键的附件视图（`state.images` / `state.docs`）回写到表里。
- * 所有改附件的地方最后都会 `renderAttachments()`，那里统一调一次，不散落。
+ * 当前键的附件视图（`state.images` / `state.docs`）回写到表里；改附件后统一由 `renderAttachments()` 调一次。
  */
 export function saveAttachments(key = state.draftKey) {
   if (!key) return;
@@ -112,8 +112,7 @@ function restoreAttachments(key) {
 }
 
 /**
- * 删一个草稿键的整份输入缓冲区：附件 + 文字（内存表与 localStorage 两份都清）。
- * 删会话时用；函数名沿用早先只管附件时的叫法（调用方 `actions.js#deleteSession` 也直接 unstore 草稿键）。
+ * 删一个草稿键的整份输入缓冲区（附件+文字，内存表与 localStorage 都清）；沿用旧名供 actions#deleteSession 调用。
  */
 export function dropDraftAttachments(key) {
   state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, key);
@@ -256,48 +255,59 @@ async function compressImage(file) {
   return { type: "image", mimeType: "image/jpeg", data: dataUrl.slice(dataUrl.indexOf(",") + 1) };
 }
 
-export async function addImages(fileList) {
-  for (const file of fileList) {
-    // B-31：配额预检（4 图 / 5 件）与安卓同一纯函数同参数同拒绝键，早于上传
-    const reject = attachmentQuota(state.images.length, state.images.length + state.docs.length, true, file.size);
-    if (reject) {
-      toast(t(reject, { name: file.name }));
-      break;
-    }
-    try {
-      state.images.push(await compressImage(file));
-    } catch (err) {
-      toast(t("composer.imageFailed", { message: tError(err) }));
-    }
-  }
-  renderAttachments();
-}
+/** B-36 候选：分类由入口定（图片 true / 文档 false），不按扩展名猜。 */
+function attachCandidate(file, isImage) { return { isImage, size: file?.size, name: file?.name ?? "" }; }
 
-export async function addDoc(file) {
-  // B-31：单文件 ≤32MB（边界 32*1024*1024 放行）+ 总件数 5 件预检，不合格不上传
-  const reject = attachmentQuota(state.images.length, state.images.length + state.docs.length, false, file.size);
-  if (reject) {
-    toast(t(reject, { name: file.name }));
-    return;
-  }
+async function uploadDocFile(file) {
   try {
     const payload = await api(`${endpointPath("upload")}?name=${encodeURIComponent(file.name)}`, {
-      method: "POST",
-      raw: true,
-      contentType: file.type || "application/octet-stream",
-      body: await file.arrayBuffer(),
+      method: "POST", raw: true, contentType: file.type || "application/octet-stream", body: await file.arrayBuffer(),
     });
     state.docs.push({ name: payload.name ?? file.name, path: payload.path });
     renderAttachments();
+    return { ok: true, name: payload.name ?? file.name };
   } catch (err) {
-    toast(t("composer.uploadFailed", { message: tError(err) }));
+    return { ok: false, name: file.name, reason: "composer.uploadFailed", message: tError(err) };
   }
+}
+
+export async function addImages(fileList) {
+  // B-36：每批一次 planAttachmentAdds（跳过被拒继续、按选择顺序、首错仅渲染层本地化）
+  const files = Array.from(fileList ?? []);
+  const candidates = files.map((file) => attachCandidate(file, true));
+  const plan = planAttachmentAdds(state.images.length, state.images.length + state.docs.length, candidates);
+  if (plan.error) toast(t(plan.error, { name: candidates[plan.rejected[0].index]?.name ?? "" }));
+  for (const index of plan.accepted) {
+    try { state.images.push(await compressImage(files[index])); }
+    catch (err) { toast(t("composer.imageFailed", { message: tError(err) })); }
+  }
+  renderAttachments();
+  return plan;
+}
+
+export async function addDoc(file) {
+  // B-36 单文件入口：同一纯函数预检；返回结果对象（批量入口 addDocsBatch 统一汇总提示）
+  const plan = planAttachmentAdds(state.images.length, state.images.length + state.docs.length, [attachCandidate(file, false)]);
+  const reject = plan.error;
+  if (reject) return { ok: false, name: file.name, reason: reject };
+  return uploadDocFile(file);
+}
+
+export async function addDocs(fileList) {
+  // B-36 批量文档入口：一次计划 → accepted 顺序上传（失败不吞其余）→ 首错 key 本地化一次 toast
+  const files = Array.from(fileList ?? []);
+  const plan = planAttachmentAdds(state.images.length, state.images.length + state.docs.length, files.map((file) => attachCandidate(file, false)));
+  if (plan.error) toast(t(plan.error, { name: files[plan.rejected[0].index]?.name ?? "" }));
+  for (const index of plan.accepted) {
+    const outcome = await uploadDocFile(files[index]);
+    if (!outcome.ok) toast(t(outcome.reason, { name: outcome.name, message: outcome.message }));
+  }
+  return plan;
 }
 
 export async function ensureSession() {
   if (state.sessionId) return state.sessionId;
   if (ensureSessionInFlight) return ensureSessionInFlight;
-  // 新会话草稿：`newSessionIn` / 表单提交校验后写入的草稿工作区（落 localStorage 的 `pihub.cwd`）
   const cwd = store(STORE_KEYS.cwd) || state.session?.cwd || "";
   if (!cwd) {
     openDrawer();
@@ -305,11 +315,9 @@ export async function ensureSession() {
     throw new ApiError(400, "no_workspace", t("composer.noSession"));
   }
   const body = { cwd };
-  // 无会话时选的模型（r13 C3）：随首次建会话带上，成功后清空
   const pending = String(state.pendingModel ?? "").trim();
   if (pending) body.model = pending;
-  // 幂等键（dup-session-send-r1）：同一次草稿建会话（同 cwd+model）的并发/失败重试复用同一个 key，
-  // 成功后清空；换了工作区/模型重新生成，不会命中上一个草稿的旧会话。
+  // 幂等键（dup-session-send-r1）：同一次草稿建会话（同 cwd+model）的并发/失败重试复用同一个 key。
   const signature = `${cwd}\n${pending}`;
   if (!sessionCreateAttempt || sessionCreateAttempt.signature !== signature) {
     sessionCreateAttempt = { signature, key: newClientRequestId() };
@@ -322,7 +330,6 @@ export async function ensureSession() {
     await openSession(data.session.id);
     return data.session.id;
   })();
-  // 并发 ensureSession() 复用同一个 Promise（完成/失败都在 finally 清空，下一次可重试）。
   let promise;
   promise = run.finally(() => {
     if (ensureSessionInFlight === promise) ensureSessionInFlight = null;
@@ -335,8 +342,7 @@ export async function send() {
   const input = $("prompt");
   const text = input.value.trim();
   if (!text && !state.images.length && !state.docs.length) return;
-  // 发送单飞锁：连点发送键 / 连按 Enter 只放行第一个 send()（第二个直接忽略），
-  // 避免同一条文本并发发出两次；锁在整个发送流程结束（含失败）后于 finally 释放。
+  // 发送单飞锁：连点发送键 / 连按 Enter 只放行第一个 send()；锁在流程结束（含失败）后于 finally 释放。
   if (sendInFlight) return;
   sendInFlight = true;
   try {
@@ -764,14 +770,8 @@ export function bindComposer() {
   $("btn-stop").addEventListener("click", stop);
   $("btn-send-mode").addEventListener("click", toggleSendMode);
   renderSendMode();
-  $("image-input").addEventListener("change", async (event) => {
-    await addImages([...event.target.files]);
-    event.target.value = "";
-  });
-  $("doc-input").addEventListener("change", async (event) => {
-    for (const file of event.target.files) await addDoc(file);
-    event.target.value = "";
-  });
+  // 附件入口（图片/文档多选 + 全页面拖拽）总装在 drop-zone.js：本模块只提供 addImages/addDoc 两个入口。
+  bindAttachInputs({ addImages, addDoc });
   $("model-select").addEventListener("change", async (event) => {
     const [provider, ...rest] = event.target.value.split("/");
     const modelId = rest.join("/");
