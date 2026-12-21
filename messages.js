@@ -1,6 +1,6 @@
 // 消息渲染：历史条 → DOM、流式增量 patch、工具卡 / 思考块 / 本轮操作行、滚动跟随。
 
-import { $, DELTA_FLUSH_MS, state } from "./state.js";
+import { $, DELTA_FLUSH_MS, state, store } from "./state.js";
 import { renderMarkdown } from "./markdown.js";
 import {
   notifyTagOf,
@@ -12,7 +12,8 @@ import {
   turnUsageText,
   planReplayText,
 } from "./model.js";
-import { turnActionRewindLabel } from "./model-view.js";
+import { generatingLabel, turnActionRewindLabel } from "./model-view.js";
+import { AUTO_READ_STORE_KEY, shouldAutoRead } from "./model-speech.js";
 // web-fix-r2 P7b：折叠态内存表（整屏重画后回放用户展开态；键 = 组 key / 条目身份+块下标 / tool callId）。
 import { blockFoldKey, resolveFoldOpen, setDetailsOpen } from "./fold-memory.js";
 // 一轮过程组（process-group.js）/ 附件卡片（attachments.js）/ 滚动锚（scroll-anchor.js）/ 收起本轮（run-fold.js）。
@@ -22,24 +23,18 @@ import { beginAnchorBatch, beginAnchorWrite, bindReadAnchor, endAnchorBatch } fr
 import { bindRunFold, refreshRunFoldRow } from "./run-fold.js";
 import { refreshJumpRow } from "./jump-row.js";
 // dispatch-r15 W-SUB：`[data-copy]` 复制代理 + 折叠记忆的共用绑定（主会话与子代理只读页同一份）。
-import { bindMessageInteractions } from "./message-bind.js";
+import { applyUserBubbleCollapse, bindMessageInteractions } from "./message-bind.js";
 import { thinkingHint, toolSections } from "./message-parts.js";
 import { t } from "./i18n.js";
 import { rebuildSessionIndex } from "./session-index.js";
+import { USER_TOOL_ICONS, iconSvg } from "./message-icons.js";
 
 // 上行回调（打破 import 环）：由 app.js 在 boot() 之前用 link() 注入。
 let drawProgress, progress, progressInvalidate, scheduleProgress, processFoldedNow, runMsgAction;
 
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
-  ({
-  drawProgress,
-  progress,
-  progressInvalidate,
-  scheduleProgress,
-  processFoldedNow,
-  runMsgAction,
-} = deps);
+  ({ drawProgress, progress, progressInvalidate, scheduleProgress, processFoldedNow, runMsgAction } = deps);
 }
 
 // ---------- 消息渲染 ----------
@@ -143,6 +138,8 @@ function syncFinalText(item, kind, text) {
 export function finalizeMessage(item, ev) {
   syncFinalText(item, "text", ev.text);
   syncFinalText(item, "thinking", ev.thinking);
+  // B-13（U2=A）：自动朗读偏好开着 ⇒ 新回答定稿后自动朗读（默认关）
+  if (shouldAutoRead(store(AUTO_READ_STORE_KEY)) && String(item.text ?? "").trim()) runMsgAction?.("speak", item);
   return item;
 }
 
@@ -304,8 +301,8 @@ function createBlockEl(block) {
  * @param {{readOnly?: boolean}} [opts]
  */
 export function userToolDefs({ readOnly = false } = {}) {
-  const defs = [{ act: "copy", glyph: "⧉", label: t("messages.copyPrompt") }];
-  if (!readOnly) defs.push({ act: "rewind", glyph: "✎", label: t("messages.edit") });
+  const defs = [{ act: "copy", icon: USER_TOOL_ICONS.copy, label: t("messages.copyPrompt") }];
+  if (!readOnly) defs.push({ act: "rewind", icon: USER_TOOL_ICONS.rewind, label: t("messages.edit") });
   return defs;
 }
 
@@ -321,7 +318,7 @@ function createUserTools(item, { readOnly = false } = {}) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.act = def.act;
-    btn.textContent = def.glyph;
+    btn.innerHTML = iconSvg(def.icon);
     btn.title = def.label;
     btn.setAttribute("aria-label", def.label);
     btn.addEventListener("click", () => runMsgAction(def.act, item));
@@ -340,6 +337,8 @@ function buildItemEl(item) {
     bubble.className = "bubble md";
     const tools = createUserTools(item, { readOnly: renderOverride?.readOnly === true });
     wrap.append(bubble, tools);
+    // B-28：用户气泡折叠键（点气泡折叠 1 行 + …；判据在 model-view.js#userBubbleCollapsed）
+    wrap.dataset.userKey = item.key || item.entryId || "";
     item.refs = { bubble, tools };
     item.el = wrap;
     return wrap;
@@ -355,8 +354,10 @@ function buildItemEl(item) {
   const meta = document.createElement("div");
   meta.className = "meta";
 
-  wrap.append(blocks, meta);
-  item.refs = { blocks, meta };
+  // B-25：生成中状态行（文案键由 model-view.js#generatingLabel 定；0/等待不画 0 tokens）
+  const gen = Object.assign(document.createElement("div"), { className: "generating-label", hidden: true });
+  wrap.append(blocks, meta, gen);
+  item.refs = { blocks, meta, gen };
   for (const block of item.blocks ?? []) {
     block.el = null;
     block.refs = null;
@@ -411,11 +412,11 @@ export function flushPatch(item) {
  * 文案函数而非常量：语言切换后重建按键时取当前 locale 的文案。 */
 function turnActionDefs() {
   return [
-    { act: "copy", label: t("messages.turnCopy"), title: t("messages.turnCopyTitle") },
-    { act: "speak", label: t("messages.turnSpeak"), title: t("messages.turnSpeakTitle") },
-    { act: "usage", label: t("messages.turnUsage"), title: t("messages.turnUsageTitle") },
-    { act: "fork", label: t("messages.turnFork"), title: t("messages.turnForkTitle") },
-    { act: "rewind", label: t("messages.turnRewind"), title: t("messages.turnRewindTitle") },
+    { act: "copy", icon: "content-copy", label: t("messages.turnCopy"), title: t("messages.turnCopyTitle") },
+    { act: "speak", icon: "volume-up", label: t("messages.turnSpeak"), title: t("messages.turnSpeakTitle") },
+    { act: "usage", icon: "query-stats", label: t("messages.turnUsage"), title: t("messages.turnUsageTitle") },
+    { act: "fork", icon: "call-split", label: t("messages.turnFork"), title: t("messages.turnForkTitle") },
+    { act: "rewind", icon: "edit", label: t("messages.turnRewind"), title: t("messages.turnRewindTitle") },
   ];
 }
 
@@ -442,8 +443,9 @@ export function syncTurnActions() {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.dataset.act = def.act;
-        btn.textContent = def.label;
+        btn.innerHTML = iconSvg(def.icon);
         btn.title = def.title;
+        btn.setAttribute("aria-label", def.label);
         btn.addEventListener("click", () => runMsgAction(def.act, item));
         row.append(btn);
       }
@@ -457,7 +459,13 @@ export function syncTurnActions() {
       if (btn) btn.hidden = !hasText;
     }
     const speak = refs.actions.querySelector('[data-act="speak"]');
-    if (speak) speak.textContent = state.speakingItem === item ? t("messages.turnStop") : t("messages.turnSpeak");
+    const speakOn = state.speakingItem === item;
+    if (speak) {
+      speak.innerHTML = iconSvg(speakOn ? "stop" : "volume-up");
+      speak.setAttribute("aria-label", speakOn ? t("messages.turnStop") : t("messages.turnSpeak"));
+      speak.setAttribute("aria-pressed", speakOn ? "true" : "false");
+      speak.classList.toggle("active", speakOn);
+    }
     const usage = refs.actions.querySelector('[data-act="usage"]');
     if (usage) usage.hidden = !item.usage;
     // 分叉/回滚都要落到「这一轮的 user 消息」上（服务端按 entryId / userIndex 分叉）：
@@ -470,7 +478,7 @@ export function syncTurnActions() {
       // 2026-12-13 用户：「撤回本轮会跳太多」——旧实现按「有没有正文」命名，历史每个空回答轮都写成
       // 「撤回本轮」，满屏同名按钮。现在只有**最后一轮 + 无正文**才叫「撤回本轮」（纯函数在 model-view.js）。
       const isLastTurn = tail === tails[tails.length - 1];
-      rewind.textContent = turnActionRewindLabel({ isLast: isLastTurn, hasText });
+      rewind.setAttribute("aria-label", turnActionRewindLabel({ isLast: isLastTurn, hasText }));
       rewind.title = isLastTurn && !hasText
         ? t("messages.rewindWithdrawTitle")
         : t("messages.rewindTurnTitle", { rest: Math.max(0, state.items.length - 1 - state.items.indexOf(tail.user)) });
@@ -568,6 +576,10 @@ function patchUserItem(item) {
     refs.tools.hidden = false;
     // 附件卡片在气泡之上（用户口径，对齐安卓与 DeepSeek 网页版）：sync 顺带把尾注从正文里剥掉
     refs.bubble.innerHTML = renderMarkdown(syncUserAttachments(item));
+    // B-28：重建 innerHTML 后把折叠态刷回（折叠表在 message-bind.js#collapsedUserKeys）
+    wrap.dataset.userText = item.text ?? "";
+    wrap.dataset.multiselect = state.turnSelection === true ? "1" : "0";
+    applyUserBubbleCollapse(wrap, { key: wrap.dataset.userKey ?? "", text: wrap.dataset.userText, multiselect: wrap.dataset.multiselect === "1" });
     return;
   }
   const bar = ensureSysTag(item);
@@ -625,15 +637,20 @@ export function patchItem(item) {
     refs.meta.textContent = "";
     refs.meta.classList.remove("turn-usage");
   }
+  // B-25：生成中一行（generatingLabel 纯函数给文案键；0/null 走等待态，不画「0 tokens」）
+  const gen = refs.gen;
+  if (gen) {
+    gen.hidden = !item.streaming;
+    const label = item.streaming ? generatingLabel(item.usage?.totalTokens ?? null) : null;
+    if (label) gen.textContent = t(label.key, label.tokens ? { tokens: label.tokens } : undefined);
+  }
   refreshRunFoldRow();
 }
 
 /**
  * 旁路渲染时的「本轮口径覆盖」：只在 `renderItemsInto(box, items, opts)` 期间有效。
- *
- * 为什么需要：每轮 meta 行的上下文窗口原来只认 `state.stats.contextUsage`（父会话），
- * 模型兜底也只认 `state.session.model`。把别处的 items 画进另一个容器时会串台：
- * 子代理页会显示**父会话**的模型名与窗口分母。这里给这批渲染显式带上自己的口径。
+ * 为什么需要：每轮 meta 行的上下文窗口/模型兜底默认只认父会话（`state.stats` / `state.session`），
+ * 子代理页会显示**父会话**的模型名与窗口分母；这里给这批渲染显式带上自己的口径。
  * 只读旁路的另外四个口径位（dispatch-r15 W-SUB）：`readOnly`（用户图钉只留复制）、
  * `running`（在跑 ⇒ 末轮过程组自动展开）、`foldKeyPrefix`（折叠记忆键前缀，与父会话隔开）、
  * `foldedAll`（只读页恒 false：**不**读父会话的「收起全部过程」）。

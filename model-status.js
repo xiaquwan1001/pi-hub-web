@@ -178,6 +178,27 @@ export function newestUnreadIdsByWorkspace(groups, { readAtMs = {}, currentId = 
  * @param {number} nowMs 当前毫秒时间戳
  * @returns {Record<string, number>}
  */
+/**
+ * 未读定期清理（B-15 U9：0/1/7/30 天；0=不清理）：保留 `nowMs - days*86400000` 之后的已读时间戳，
+ * 返回新表（不改入参）；坏值/空表原样归一成空对象。
+ * @param {Record<string, number>} map 已读时间戳表（localStorage `pihub.readAt`）
+ * @param {number} [nowMs]
+ * @param {number} [days]
+ * @returns {Record<string, number>}
+ */
+export function pruneReadAt(map, nowMs = Date.now(), days = 0) {
+  const source = map && typeof map === "object" && !Array.isArray(map) ? map : {};
+  const n = Number(days);
+  if (!(n > 0)) return { ...source };
+  const cutoff = Number(nowMs) - n * 86_400_000;
+  const out = {};
+  for (const [id, ts] of Object.entries(source)) {
+    const at = Number(ts);
+    if (Number.isFinite(at) && at >= cutoff) out[id] = at;
+  }
+  return out;
+}
+
 export function allReadAt(map, sessions, nowMs) {
   const next = { ...(map && typeof map === "object" && !Array.isArray(map) ? map : {}) };
   const nowRaw = Number(nowMs);

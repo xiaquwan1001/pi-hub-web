@@ -52,6 +52,7 @@ import {
   workspaceInGroupTab,
 } from "./workspace-groups.js";
 import { getLocale, t } from "./i18n.js";
+import { ROW_MENU_LONG_PRESS_MS, rowMenuTrigger } from "./model-menu.js";
 import { formatDateParts, relativeTimeSlot } from "./locale-format.js";
 // B-3（platform-intent-r1）：组头指示器判据在模型层叶子 model-indicator.js（A6 DOM-free）；
 // 这里只调用，并 re-export 保留既有导入方（live-status.js / 单测）兼容。
@@ -102,8 +103,7 @@ export function formatTime(iso) {
   if (slot.slot === "hours") return t("time.hoursAgo", { n: slot.n });
   return t("time.dateFormat", { ...formatDateParts(ts, getLocale()) });
 }
-
-/**
+/***
  * 会话行标题：`name || preview` 的首行，没有标题退回短 id。
  * handoff 建出来的会话 preview 就是 kickoff 正文（`【pi:handoff:kickoff】 # <goal>`）：
  * 标签当标题读不出任何信息，取标签后面的目标行（`# <goal>`）；手敲消息原样。
@@ -114,8 +114,7 @@ function rowTitle(row) {
   const tag = notifyTagOf(raw);
   return ((tag ? tag.body : raw).split("\n")[0] || raw).trim();
 }
-
-/** 会话行的短标签（血缘徽标 / 交棒 toast 共用）：`rowTitle` 截到 20 字。
+/*** 会话行的短标签（血缘徽标 / 交棒 toast 共用）：`rowTitle` 截到 20 字。
  * dispatch-r8：导出给 app.js 的 handoff toast 用（同一份行标题口径），不要各自再写一份。 */
 export function rowLabel(id, row = null) {
   const found = row ?? state.sessions.find((r) => r.id === id) ?? null;
@@ -261,6 +260,31 @@ function buildLineageLine(row) {
  * 行元素只写 `data-cwd` / `data-id`。在抽屉外（关着、没渲染）不可能误触发：委托挂在容器上，
  * 不是 `document`。
  */
+let rowPressTimer = null, rowPressTarget = null, rowPressAt = 0, rowPressFired = false;
+
+function cancelRowPress() {
+  clearTimeout(rowPressTimer); rowPressTimer = null; rowPressTarget = null;
+}
+
+/** B-20（R-6）：行长按 / 组头长按（>= ROW_MENU_LONG_PRESS_MS）与点 ⋮ 打开同一菜单目标。 */
+function onListPointerDown(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const row = target.closest(".session-item");
+  const anchor = row ? row.querySelector(".session-more") : target.closest(".group-title")?.querySelector(".group-more") ?? target.closest(".group-more");
+  if (!anchor || (row && state.sessionSelection)) return;
+  cancelRowPress();
+  rowPressTarget = { anchor, id: row?.dataset.id ?? null, isGroup: !row };
+  rowPressAt = Date.now();
+  rowPressTimer = setTimeout(() => {
+    const pressed = rowPressTarget;
+    if (!pressed || !rowMenuTrigger(Date.now() - rowPressAt, ROW_MENU_LONG_PRESS_MS)) return;
+    rowPressFired = true; cancelRowPress();
+    if (pressed.isGroup) toggleGroupMenu(pressed.anchor);
+    else toggleSessionMenu(pressed.anchor, pressed.id);
+  }, ROW_MENU_LONG_PRESS_MS);
+}
+
 export function bindDrawerList() {
   // 按住期间的重建顺延（见 renderDrawer 首段）：捕获阶段记「有指针按着」。
   addEventListener("pointerdown", () => {
@@ -269,10 +293,14 @@ export function bindDrawerList() {
   addEventListener("pointerup", releasePointerPress, true);
   addEventListener("pointercancel", releasePointerPress, true);
   $("session-list").addEventListener("click", onSessionListClick);
+  $("session-list").addEventListener("pointerdown", onListPointerDown);
+  $("session-list").addEventListener("pointerup", cancelRowPress);
+  $("session-list").addEventListener("pointercancel", cancelRowPress);
 }
 
 /** 抽屉列表里的点击：从 `event.target` 往上找最近的那一种行元素（行内 ⋮ 优先于整行）。 */
 function onSessionListClick(event) {
+  if (rowPressFired) { rowPressFired = false; return; }
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
   const add = target.closest(".group-new");
@@ -467,7 +495,7 @@ export function renderDrawer() {
   if (!filtered.length && !activeGroups.length && !inactiveTotal) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = needle ? t("drawer.emptyMatch") : t("drawer.emptyNone");
+    empty.textContent = needle ? t("drawer.emptyNoMatch") : t("drawer.emptyNoSessions");
     list.append(empty);
   }
   const renderGroup = (group, host) => {

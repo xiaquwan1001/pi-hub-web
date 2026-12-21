@@ -1,6 +1,5 @@
 // 会话生命周期与切换：加载/刷新列表、已读与血缘、打开会话（历史 + 流 + 刻度的一套口径）。
 // 抽屉/面包屑怎么画在 web/drawer.js（这里只做转出，见下方 export）。
-
 import { $, HISTORY_PAGE_SIZE, state, store, STORE_KEYS } from "./state.js";
 import { api, connectStream, refreshStats, stopStream, toast } from "./net.js";
 import { patchItem, renderMessages } from "./messages.js";
@@ -41,9 +40,12 @@ import {
   workspaceSortModeOf,
   nextWorkspaceSortMode,
 } from "./model.js";
-import { groupPageOf, historyTsFloor, searchClearVisible, setGroupPage } from "./model-view.js";
-import { allReadAt } from "./model-status.js";
-import { WORKSPACE_PAGE_SIZE, workspaceIsInactive } from "./workspaces.js";
+import { groupPageOf, historyTsFloor, setGroupPage } from "./model-view.js";
+import { allReadAt, pruneReadAt } from "./model-status.js";
+import { SETTINGS_STORE_KEYS, normalizeUnreadCleanupDays } from "./model-settings.js";
+import { drawerSearchState } from "./model-search.js";
+import { sessionActionIds } from "./model-actions.js";
+import { WORKSPACE_PAGE_SIZE, mergeWorkspaceList, parsePathList, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { parsePinned } from "./pins.js";
 import { parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
@@ -106,8 +108,7 @@ function scheduleLiveRelist(delay = 0) {
     loadSessions().catch(() => {});
   }, wait);
 }
-
-/** 应用一帧 `session_live` delta：增量 patch；未知路径/归零组按上述节流兜底。 */
+/*** 应用一帧 `session_live` delta：增量 patch；未知路径/归零组按上述节流兜底。 */
 export function applyLiveFrame(ev) {
   if (!ev || typeof ev !== "object") return;
   const res = applyLiveEvent(state, ev);
@@ -124,21 +125,18 @@ export function applyLiveFrame(ev) {
     scheduleLiveRelist(LIVE_CONVERGE_DELAY_MS);
   }
 }
-
-/** 应用一帧 `live_sessions` 全量快照（断线重连对账）：替换 live 集合并把失踪行置 false。 */
+/*** 应用一帧 `live_sessions` 全量快照（断线重连对账）：替换 live 集合并把失踪行置 false。 */
 export function applyLiveSessionsSnapshot(sessions) {
   const res = applyLiveSnapshot(state, sessions);
   if (res.changed) patchDrawerLive(res);
 }
-
-/** 活跃工作区 SSE 增量总入口（app.js 的 session_live/live_sessions 分支）：按 type 分发。 */
+/*** 活跃工作区 SSE 增量总入口（app.js 的 session_live/live_sessions 分支）：按 type 分发。 */
 export function applyLiveStreamFrame(ev) {
   if (!ev || typeof ev !== "object") return;
   if (ev.type === "live_sessions") applyLiveSessionsSnapshot(ev.sessions);
   else if (ev.type === "session_live") applyLiveFrame(ev);
 }
-
-/** 当前会话本地 status/settled 帧：只 patch 该行徽标与所属工作区组头绿点。 */
+/*** 当前会话本地 status/settled 帧：只 patch 该行徽标与所属工作区组头绿点。 */
 export function applyLocalLiveStatus(ev) {
   const res = applyLocalSessionStatus(state, ev);
   if (res.changed) patchDrawerLive(res);
@@ -261,7 +259,7 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
     if (!older) {
       // dispatch-r11 W2：非翻页刷新用 upsert 合并 —— 已载入的更早窗口整块保留，同 id 取新值。
       state.sessions = mergeSessionPages(state.sessions, incoming, { preferIncoming: true });
-      state.workspaces = Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [];
+      state.workspaces = mergeWorkspaceList(Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [], parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)), parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)));
       if (Number.isFinite(Number(workspaceData?.total))) state.workspaceTotal = Number(workspaceData.total);
       if (typeof workspaceData?.truncated === "boolean") state.workspaceTruncated = workspaceData.truncated;
       state.sessionTotal = Number.isFinite(Number(data?.total)) ? Number(data.total) : state.sessions.length;
@@ -370,7 +368,9 @@ export async function refreshSessionList() {
 export function loadReadAt() {
   try {
     const raw = JSON.parse(store(STORE_KEYS.readAt) || "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const map = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const days = normalizeUnreadCleanupDays(store(SETTINGS_STORE_KEYS.unreadCleanupDays));
+    return pruneReadAt(map, Date.now(), days);
   } catch {
     return {};
   }
@@ -561,7 +561,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
   // 会话一打开就先把占位改成「默认」（F4）：`starting` 时 /state 可能还没 model，
   // 等状态/历史到了再由 applySession / 历史回填成真模型。
   setModelPlaceholder($("model-select"), t("composer.modelDefault"));
-  $("session-actions").hidden = false;
+  $("session-actions").hidden = sessionActionIds(Boolean(id)).length === 0;
   refreshLiveSettings();
   // 子代理徽标跟会话走：先清掉上一个会话的计数，再拉本会话的
   clearAgentBadge();
@@ -794,6 +794,7 @@ export function bindSessions() {
 export function syncSearchClear() {
   const btn = $("btn-search-clear");
   const search = $("session-search");
-  if (btn) btn.hidden = !searchClearVisible(search ? search.value : "");
+  const view = drawerSearchState({ open: !($("drawer")?.hidden ?? true), query: search ? search.value : "" });
+  if (btn) btn.hidden = !view.clearVisible;
 }
 

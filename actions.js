@@ -18,6 +18,10 @@ import { startSessionSelection } from "./selection.js";
 // dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表）+「压缩前历史」只读视图入口。
 import { serializePinned, togglePinned } from "./pins.js";
 import { bindEntriesView, openSessionEntries } from "./entries-view.js";
+import { sessionActionIds } from "./model-actions.js";
+import { composerPanelItems } from "./model-composer-panel.js";
+import { SETTINGS_STORE_KEYS } from "./model-settings.js";
+import { mergeWorkspaceList, parsePathList, serializePathList } from "./workspaces.js";
 import { t } from "./i18n.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
@@ -34,6 +38,9 @@ export function link(deps) {
   closeDrawer,
 } = deps);
 }
+
+/** B-11（U1=B）：输入区「＋」面板项表快照；web 本轮不补面板 UI，项表留作跨端契约（见 model-composer-panel.js）。 */
+export const COMPOSER_PANEL_ITEM_IDS = Object.freeze(composerPanelItems());
 
 // ---------- 分叉 / 导出 ----------
 
@@ -158,6 +165,13 @@ export async function reconcileLiveEntryIds({ id = state.sessionId } = {}) {
   }
 }
 
+/** 最近一次 `rewindSessionAt` 失败原因（`hint || message`；仅供选择器的 `rewind.failed` 文案复用，不改返回值）。 */
+let lastRewindFailure = "";
+/** 上一次回退失败的服务端原因（空串 = 成功或尚未调用）。 */
+export function lastRewindError() {
+  return lastRewindFailure;
+}
+
 /**
  * 同会话原地回滚到某条 user 提问之前（`POST /v1/sessions/:id/command {text:"/tree <entryId>"}`）。
  * 与 `forkSession` 的区别：**不新建会话**（session id / 文件 / 目录不变，不写血缘、不切走当前会话）；
@@ -178,8 +192,10 @@ export async function rewindSessionAt({ id = state.sessionId, entryId = "" } = {
       method: "POST",
       body: { text: `/tree ${anchor}` },
     });
+    lastRewindFailure = "";
   } catch (err) {
-    showError(t("actions.rewindFailed", { message: err.hint || err.message }));
+    lastRewindFailure = err.hint || err.message || "";
+    showError(t("actions.rewindFailed", { message: lastRewindFailure }));
     return null;
   }
   try {
@@ -346,7 +362,15 @@ export async function prepareNewSession(cwd) {
   try {
     const check = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(cwd)}`);
     if (!check.exists || !check.isDir) throw new Error(t("actions.cwdNotDir", { cwd }));
-    return check.path;
+    // B-17（U9=web 补）：校验通过的目录记入本地工作区列表（按 path 去重，已隐藏则恢复），
+    // 抽屉行由 sessions.js#loadSessions 用 workspaces.js#mergeWorkspaceList 合并且去重。
+    const path = check.path;
+    const local = parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces));
+    if (!local.includes(path)) store(SETTINGS_STORE_KEYS.localWorkspaces, serializePathList([...local, path]));
+    const hidden = parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces));
+    if (hidden.includes(path)) store(SETTINGS_STORE_KEYS.hiddenWorkspaces, serializePathList(hidden.filter((p) => p !== path)));
+    state.workspaces = mergeWorkspaceList(state.workspaces, parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)), parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)));
+    return path;
   } finally {
     creatingSession = false;
   }
@@ -498,6 +522,7 @@ export async function resetSessionView() {
   stopStream();
   stopLease();
   state.sessionId = null;
+  $("session-actions").hidden = sessionActionIds(false).length === 0;
   state.session = null;
   state.items = [];
   state.byKey.clear();

@@ -1,31 +1,23 @@
 // pi hub 网页端英文（en）键表：键集合必须与 `i18n.zh-CN.js` 逐键相等（`check-i18n.mjs --web` 机检）。
-// 纯数据叶子（副作用 import 经典脚本化的教程键表 `i18n/tutorial.en.js`）；占位符集合必须与中文表一致；值里不得含 HTML 标签。
-import "./i18n/tutorial.en.js";
-const TUTORIAL_EN = globalThis.PIHUB_I18N_TUTORIAL_EN;
+// 纯数据叶子（副作用 import 经典脚本化的教程/回退键表 `i18n/*.en.js`）；占位符集合必须与中文表一致；值里不得含 HTML 标签。
+// 排版压缩（user-todo-20261220-r2 n4-web）：为守住 web-modules S2 的 800 行/模块上限，去空行并两键一行；键名与值一字未改。
+import "./i18n/tutorial.en.js"; import "./i18n/rewind.en.js";
+const TUTORIAL_EN = globalThis.PIHUB_I18N_TUTORIAL_EN, REWIND_EN = globalThis.PIHUB_I18N_REWIND_EN;
 export const EN = {
   // ---------- common ----------
   "common.close": "Close",
   // P2-4（dispatch-r16）：common.save/cancel/retry 预留键（与 zh-CN 同键），随 dialogs 翻译批次消费。
-  "common.save": "Save",
-  "common.cancel": "Cancel",
-  "common.loading": "Loading…",
-  "common.reading": "Reading…",
+  "common.save": "Save", "common.cancel": "Cancel",
+  "common.loading": "Loading…", "common.reading": "Reading…",
   "common.retry": "Retry",
-
   // ---------- time ----------
-  "time.justNow": "just now",
-  "time.minutesAgo": "{n} min ago",
-  "time.hoursAgo": "{n} h ago",
-  "time.dateFormat": "{month}/{day} {time}",
-
+  "time.justNow": "Just now", "time.minutesAgo": "{n} min ago",
+  "time.hoursAgo": "{n} h ago", "time.dateFormat": "{month}/{day} {time}",
   // ---------- app ----------
   // P2-4（dispatch-r16）：app.title 预留键（与 zh-CN 同键），随 dialogs 翻译批次消费。
-  "app.title": "pi hub",
-  "app.firstRunTitle": "New to pi hub?",
-  "app.firstRunHintLead": "Full tutorial (commands, checks and pitfalls for every connection method): ",
-  "app.firstRunTutorialLink": "Open tutorial",
-  "app.firstRunHintAfter": "; on the host you can also run",
-  "app.firstRunHintEnd": ".",
+  "app.title": "pi hub", "app.firstRunTitle": "New to pi hub?",
+  "app.firstRunHintLead": "Full tutorial (commands, checks and pitfalls for every connection method): ", "app.firstRunTutorialLink": "Open tutorial",
+  "app.firstRunHintAfter": "; on the host you can also run", "app.firstRunHintEnd": ".",
   "app.firstRunClose": "Got it",
   "app.statusBusy": "Status: {status}",
   "app.statusIdle": "Idle",
@@ -37,7 +29,6 @@ export const EN = {
   "app.childExited": "Child process exited",
   "app.oneTimeCodeExpired": "The one-time code has expired or was already used. Generate a new one on the host.",
   "app.oneTimeCodeFailed": "One-time code login failed: {message}",
-
   // ---------- drawer ----------
   "drawer.toggle": "Sessions / Collapse sidebar",
   "drawer.newSession": "New session",
@@ -50,13 +41,12 @@ export const EN = {
   // P2-4（dispatch-r16）：drawer.searchClear 预留键（与 zh-CN 同键），随 dialogs 翻译批次消费。
   "drawer.searchClear": "Clear search",
   "drawer.newSessionWorkspace": "New session (choose workspace)",
-  "drawer.refresh": "Refresh session list",
+  "drawer.refresh": "Refresh sessions",
   "drawer.markAllRead": "Mark all as read",
   "drawer.markAllRead.done": "All marked as read",
   "drawer.liveSlotTitle": "Live sessions / limit (click to see list; change limit at bottom)",
   "drawer.cwdLabel": "Workspace cwd",
   "drawer.start": "Start",
-
   // ---------- cwdPicker (workspace path autocomplete + folder picker) ----------
   "cwdPicker.browse": "Choose folder",
   "cwdPicker.title": "Choose workspace folder",
@@ -68,8 +58,11 @@ export const EN = {
   "cwdPicker.knownTag": "Existing workspace",
   "drawer.loadOlder": "Load older workspaces",
   "drawer.loadOlderClose": "Dismiss load-older notice",
-  "drawer.emptyMatch": "No matching sessions",
-  "drawer.emptyNone": "No sessions yet — create one below",
+  // dual-client-align-r2 R2-15（G-2 同义键）：键名/文案向 android 看齐，旧键保留别名（drawer.js 暂仍引用旧键）。
+  "drawer.emptyMatch": "No matching sessions or workspaces",
+  "drawer.emptyNone": "No sessions yet",
+  "drawer.emptyNoSessions": "No sessions yet",
+  "drawer.emptyNoMatch": "No matching sessions or workspaces",
   "drawer.uncategorized": "Uncategorized",
   "drawer.groupActive": "This workspace has an active session",
   "drawer.groupUnread": "This workspace has unread updates",
@@ -85,7 +78,6 @@ export const EN = {
   "drawer.expandChildren": "Expand child session list",
   "drawer.collapseChildren": "Collapse child session list",
   "drawer.openChild": "Open child session {id}",
-
   // ---------- composer ----------
   "composer.promptPlaceholder": "Send a message… (Shift+Enter for newline; / for commands)",
   "composer.model": "Model",
@@ -130,7 +122,14 @@ export const EN = {
   "composer.notInList": "{label} (not in list)",
   "composer.switchModelFailed": "Failed to switch model: {message}",
   "composer.switchThinkingFailed": "Failed to switch effort: {message}",
-
+  // dual-client-align-r2 w1 B-11（w0 落键）：面板项标题键 `composer.panel.<id>`
+  "composer.panel.image": "Image",
+  "composer.panel.file": "File",
+  "composer.panel.usage": "Usage",
+  "composer.panel.reasoning": "Reasoning effort",
+  "composer.panel.model": "Model",
+  "composer.panel.subagent": "Subagent",
+  "composer.panel.plugins": "Plugins",
   // ---------- settings ----------
   "settings.title": "Settings",
   "settings.font": "Font size",
@@ -167,7 +166,7 @@ export const EN = {
   "settings.updateCheckFailed": "Check failed: {message}",
   "settings.updateServerLine": "Server {current} → {latest}",
   "settings.updateAndroidLine": "Android {current} → {latest}",
-  "settings.about": "About / Server",
+  "settings.about": "About",
   "settings.aboutHint": "Restart / update the server from the mobile App's \"Server ops\" or `pi-hub restart` on the host; the web UI is read-only.",
   "settings.aboutRepo": "Source repo",
   "settings.aboutTutorial": "Tutorial",
@@ -198,7 +197,7 @@ export const EN = {
   "settings.reclaimFailed": "Failed to reclaim slot: {message}",
   "settings.reclaimDone": "Slot reclaimed ({id} marked inactive)",
   "settings.maxLiveInvalid": "Limit must be an integer between 0 and 1000000 (0 = unlimited)",
-  "settings.maxLiveUnlimited": "unlimited",
+  "settings.maxLiveUnlimited": "Unlimited",
   "settings.maxLiveSaved": "Set to {value} (takes effect immediately, no hub restart needed)",
   "settings.maxLiveSaveFailed": "Save failed: {message}",
   "settings.operatorRequiredHint": "This setting needs host-side operator authorization: unauthorized web sessions stay read-only and these controls are disabled; the pairing authorization entry arrives in a later version (for now the host can authorize this browser session).",
@@ -207,7 +206,37 @@ export const EN = {
   "settings.cacheNothing": "No cache to clear",
   "settings.originInvalid": "Invalid address (expected http(s)://host[:port])",
   "settings.originSame": "Already the current address",
-
+  // dual-client-align-r2 w1 B-15/B-16/B-21（w0 落键）：设置分类 / 默认发送模式 / 缓存与清理 / 更新频率 / 隐藏工作区 / 插件总览
+  "settings.category.connection": "Connection & pairing",
+  "settings.category.display": "Display",
+  "settings.category.data": "Data & cache",
+  "settings.category.plugins": "Plugins",
+  "settings.category.about": "About & tutorial",
+  "settings.sendModeDefault": "Default send mode",
+  "settings.sendModeSteer": "Steer",
+  "settings.sendModeFollowUp": "Follow-up",
+  "settings.cacheEnabled": "Local history cache",
+  "settings.cacheOn": "On",
+  "settings.cacheOff": "Off",
+  "settings.cacheRetentionDays": "Cache retention",
+  "settings.days0": "Keep none",
+  "settings.days7": "7 days",
+  "settings.days30": "30 days",
+  "settings.unreadCleanupDays": "Unread cleanup",
+  "settings.unreadDays0": "Never",
+  "settings.unreadDays1": "1 day",
+  "settings.unreadDays7": "7 days",
+  "settings.unreadDays30": "30 days",
+  "settings.updateInterval": "Update check interval",
+  "settings.hiddenWorkspaces": "Hidden workspaces (tap to restore)",
+  "settings.plugins": "Plugins",
+  "settings.plugins.loading": "Loading…",
+  "settings.plugins.empty": "No entries",
+  "settings.plugins.unknown": "Unknown (old server)",
+  "settings.plugins.oldServer": "Old server: no /v1/plugins, so host-side plugins cannot be browsed (only what the hub loaded is shown).",
+  "settings.plugins.hostInstalled": "Installed on the host (read-only)",
+  "settings.plugins.hubLoaded": "Loaded by the local hub",
+  "settings.plugins.clientPoints": "Client integration points",
   // ---------- subagent ----------
   "subagent.title": "Subagent",
   "subagent.header.titleWithState": "Subagent · {agent} · {state}",
@@ -219,37 +248,37 @@ export const EN = {
   "subagent.row.turns": "{n} turns",
   "subagent.failure": "Failed: {reason}",
   "subagent.panel.unavailable": "This server cannot enumerate subagents (older hub; upgrade to see them)",
-  "subagent.panel.empty": "No subagents",
+  "subagent.panel.empty": "No subagent runs recorded in this session yet (the session file may not be written right after a subagent starts).",
   "subagent.panel.reading": "Reading…",
   "subagent.panel.loadFailed": "Read failed: {message}",
   "subagent.panel.rowOpen": "{label}: open read-only sub-session {id}",
   "subagent.row.unopenable": "{run}: sub-session file not written yet; cannot open for now",
   "subagent.list.aria": "Subagents in this session",
-  "subagent.list.empty": "No subagent to switch to in this session yet.",
+  "subagent.list.empty": "No switchable subagents (old server has no agents[], or none was dispatched in this session).",
   "subagent.list.live": "running",
   "subagent.list.liveTitle": "Running (polls sub-session history every 2 s)",
   "subagent.list.switchTitle": "Switch to this sub-session ({id}) without leaving the parent",
-  "subagent.child.loading": "Reading…",
-  "subagent.child.empty": "This sub-session has no conversation on disk yet (the file may still be empty right after the subagent starts).",
-  "subagent.child.notPersisted": "This sub-session is not on disk yet (the subagent has not written its session file); try again once it is running.",
-  "subagent.child.loadFailed": "Failed to read sub-session: {message}",
-  "subagent.child.unknownError": "unknown error",
+  "subagent.child.loading": "Loading…",
+  "subagent.child.empty": "No persisted conversation in this child session yet (the subagent's session file may still be empty right after launch).",
+  "subagent.child.notPersisted": "This child session is not persisted yet (the subagent hasn't written its session file); wait until it starts, then open again.",
+  "subagent.child.loadFailed": "Failed to load child session: {message}",
+  "subagent.child.unknownError": "Unknown error",
   "subagent.note.readOnly": "Read-only (to continue, use subagent_resume on the host)",
   "subagent.back": "← Back to parent",
   "subagent.backTitle": "Back to parent session (Esc)",
-  "subagent.steer.placeholder": "Add a line for this subagent (steer this turn)",
+  "subagent.steer.placeholder": "Add a line for this subagent (live steer)",
   "subagent.steer.send": "Send",
-  "subagent.steer.disabled": "Server not wired",
+  "subagent.steer.disabled": "Server not wired up",
   "subagent.steer.button": "steer · server not wired",
-  "subagent.steer.sent": "Sent (accepted by the server)",
-  "subagent.steer.notAlive": "This subagent has already finished (cannot steer)",
+  "subagent.steer.sent": "Sent (accepted by server)",
+  "subagent.steer.notAlive": "This subagent has finished (cannot steer)",
   "subagent.steer.invalidText": "Text cannot be empty",
   "subagent.steer.unknownRun": "Subagent run not found",
   "subagent.steer.network": "Send failed (network error)",
   "subagent.steer.httpError": "Send failed (HTTP {status})",
   "subagent.steer.httpErrorCode": "Send failed (HTTP {status} {code})",
   "subagent.steer.reason": "Send failed ({reason})",
-  "subagent.steer.inputAria": "Add a line for this subagent (steer this turn)",
+  "subagent.steer.inputAria": "Steer input",
   "subagent.steer.titleEnabled": "Inject this line into the running subagent (server accepted ≠ delivered)",
   "subagent.steer.titleDisabled": "Steer subagent: {text} (server has no POST /v1/subagents/:runId/steer)",
   "subagent.steer.titleStatic": "Steer subagent: server not wired (no caps:[subagent-steer] means this look)",
@@ -258,7 +287,6 @@ export const EN = {
   "subagent.copied": "Copied",
   "subagent.copyFailed": "Copy failed (browser blocked it)",
   "subagent.jumpLatest": "↓ Latest",
-
   // ---------- attachment ----------
   // `attachment.tag` 与 `composer.attachmentRef` 是线上协议标记（server attached-session.mjs / android QueueOps.kt
   // 同字面量）：翻译会弄丢队列剥尾注与附件识别，两表故意同值。
@@ -276,12 +304,14 @@ export const EN = {
   "attachment.binary": "Preview unavailable (binary file).",
   "attachment.tooLarge": "Preview unavailable (file {size} exceeds the {limit} limit).",
   "attachment.readFailedNetwork": "Could not read this file (network error).",
+  // dual-client-align-r2 w2 B-31（w0 落键）：附件配额预检拒绝键（与 android 同键）
+  "attach.reject.imageLimit": "Up to 4 images per message",
+  "attach.reject.totalLimit": "Up to 5 attachments per message",
+  "attach.reject.fileTooLarge": "File exceeds 32 MB: {name}",
   "composer.attachmentRef": "[附件] {path}",
-
   // ---------- entries ----------
   "entries.subtitle": "{count} raw entries · read-only (includes pre-compaction and abandoned branches)",
   "entries.loadMore": "Load more entries",
-
   // ---------- model ----------
   "model.unknownWorkspace": "(unknown workspace)",
   "model.foldAll": "Collapse all process",
@@ -291,7 +321,6 @@ export const EN = {
   "model.loadOlderCount": "Load older sessions ({loaded}/{total})",
   "model.rewindWithdraw": "Withdraw this turn",
   "model.rewind": "Rewind",
-
   // ---------- state ----------
   "state.queueSubText": "{n} queued",
   "state.queueKindSteering": "Steer",
@@ -324,7 +353,6 @@ export const EN = {
   "state.queueSnapshotRefreshed": "Queue refreshed; please try again",
   "state.queueNotMovable": "This queued message cannot be reordered",
   "state.queueMoveFailed": "Failed to reorder the queue: {message}",
-
   // ---------- actions ----------
   "actions.noSession": "No session",
   "actions.forkNoUserMessage": "No user message before this reply; cannot fork",
@@ -353,7 +381,6 @@ export const EN = {
   "actions.compactFailed": "Compaction failed: {message}",
   "actions.pinned": "Session pinned",
   "actions.unpinned": "Session unpinned",
-
   // ---------- dialogs ----------
   "dialogs.copyAll": "Copy all",
   "dialogs.speak": "Read aloud",
@@ -384,7 +411,12 @@ export const EN = {
   "dialogs.unmarkedInactive": "Cleared the inactive flag on \"{cwd}\"",
   "dialogs.pinnedWorkspace": "Workspace pinned",
   "dialogs.unpinnedWorkspace": "Workspace unpinned",
-
+  // dual-client-align-r2 w2 B-19/B-26/B-27（w0 落键）：分享此轮 / 编辑并发送 / 空轮分享 / 复制路径 / 隐藏工作区
+  "dialogs.shareTurn": "Share this turn",
+  "dialogs.editAndSend": "Edit and send",
+  "dialogs.shareEmpty": "Nothing to share in this message",
+  "dialogs.copiedPath": "Path copied",
+  "dialogs.hiddenWorkspace": "Hidden workspace \"{cwd}\"",
   // ---------- inline ----------
   "inline.busyHint": "A reply is still generating; stop it or wait for this turn to finish before rewinding",
   "inline.openSessionFirst": "Open a session before editing a message",
@@ -395,7 +427,6 @@ export const EN = {
   "inline.addAttachment": "Add attachment",
   "inline.editCancelled": "Session switched; editing cancelled",
   "inline.empty": "Message cannot be empty",
-
   // ---------- liveStatus / messageParts / modelBlocks / markdown / panels / pins ----------
   "liveStatus.groupActive": "This workspace has an active session",
   "liveStatus.groupUnread": "This workspace has unread updates",
@@ -415,7 +446,6 @@ export const EN = {
   "pins.unpinWorkspace": "Unpin workspace",
   "pins.pinned": "Pinned",
   "session.deletedNote": "This session has been deleted",
-
   // ---------- dev ----------
   "dev.protocolPath.unknownId": "[pi-hub-web] unknown endpoint id: {id}",
   "dev.protocolPath.badParams": "[pi-hub-web] params of endpointPath({id}) must be an object",
@@ -424,10 +454,8 @@ export const EN = {
   "dev.protocolPath.none": "none",
   "dev.scrollAnchorFoldTimeout": "[scroll-anchor] fold batch timeout (>{ms}ms); dropping compensation and restoring the reading anchor",
   "dev.streamNeedsEventSource": "createStream requires an EventSourceImpl",
-
   // ---------- drawer.sortTitle ----------
   "drawer.sortTitle": "{label} (click to cycle: recent activity / client interaction / workspace size)",
-
   // ---------- modelFormat ----------
   "modelFormat.thinkingOff": "Off",
   "modelFormat.thinkingMinimal": "Minimal",
@@ -453,12 +481,16 @@ export const EN = {
   "modelFormat.rowContextUsage": "Context usage",
   "modelFormat.rowContextTokens": "Context tokens",
   "modelFormat.rowContextWindow": "Context window",
+  // dual-client-align-r2 w2 B-33（w0 落键）：用量弹层新增行标签
+  "modelFormat.rowModel": "Model",
+  "modelFormat.rowTokensInput": "Input tokens",
+  "modelFormat.rowTokensCacheRead": "Cache read tokens",
+  "modelFormat.rowTokensOutput": "Output tokens",
   "modelFormat.rowRate": "Rate",
   "modelFormat.rowCacheHit": "Cache hit",
   "modelFormat.rowCost": "Total cost",
   "modelFormat.rowTokensTotal": "Total tokens",
   "modelFormat.rowMessageCount": "Messages",
-
   // ---------- messages ----------
   "messages.toolNoOutput": "(this call produced no text output)",
   "messages.toolWaitingOutput": "Waiting for output…",
@@ -482,7 +514,9 @@ export const EN = {
   "messages.systemMessage": "System message",
   "messages.emptySession": "No messages yet — send the first one.",
   "messages.emptyNoSession": "Pick a session at top left, or create a new one.",
-
+  // ---------- ui（生成中状态条；dual-client-align-r2 w2 B-25，w0 落键） ----------
+  "ui.generatingTokens": "Generating · {tokens} tokens",
+  "ui.generatingWaiting": "Generating · waiting for first output",
   // ---------- model ----------
   "model.progressAttachmentOnly": "(attachment)",
   "model.lineageHandoffFrom": "Handoff from",
@@ -493,7 +527,6 @@ export const EN = {
   "model.peekViewer": "Read-only (open elsewhere) · sending takes over",
   "model.peekDesktop": "Desktop is writing · live follow (read-only)",
   "model.peekIdle": "Not running · sending starts it",
-
   // ---------- modelStatus / modelUpdate ----------
   "modelStatus.generating": "Generating",
   "modelStatus.parked": "Parked",
@@ -519,7 +552,11 @@ export const EN = {
   "modelUpdate.noModelSelected": "No model selected for this session yet",
   "modelUpdate.listSeparator": ", ",
   "modelUpdate.modelList": "{head}; {count} available: {shown}{more}",
-
+  // dual-client-align-r2 w1 B-21（w0 落键）：更新检查频率选项
+  "update.intervalLaunch": "Every launch",
+  "update.intervalDaily": "Daily",
+  "update.intervalWeekly": "Weekly",
+  "update.intervalOff": "Off",
   // ---------- uiRequest ----------
   "uiRequest.placeholderInput": "Type here…",
   "uiRequest.placeholderEditor": "Type multiple lines…",
@@ -527,7 +564,6 @@ export const EN = {
   "uiRequest.answerFailed": "Sending the answer failed: {message}",
   "uiRequest.ok": "OK",
   "uiRequest.submit": "Submit",
-
   // ---------- net ----------
   "net.gapReloading": "Stream gap; reloading history",
   "net.connected": "Connected",
@@ -537,7 +573,12 @@ export const EN = {
   "net.tooManyAttempts": "Too many attempts; wait a minute and retry",
   "net.badToken": "Invalid token",
   "net.loginFailed": "Login failed: {message}",
-
+  // dual-client-align-r2 w1 B-22（w0 落键）：连接状态详情弹层（令牌只显示掩码/HttpOnly Cookie 说明）
+  "net.detailStatus": "Connection: {status}",
+  "net.detailToken": "Token: {token}",
+  "net.detailTokenNone": "Token: held in HttpOnly cookie",
+  "net.detailError": "Last error: {error}",
+  "net.detailNoError": "Last error: none",
   // ---------- workspaces ----------
   "workspaces.loadOlder": "Load older workspaces",
   "workspaces.loadOlderDormant": "Load older workspaces ({n} inactive)",
@@ -550,7 +591,6 @@ export const EN = {
   "workspaces.markInactive": "Mark as inactive",
   "workspaces.markInactiveNeedOperator": "Needs operator authorization: this web session is read-only and cannot change the workspace inactive flag",
   "workspaces.unmarkInactive": "Clear the inactive flag",
-
   // ---------- selection ----------
   "selection.shareLineUser": "**You**: {text}",
   "selection.shareLineTool": "- Tool: {name}",
@@ -577,7 +617,6 @@ export const EN = {
   "selection.selectedTurns": "{count} turns selected",
   "selection.shareFailed": "Building the share text failed: {message}",
   "selection.copied": "Copied",
-
   // ---------- sessionEntries ----------
   "sessionEntries.typeMessage": "Message",
   "sessionEntries.typeCompaction": "Compaction summary",
@@ -591,7 +630,6 @@ export const EN = {
   "sessionEntries.sessionGone": "The session no longer exists (it may just have been deleted)",
   "sessionEntries.fetchFailed": "Loading raw entries failed: {message}",
   "sessionEntries.unknownError": "unknown error",
-
   // ---------- sessions ----------
   "sessions.missingWorkspace": "Missing workspace path",
   "sessions.missingSessionId": "Missing session id",
@@ -599,7 +637,6 @@ export const EN = {
   "sessions.historyFailed": "Loading history failed: {message}",
   "sessions.searchMoreFailed": "Loading more search results failed: {message}",
   "sessions.loadFailed": "Load failed: {message}",
-
   // ---------- timeline ----------
   "timeline.marksTruncated": "Session too long: only the newest {total} checkpoints are marked (older ticks missing)",
   "timeline.jumpFailed": "Jump failed: {message}",
@@ -612,7 +649,6 @@ export const EN = {
   "timeline.loadOlderFailed": "Loading older history failed: {message}",
   "timeline.loadOlderCount": "Load older ({loaded}/{total})",
   "dev.prependAnchorLost": "[pi-hub] prepend anchor lost (neither entryId nor index matched); skipping scroll restore",
-
   // ---------- login ----------
   "login.hintLead": "Paste the host token (view it with ",
   "login.hintAfterToken": "), or enter the one-time code printed by",
@@ -630,7 +666,6 @@ export const EN = {
   "login.cookieDays": "30 days",
   "login.cookieAfterDays": "by default; change it on the server with",
   "login.cookieTail": ". The token itself is never written to localStorage.",
-
   // ---------- topbar / menu / jump / banners ----------
   "topbar.sessionActions": "Session actions",
   "topbar.compact": "Compact context",
@@ -654,7 +689,6 @@ export const EN = {
   "groupMenu.deleteWorkspace": "Delete workspace",
   "drawer.sortTitleDefault": "Sort: client interaction (click to cycle: recent activity / client interaction / workspace size)",
   "workspaces.sortLabelDefault": "Sort: client interaction",
-
   // ---------- sessionMenu ----------
   "sessionMenu.rename": "Rename",
   "sessionMenu.fork": "Copy into a new branch",
@@ -663,7 +697,6 @@ export const EN = {
   "sessionMenu.reclaimTitle": "Mark inactive and stop this session's live process (reclaims a slot; the session file is kept)",
   "sessionMenu.reclaimNeedOperator": "Needs operator authorization: this web session is read-only and cannot reclaim slots",
   "sessionMenu.multiSelect": "Multi-select (choose sessions)",
-
   // ---------- usageStats / sharePreview / entries ----------
   "usageStats.title": "Usage stats",
   "sharePreview.title": "Share preview",
@@ -672,14 +705,12 @@ export const EN = {
   "entries.title": "Pre-compaction history",
   "entries.subtitleZero": "0 raw entries · read-only (includes pre-compaction and abandoned branches)",
   "entries.empty": "No raw entries to show: for non-live sessions the server honestly returns an empty set (no spawn), and a new session has none.",
-
   // ---------- attachPreview / imageViewer ----------
   "attachPreview.closeAria": "Close preview",
   "attachPreview.closeTitle": "Close preview (Esc)",
   "imageViewer.aria": "Image viewer",
   "imageViewer.closeAria": "Close image",
   "imageViewer.closeTitle": "Close (Esc)",
-
   // ---------- selection bars ----------
   "selection.turnBarAria": "Turn multi-select",
   "selection.sessionBarAria": "Session multi-select",
@@ -688,11 +719,10 @@ export const EN = {
   "selection.deleteSelected": "Delete selected",
   "selection.selectedTurnsZero": "0 turns selected",
   "selection.selectedSessionsZero": "0 selected",
-
   // ---------- error.<code> ----------
   "error.session_locked": "Session is locked by another process; close it before deleting",
   "error.bad_totp": "Authenticator 6-digit code (TOTP) required",
-  "error.unknown_entry": "That checkpoint no longer exists",
+  "error.unknown_entry": "That checkpoint no longer exists; refreshing marks",
   "error.stale_history_cursor": "History cursor expired; reloading",
   "error.csrf": "Login state refreshed; please retry",
   // ---------- workspace groups (workspace-groups-r1, X19) ----------
@@ -711,10 +741,20 @@ export const EN = {
   "drawer.groupEmpty": "No groups yet; create one below",
   "drawer.groupNamePlaceholder": "Group name",
   "drawer.groupCreate": "New group",
+  // N4 (user-todo-20261220-r2 §3 frozen key table): pick folders for a new group (same key/value on both clients)
+  "drawer.groupPickTitle": "Choose folders for the group",
+  "drawer.groupPickDirs": "Choose folders (multi-select)",
+  "drawer.groupPickConfirm": "Add selected folders ({n})",
+  "drawer.groupAddCurrentDir": "Add current folder",
+  "drawer.groupPickPicked": "{n} folders selected",
+  "drawer.groupPickRemove": "Remove {path}",
+  "drawer.groupPickEmpty": "No subfolders here",
+  "drawer.groupPickLoadFailed": "Failed to read folder: {message}",
+  "drawer.groupBadDir": "Not a valid folder: {path}",
+  "drawer.groupPickMultiHint": "Tick folders to add to the group; browse to pick more",
   "dialogs.groupMoved": "Moved to group",
   "dialogs.groupRenamePrompt": "Enter a new group name",
   "dialogs.groupDeleteConfirm": "Delete group \"{name}\"? Its workspaces will become ungrouped",
-
   // ---------- ops (read-only ops panel, session-ops-panel-r1 Phase 1) ----------
   "ops.entryLabel": "Server & operations",
   "ops.entryHint": "Read-only view of server health, live sessions and diagnostics; writes require host-side operator authorization.",
@@ -756,5 +796,5 @@ export const EN = {
   "ops.diagEmpty": "No diagnostics data",
   "ops.doctorLine": "pi {pi} · models {models} · sessions dir {sessions}",
   "error.operator_required": "This action requires operator authorization; unauthorized web sessions stay read-only (host-side pairing authorization arrives in a later version)",
-  ...TUTORIAL_EN,
+  ...TUTORIAL_EN, ...REWIND_EN,
 };

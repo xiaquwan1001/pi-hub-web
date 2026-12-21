@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 a7abd077697c309c9e73b61283a12319dac46c9058fc66a61da1ecdce558db13）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 fdad41d422487bc47a3edb0bced8829d583b3cd095265dee079e17f411f6436d）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -55,6 +55,8 @@ export const EVENT_TYPES = Object.freeze([
   "tool_start",
   "turn_end",
   "ui_notify",
+  "bridge_request",
+  "bridge_resolved",
   "ui_request",
   "usage",
   "user_message",
@@ -188,6 +190,9 @@ export const ERROR_CODES = Object.freeze([
   "models_unavailable",
   "invalid_resume_selection",
   "operator_required",
+  "unknown_bridge_request",
+  "invalid_bridge_answer",
+  "insecure_bridge_transport",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
@@ -368,6 +373,8 @@ export const EVENT_FIELDS = Object.freeze({
           Object.freeze({ name: "parked", type: "boolean", required: true, nullable: false }),
           Object.freeze({ name: "liveness", type: "string", required: true, nullable: false }),
           Object.freeze({ name: "inactive", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "waiting", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "expectWakeCount", type: "number", required: true, nullable: false }),
         ]) }) }),
   ]),
   "session_live": Object.freeze([
@@ -384,6 +391,8 @@ export const EVENT_FIELDS = Object.freeze({
     Object.freeze({ name: "parked", type: "boolean", required: true, nullable: false }),
     Object.freeze({ name: "liveness", type: "string", required: true, nullable: false }),
     Object.freeze({ name: "inactive", type: "boolean", required: true, nullable: false }),
+    Object.freeze({ name: "waiting", type: "boolean", required: true, nullable: false }),
+    Object.freeze({ name: "expectWakeCount", type: "number", required: true, nullable: false }),
     Object.freeze({ name: "reason", type: "string", required: false, nullable: false }),
   ]),
   "session_added": Object.freeze([
@@ -574,6 +583,20 @@ export const EVENT_FIELDS = Object.freeze({
     Object.freeze({ name: "widgetPlacement", type: "string", required: true, nullable: true }),
     Object.freeze({ name: "text", type: "string", required: true, nullable: true }),
   ]),
+  "bridge_request": Object.freeze([
+    Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "reqId", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "kind", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "command", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "reason", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "timeout", type: "integer", required: true, nullable: true }),
+    Object.freeze({ name: "toolCallId", type: "string", required: true, nullable: true }),
+  ]),
+  "bridge_resolved": Object.freeze([
+    Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "reqId", type: "string", required: true, nullable: false }),
+    Object.freeze({ name: "outcome", type: "string", required: true, nullable: false }),
+  ]),
   "ui_request": Object.freeze([
     Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
     Object.freeze({ name: "uiId", type: "string", required: true, nullable: false }),
@@ -624,6 +647,7 @@ export const ENDPOINT_FIELDS = Object.freeze({
       Object.freeze({ name: "webAssetsSkew", type: "boolean", required: true, nullable: false }),
       Object.freeze({ name: "liveSessions", type: "integer", required: true, nullable: false }),
       Object.freeze({ name: "parkedLive", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "waitingLive", type: "number", required: false, nullable: false }),
       Object.freeze({ name: "liveByLiveness", type: "object", required: true, nullable: false,
         fields: Object.freeze([
           Object.freeze({ name: "active", type: "integer", required: true, nullable: false }),
@@ -756,6 +780,8 @@ export const ENDPOINT_FIELDS = Object.freeze({
             Object.freeze({ name: "pid", type: "integer", required: false, nullable: true }),
             Object.freeze({ name: "parked", type: "boolean", required: false, nullable: false }),
             Object.freeze({ name: "liveness", type: "string", required: false, nullable: false }),
+            Object.freeze({ name: "waiting", type: "boolean", required: false, nullable: false }),
+            Object.freeze({ name: "expectWakeCount", type: "number", required: false, nullable: false }),
             Object.freeze({ name: "parentId", type: "string", required: false, nullable: false }),
             Object.freeze({ name: "handedOffTo", type: "string", required: false, nullable: false }),
             Object.freeze({ name: "lastStatus", type: "string", required: true, nullable: false }),
@@ -1097,6 +1123,16 @@ export const ENDPOINT_FIELDS = Object.freeze({
       Object.freeze({ name: "ok", type: "boolean", required: true, nullable: false }),
     ])
   }),
+  "session-bridge-answer": Object.freeze({
+    request: Object.freeze([
+      Object.freeze({ name: "confirmed", type: "boolean", required: false, nullable: false }),
+      Object.freeze({ name: "password", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "cancelled", type: "boolean", required: false, nullable: false }),
+    ]),
+    response: Object.freeze([
+      Object.freeze({ name: "ok", type: "boolean", required: true, nullable: false }),
+    ])
+  }),
 });
 
 /** 端点 id → `{method, path, auth}`（path 里的 `:name` 是占位符）。 */
@@ -1169,6 +1205,7 @@ export const ENDPOINTS = Object.freeze({
   "session-steering-mode": Object.freeze({ method: "POST", path: "/v1/sessions/:id/steering-mode", auth: "device" }),
   "session-follow-up-mode": Object.freeze({ method: "POST", path: "/v1/sessions/:id/follow-up-mode", auth: "device" }),
   "session-ui-answer": Object.freeze({ method: "POST", path: "/v1/sessions/:id/ui/:uiId", auth: "device" }),
+  "session-bridge-answer": Object.freeze({ method: "POST", path: "/v1/sessions/:id/bridge/:reqId", auth: "device" }),
   "session-queue-clear": Object.freeze({ method: "POST", path: "/v1/sessions/:id/queue/clear", auth: "device" }),
   "session-queue-get": Object.freeze({ method: "GET", path: "/v1/sessions/:id/queue", auth: "device" }),
   "session-queue-move": Object.freeze({ method: "POST", path: "/v1/sessions/:id/queue/move", auth: "device" }),

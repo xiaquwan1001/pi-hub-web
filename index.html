@@ -103,6 +103,8 @@
         <button id="btn-export" type="button" data-i18n="menu.exportShare"></button>
         <!-- 压缩前历史只读视图（GET /v1/sessions/:id/entries，含压缩前与被放弃分支）：原列表 ⋮ 移入。 -->
         <button id="btn-open-entries" type="button" data-i18n="entries.title"></button>
+        <!-- N6（rewind-any-point-r1）：回退到任意点位选择器（GET /entries → 确认 → /tree <entryId>）。 -->
+        <button id="btn-open-rewind-picker" type="button" data-i18n="rewind.menuOpenPicker"></button>
         <!-- 「收起全部过程」：思考块 + 工具卡一次性收成一行行标题，再次点是「展开全部过程」。
              文案由 processFoldLabel(folded) 给，状态落 localStorage（pihub.processFolded，按会话记）。 -->
         <!-- intent:I-4 -->
@@ -393,6 +395,10 @@
       <button id="btn-live-settings" type="button" data-i18n="settings.liveMenuAdjust"></button>
     </div>
 
+    <!-- 连接状态详情弹层（dual-client-align-r2 B-22，R-6）：点 #conn-dot 打开，panels.js#toggleConnDetail
+         用 openMenuAt 定位、net.js#renderConnDetail 逐行 textContent 写入（地址/掩码 token/最后错误/状态）。 -->
+    <div id="conn-detail" class="menu conn-detail" hidden></div>
+
     <!-- 子代理面板（r7 V2）：点徽标从 /v1/subagents?agents=1 现取，逐条显示 label / agent /
          状态 / 时长 / 工具次数 / 失败原因。旧服务端没有 agents 字段 ⇒ 「无法枚举」，不报错不空面板。 -->
     <div id="agent-panel" class="menu agent-panel" hidden>
@@ -442,6 +448,10 @@
           <input id="group-manage-new-name" type="text" data-i18n-attr="placeholder:drawer.groupNamePlaceholder" spellcheck="false" />
           <button class="btn primary" type="submit" data-i18n="drawer.groupCreate"></button>
         </form>
+        <p id="group-manage-error" class="error" role="alert" hidden></p>
+        <!-- N4（user-todo-20261220-r2）：新建分组时的目录多选区。只留容器：内部按钮由 group-dir-picker.js
+             动态生成（静态 <button> 会推高 A12 交互入口计数）。 -->
+        <div id="group-dir-picker" class="group-dir-picker" hidden></div>
         <div class="modal-actions">
           <button id="group-manage-close" class="btn" type="button" data-i18n="common.close"></button>
         </div>
@@ -523,6 +533,11 @@
           <p id="settings-cache" class="hint small"></p>
           <button id="btn-clear-cache" class="btn" type="button" data-i18n="settings.cacheClear"></button>
         </div>
+        <!-- 双端对齐（dual-client-align-r2 w1）：B-15 设置项注册表（发送模式默认/缓存开关+保留天数/未读清理/
+             隐藏工作区恢复）与 B-21 更新 off/interval 由 panels.js#renderSettingsExtras 填充；
+             B-16 插件总览三段只读由 panels.js#renderSettingsPlugins 填充（文案走 key，w0 落键）。 -->
+        <div id="settings-extra"></div>
+        <div id="settings-plugins" class="settings-group"></div>
         <!-- 更新（dispatch-r9 R3）：用户 2026-12-14「检查更新按钮放进设置里面」——从抽屉
              全局区搬进本弹层，id 与 panels.js 的接线（checkUpdate()）零变化。 -->
         <div class="settings-group">
@@ -627,6 +642,28 @@
         <div class="modal-actions">
           <button id="btn-entries-more" class="btn primary" type="button" data-i18n="entries.loadMore" hidden></button>
         </div>
+      </div>
+    </section>
+
+    <!-- N6（rewind-any-point-r1）：「回退到任意点位」选择器弹层（GET /entries → rewindPoints → 二次确认 →
+         POST /command {text:"/tree <entryId>"}）。列表/确认区由 rewind-picker.js 动态生成（textContent）。 -->
+    <section id="rewind-picker" class="modal" role="dialog" aria-modal="true" aria-labelledby="rewind-picker-title" hidden>
+      <div class="modal-card rewind-picker-card">
+        <div class="rewind-picker-head">
+          <div>
+            <h2 id="rewind-picker-title" data-i18n="rewind.pickerTitle"></h2>
+            <p id="rewind-picker-sub" class="hint small" data-i18n="rewind.pickerSubtitle"></p>
+          </div>
+          <button id="rewind-picker-close" class="btn" type="button" data-rewind-close="1" data-i18n="common.close"></button>
+        </div>
+        <label class="rewind-branches">
+          <input id="rewind-picker-branches" type="checkbox" />
+          <span data-i18n="rewind.pickerIncludeBranches"></span>
+        </label>
+        <p id="rewind-picker-error" class="error" hidden></p>
+        <p id="rewind-picker-empty" class="hint small" hidden></p>
+        <div id="rewind-picker-list" class="rewind-list" role="list" data-i18n-attr="aria-label:rewind.pickerAria"></div>
+        <div id="rewind-picker-confirm" class="rewind-confirm" hidden></div>
       </div>
     </section>
 

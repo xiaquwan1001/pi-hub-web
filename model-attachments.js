@@ -29,3 +29,29 @@ export function attachmentTapAction(att) {
   if (src) return ATTACHMENT_TAP_ACTIONS.OPEN_LOCAL;
   return ATTACHMENT_TAP_ACTIONS.EXPIRED;
 }
+
+// ---------- 附件配额预检（B-31 / R2-34，web 补；与安卓 Attachments.kt 同参同键）----------
+
+/** 一次最多 5 个附件、其中图片最多 4 张、文档单文件 ≤32 MB（同安卓 MAX_*）。 */
+export const MAX_ATTACHMENTS = 5;
+export const MAX_IMAGE_ATTACHMENTS = 4;
+export const MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024;
+
+/**
+ * 单条附件配额判定（纯函数，返回拒绝文案键；`null` = 可以收）：与安卓 `attachmentReject` 同参同序
+ * （先图片数、再文档体积、最后总件数）。边界 `size === 32*1024*1024` 放行；第 5 件拒。
+ * @param {number} imageCount 现有图片数
+ * @param {number} totalCount 现有总件数
+ * @param {boolean} isImage 本条是否图片
+ * @param {number} size 本条字节数
+ * @returns {"attach.reject.imageLimit"|"attach.reject.fileTooLarge"|"attach.reject.totalLimit"|null}
+ */
+export function attachmentQuota(imageCount, totalCount, isImage, size) {
+  const images = Number(imageCount) || 0;
+  const total = Number(totalCount) || 0;
+  const bytes = Number(size) || 0;
+  if (isImage === true && images >= MAX_IMAGE_ATTACHMENTS) return "attach.reject.imageLimit";
+  if (isImage !== true && bytes > MAX_ATTACHMENT_BYTES) return "attach.reject.fileTooLarge";
+  if (total >= MAX_ATTACHMENTS) return "attach.reject.totalLimit";
+  return null;
+}

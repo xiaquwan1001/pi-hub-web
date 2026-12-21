@@ -6,6 +6,7 @@ import { historyTsFloor } from "./model-view.js";
 import { createStream } from "./stream.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
+import { serverStatusView } from "./model-status-view.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
@@ -96,10 +97,43 @@ export async function refreshStats() {
 
 // ---------- 流式 ----------
 
+/** B-22 连接详情「最后错误」：showError 记下的最近一条错误横幅文案（不额外发请求）。 */
+let lastConnError = "";
+
 export function setConn(cls, title) {
   const dot = $("conn-dot");
   dot.className = `dot ${cls}`;
   dot.title = title;
+}
+
+/** B-22：连接状态详情视图（状态色由 #conn-dot 当前 class 推导；web 令牌走 HttpOnly Cookie，不暴露明文）。 */
+export function connStatusView() {
+  const cls = $("conn-dot")?.className ?? "dot off";
+  const checking = /\bbusy\b/.test(cls);
+  return serverStatusView({
+    serverOk: !checking && !/\boff\b/.test(cls),
+    checking,
+    error: lastConnError || null,
+    token: "",
+    baseUrl: typeof location !== "undefined" ? location.origin : "",
+  });
+}
+
+/** B-22：把连接状态详情写进 #conn-detail（textContent 逐行，不拼 HTML）。 */
+export function renderConnDetail(panel, view, statusLabel = "") {
+  panel.textContent = "";
+  const lines = [
+    t("net.detailStatus", { status: statusLabel || view.status }),
+    t("settings.originCurrent", { origin: view.baseUrl }),
+    view.token ? t("net.detailToken", { token: view.token }) : t("net.detailTokenNone"),
+    view.error ? t("net.detailError", { error: view.error }) : t("net.detailNoError"),
+  ];
+  for (const text of lines) {
+    const row = document.createElement("div");
+    row.className = "live-menu-empty";
+    row.textContent = text;
+    panel.append(row);
+  }
 }
 
 /** 关掉当前会话的 SSE 控制器（退避/判死定时器都在控制器里，close() 一起清）。 */
@@ -458,6 +492,7 @@ export function toast(message, durationMs = 3200) {
  * 横幅不自动消失（保留手动关闭 ✕），位置在顶栏下方，不遮输入框。
  */
 export function showError(message) {
+  lastConnError = String(message ?? "");
   $("error-banner-text").textContent = message;
   $("error-banner").hidden = false;
 }

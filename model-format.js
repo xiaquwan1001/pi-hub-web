@@ -1,4 +1,4 @@
-// 展示文案与数字口径（时长 / token / 上下文窗口 / 会话标题 / 工具卡状态与参数文本）。
+// 展示文案与数字口径（时长 / token / 上下文窗口 / 会话标题 / 工具卡状态与参数文本 / 用量行与用量统计字段表）。
 // 拆自 web/model.js（1635 行纯函数大杂烩）：这些函数只做「文案 + 数字格式」，无状态、无 DOM。
 // 文案走 `i18n.js` 键表（`modelFormat.*`）；数字/百分比/金额/时长小数位走 `locale-format.js`（按 locale 排版）。
 "use strict";
@@ -108,9 +108,10 @@ export function formatTokens(n) {
 
 /**
  * 底部用量脚注：同一条信息只出现一次，合成一行（W1-b）。
- * 宽屏 `上下文 16% · 160.0k/1.00M · 速率 100.3 tok/s · 缓存命中 98.2% · $1.235`；
+ * 宽屏 `上下文 16% · 160.0k/1M · 速率 100.3 tok/s · 缓存命中 98.2% · $1.235`；
  * 窄屏（<420px，CSS 切）只留 `16% · $1.23`。
  * 四舍五入口径对齐安卓（速率/命中率 1 位、M 两位、成本 3 位），字段名对齐「速率 / 缓存命中」。
+ * 窗口分母走 `formatContextWindow`（B-24/U11=A：窗口档位 `1M`，不是测量值 `1.00M`）。
  * 字段缺失就整段不画，不编数字；`tokensPerSecond`/`cacheHitRate` 为 null 一律跳过。
  */
 export function usageLines(stats, usage) {
@@ -122,7 +123,7 @@ export function usageLines(stats, usage) {
     parts.push(t("modelFormat.usageContext", { pct }));
     narrow.push(pct);
     if (Number.isFinite(ctx.tokens)) {
-      const window = Number.isFinite(ctx.contextWindow) ? `/${formatTokens(ctx.contextWindow)}` : "";
+      const window = Number.isFinite(ctx.contextWindow) ? `/${formatContextWindow(ctx.contextWindow)}` : "";
       parts.push(`${formatTokens(ctx.tokens)}${window}`);
     }
   } else if (usage?.totalTokens) {
@@ -155,6 +156,149 @@ export function usagePieLitCount(percent) {
   if (p < 75) return 2;
   if (p < 100) return 3;
   return 4;
+}
+
+/**
+ * 每轮用量行（W4/R4；B-24/U11=A 统一字段表）：`turn_end.usage` 的真实字段是
+ * `{input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost:{total}}`
+ * —— 不是 `inputTokens/outputTokens`（WEB-AUDIT P0-1）。
+ * 本轮 prompt = `input + cacheRead + cacheWrite`；缓存命中 = `cacheRead / prompt`；
+ * 速率 = `output / (durationMs/1000)`（`durationMs` 由 `pi-session.mjs` 的 `turn_end` 透传）；
+ * 成本取 `cost.total`（是对象，不是数字）。缺数据的段整段跳过，不编数字。
+ *
+ * 字段顺序固定（R4 用户口径）：`耗时 · 缓存命中 · 上下文 · 速率 · 费用`；
+ * 上下文只报 `216.2k/1M`（tokens/窗口），**不再算百分比，也不显示任何 stopReason**。
+ * @param {any} usage
+ * @param {{durationMs?:number|null, contextWindow?:number|null}} [opts]
+ * @returns {string} `3.7s · 缓存命中 99.9% · 本轮上下文 216.2k/1M · 速率 62.8 tok/s · $0.022` 或 `""`
+ */
+export function turnUsageText(usage, { durationMs = null, contextWindow = null } = {}) {
+  const parts = [];
+  const took = formatTurnSeconds(durationMs);
+  if (took) parts.push(took);
+  if (!usage || typeof usage !== "object") return parts.join(" · ");
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const prompt = num(usage.input) + num(usage.cacheRead) + num(usage.cacheWrite);
+  if (prompt > 0) {
+    parts.push(t("modelFormat.turnCacheHit", { hit: formatPercent(num(usage.cacheRead) / prompt, 1) }));
+    const win = formatContextWindow(contextWindow);
+    parts.push(t("modelFormat.turnContext", { tokens: `${formatTokens(prompt)}${win ? `/${win}` : ""}` }));
+  }
+  const output = num(usage.output);
+  const ms = Number(durationMs);
+  if (output > 0 && Number.isFinite(ms) && ms > 0) parts.push(t("modelFormat.usageRate", { rate: formatDecimal(output / (ms / 1000), 1) }));
+  const cost = typeof usage.cost === "number" ? usage.cost : num(usage.cost?.total);
+  if (cost > 0) parts.push(formatCost(cost, 3));
+  return parts.join(" · ");
+}
+
+/**
+ * 每轮用量行首的模型名：**只在模型变了时出现**（R4 用户口径：同一个模型别每轮重复一遍）。
+ * `previousModel` = 上一条已渲染轮次的模型（app.js 按 state.items 的顺序取），
+ * 相同或有空值就省略这个字段，而不是画一个占位。
+ */
+export function turnModelLabel(model, previousModel) {
+  const cur = String(model ?? "").trim();
+  if (!cur) return "";
+  return cur === String(previousModel ?? "").trim() ? "" : cur;
+}
+
+/**
+ * 每轮用量行的统一字段表（B-24/U11=A；跨端夹具 `turn-usage-line-*` 的期望形状）：
+ * `[{field, value}]`，顺序 `model → duration → cacheHit → context → speed → cost`，缺数据的字段不出现。
+ * 与 `turnUsageText` 同一套算式/四舍五入，只是不拼本地化标签（两端逐值对账用）。
+ * @param {{model?:any, usage?:any, durationMs?:number|null, contextWindow?:number|null}} [input]
+ * @returns {Array<{field:string, value:string}>}
+ */
+export function turnUsageLine(input = {}) {
+  const { model = null, usage = null, durationMs = null, contextWindow = null } = input ?? {};
+  const rows = [];
+  const push = (field, value) => {
+    if (value !== "" && value !== null && value !== undefined) rows.push({ field, value });
+  };
+  push("model", String(model ?? "").trim());
+  push("duration", formatTurnSeconds(durationMs));
+  if (usage && typeof usage === "object") {
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const prompt = num(usage.input) + num(usage.cacheRead) + num(usage.cacheWrite);
+    if (prompt > 0) {
+      push("cacheHit", formatPercent(num(usage.cacheRead) / prompt, 1));
+      const win = formatContextWindow(contextWindow);
+      push("context", `${formatTokens(prompt)}${win ? `/${win}` : ""}`);
+    }
+    const output = num(usage.output);
+    const ms = Number(durationMs);
+    if (output > 0 && Number.isFinite(ms) && ms > 0) push("speed", t("modelFormat.rateValue", { rate: formatDecimal(output / (ms / 1000), 1) }));
+    const cost = typeof usage.cost === "number" ? usage.cost : num(usage.cost?.total);
+    if (cost > 0) push("cost", formatCost(cost, 3));
+  }
+  return rows;
+}
+
+/**
+ * 顶栏 ⋯「用量统计」弹层的统一字段表（B-33/R-6；跨端夹具 `usage-stat-rows-*` 的期望形状）：
+ * `[{field, value}]`，顺序 `contextPercent → contextTokens → contextWindow → model → tokensInput →
+ * tokensCacheRead → tokensOutput → tokensTotal → messages → cost → speed → cacheHit`，缺失字段不出现。
+ * 数字口径与 B-24 同源（`formatTokens` / `formatContextWindow` / `formatPercent` / `formatCost`）。
+ * @param {any} stats `state.stats`（会话累计 `/v1/sessions/:id/stats`）
+ * @returns {Array<{field:string, value:string}>}
+ */
+export function usageStatRows(stats) {
+  const rows = [];
+  const push = (field, value) => rows.push({ field, value });
+  const ctx = stats?.contextUsage ?? null;
+  if (ctx && Number.isFinite(ctx.percent)) push("contextPercent", formatPercent(ctx.percent / 100, 0));
+  const ctxTokens = Number.isFinite(ctx?.tokens) ? ctx.tokens : stats?.tokens?.total;
+  if (Number.isFinite(ctxTokens)) push("contextTokens", formatTokens(ctxTokens));
+  if (Number.isFinite(ctx?.contextWindow)) push("contextWindow", formatContextWindow(ctx.contextWindow));
+  const model = String(stats?.model ?? "").trim();
+  if (model) push("model", model);
+  for (const [field, value] of [
+    ["tokensInput", stats?.tokens?.input],
+    ["tokensCacheRead", stats?.tokens?.cacheRead],
+    ["tokensOutput", stats?.tokens?.output],
+    ["tokensTotal", stats?.tokens?.total],
+  ]) {
+    if (Number.isFinite(value)) push(field, formatTokens(value));
+  }
+  if (Number.isFinite(stats?.totalMessages)) push("messages", String(stats.totalMessages));
+  const cost = Number(stats?.cost);
+  if (Number.isFinite(cost) && cost > 0) push("cost", formatCost(cost, 3));
+  const rate = Number(stats?.tokensPerSecond);
+  if (Number.isFinite(rate) && rate > 0) push("speed", t("modelFormat.rateValue", { rate: formatDecimal(rate, 1) }));
+  const hit = Number(stats?.cacheHitRate);
+  if (Number.isFinite(hit) && hit >= 0) push("cacheHit", formatPercent(hit, 1));
+  return rows;
+}
+
+/** 字段 → 弹层行标签键（`statsUsageRows` 把统一字段表映射成 [标签, 值]）。 */
+const USAGE_STAT_LABEL_KEY = {
+  contextPercent: "modelFormat.rowContextUsage",
+  contextTokens: "modelFormat.rowContextTokens",
+  contextWindow: "modelFormat.rowContextWindow",
+  model: "modelFormat.rowModel",
+  tokensInput: "modelFormat.rowTokensInput",
+  tokensCacheRead: "modelFormat.rowTokensCacheRead",
+  tokensOutput: "modelFormat.rowTokensOutput",
+  tokensTotal: "modelFormat.rowTokensTotal",
+  messages: "modelFormat.rowMessageCount",
+  cost: "modelFormat.rowCost",
+  speed: "modelFormat.rowRate",
+  cacheHit: "modelFormat.rowCacheHit",
+};
+
+/**
+ * 顶栏 ⋯「用量统计」弹层（W4）的行：
+ * `usageStatRows`（统一字段表）→ `[本地化标签, 值]`，渲染层只负责画。
+ * @returns {Array<[string, string]>} `[标签, 值]`
+ */
+export function statsUsageRows(stats) {
+  return usageStatRows(stats).map((row) => [t(USAGE_STAT_LABEL_KEY[row.field] ?? row.field), row.value]);
+}
+
+/** 用量统计的统一动作去向（B-33/R-6）：点每轮用量 = 打开统计弹层并定位本轮。 */
+export function usageActionTarget() {
+  return { open: "usage-dialog", focus: "current-turn" };
 }
 
 /** 参数文本：单键 `command` 直接给命令本体，其余按 JSON 缩进（bash 展开后第一眼就是命令）。 */

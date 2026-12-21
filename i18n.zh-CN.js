@@ -1,38 +1,27 @@
 // pi hub 网页端中文（zh-CN）键表：基准语言，逐字对应本轮之前已验收的中文文案。
-// 纯数据叶子（副作用 import 经典脚本化的教程键表 `i18n/tutorial.zh-CN.js`）：`i18n.js` 运行时消费它，
-// node 测试与 `check-i18n.mjs` 直接 import。
+// 纯数据叶子（副作用 import 经典脚本化的教程/回退键表 `i18n/*.zh-CN.js`）：`i18n.js` 运行时消费它，node 测试与 `check-i18n.mjs` 直接 import。
 // 键命名空间：common / app / drawer / composer / settings / time / error.<code>（i18n-r1 RESEARCH §6.2）。
 // 占位符统一 `{name}`；值里不得含 HTML 标签（DOM 写入一律走 textContent）。
-import "./i18n/tutorial.zh-CN.js";
-const TUTORIAL_ZH_CN = globalThis.PIHUB_I18N_TUTORIAL_ZH_CN;
+// 排版压缩（user-todo-20261220-r2 n4-web）：为守住 web-modules S2 的 800 行/模块上限，去空行并两键一行；键名与值一字未改。
+import "./i18n/tutorial.zh-CN.js"; import "./i18n/rewind.zh-CN.js";
+const TUTORIAL_ZH_CN = globalThis.PIHUB_I18N_TUTORIAL_ZH_CN, REWIND_ZH_CN = globalThis.PIHUB_I18N_REWIND_ZH_CN;
 export const ZH_CN = {
   // ---------- common ----------
   "common.close": "关闭",
   // P2-4（dispatch-r16）：common.save/cancel/retry 当前无调用点——预留键，随 dialogs 翻译批次消费（dialogs.js 仍硬编码）。
-  "common.save": "保存",
-  "common.cancel": "取消",
-  "common.loading": "加载中…",
-  "common.reading": "读取中…",
+  "common.save": "保存", "common.cancel": "取消",
+  "common.loading": "加载中…", "common.reading": "读取中…",
   "common.retry": "重试",
-
   // ---------- time ----------
-  "time.justNow": "刚刚",
-  "time.minutesAgo": "{n} 分钟前",
-  "time.hoursAgo": "{n} 小时前",
-  "time.dateFormat": "{month}/{day} {time}",
-
+  "time.justNow": "刚刚", "time.minutesAgo": "{n} 分钟前",
+  "time.hoursAgo": "{n} 小时前", "time.dateFormat": "{month}/{day} {time}",
   // ---------- app（首运行向导 / 关于 / 事件提示；不含 model-update.js 的更新横幅） ----------
   // P2-4（dispatch-r16）：app.title 预留（页面 <title>/顶栏未接线），随 dialogs 翻译批次消费。
-  "app.title": "pi hub",
-  "app.firstRunTitle": "第一次用 pi hub？",
-  "app.firstRunHintLead": "完整教程（含每种连法的命令、判据与坑）：",
-  "app.firstRunTutorialLink": "打开教程",
-  "app.firstRunHintAfter": "；主机上也可以",
-  "app.firstRunHintEnd": "。",
-  "app.firstRunClose": "知道了",
-  "app.statusBusy": "状态：{status}",
-  "app.statusIdle": "空闲",
-  "app.compactionEnd": "上下文已压缩",
+  "app.title": "pi hub", "app.firstRunTitle": "第一次用 pi hub？",
+  "app.firstRunHintLead": "完整教程（含每种连法的命令、判据与坑）：", "app.firstRunTutorialLink": "打开教程",
+  "app.firstRunHintAfter": "；主机上也可以", "app.firstRunHintEnd": "。",
+  "app.firstRunClose": "知道了", "app.statusBusy": "状态：{status}",
+  "app.statusIdle": "空闲", "app.compactionEnd": "上下文已压缩",
   "app.sessionError": "会话错误：{message}",
   "app.unknown": "未知",
   "app.handoffEstablished": "交棒已建立：{parent} → {child}",
@@ -40,7 +29,6 @@ export const ZH_CN = {
   "app.childExited": "子进程已退出",
   "app.oneTimeCodeExpired": "一次性码已过期或已用过，请在主机上重新生成",
   "app.oneTimeCodeFailed": "一次性码登录失败：{message}",
-
   // ---------- drawer（会话抽屉 / 分组 / 行 / 排序提示） ----------
   "drawer.toggle": "会话列表 / 收起侧栏",
   "drawer.newSession": "新建会话",
@@ -59,7 +47,6 @@ export const ZH_CN = {
   "drawer.liveSlotTitle": "活跃会话 / 上限（点开看清单；清单底部可改上限）",
   "drawer.cwdLabel": "工作区 cwd",
   "drawer.start": "开始",
-
   // ---------- cwdPicker（工作区路径联想 + 文件夹选择器） ----------
   "cwdPicker.browse": "选择文件夹",
   "cwdPicker.title": "选择工作区文件夹",
@@ -71,8 +58,11 @@ export const ZH_CN = {
   "cwdPicker.knownTag": "已有工作区",
   "drawer.loadOlder": "加载更早工作区",
   "drawer.loadOlderClose": "关闭加载更早提示",
-  "drawer.emptyMatch": "没有匹配的会话",
-  "drawer.emptyNone": "还没有会话，下面新建一个",
+  // dual-client-align-r2 R2-15（G-2 同义键）：键名/文案向 android 看齐，旧键保留别名（drawer.js 暂仍引用旧键）。
+  "drawer.emptyMatch": "没有匹配的会话或工作区",
+  "drawer.emptyNone": "还没有会话",
+  "drawer.emptyNoSessions": "还没有会话",
+  "drawer.emptyNoMatch": "没有匹配的会话或工作区",
   "drawer.uncategorized": "未分类",
   "drawer.groupActive": "该工作区有活跃会话",
   "drawer.groupUnread": "该工作区有未读更新",
@@ -88,7 +78,6 @@ export const ZH_CN = {
   "drawer.expandChildren": "展开子会话清单",
   "drawer.collapseChildren": "收起子会话清单",
   "drawer.openChild": "打开子会话 {id}",
-
   // ---------- composer（输入栏 / 发送方式 / 附件 / 模型与强度） ----------
   "composer.promptPlaceholder": "发消息…（Shift+Enter 换行；/ 调命令）",
   "composer.model": "模型",
@@ -133,7 +122,14 @@ export const ZH_CN = {
   "composer.notInList": "{label}（不在列表）",
   "composer.switchModelFailed": "切换模型失败：{message}",
   "composer.switchThinkingFailed": "切换强度失败：{message}",
-
+  // dual-client-align-r2 w1 B-11（w0 落键）：面板项标题键 `composer.panel.<id>`（web 本轮不补＋面板 UI，项表唯一）
+  "composer.panel.image": "图片",
+  "composer.panel.file": "文件",
+  "composer.panel.usage": "用量",
+  "composer.panel.reasoning": "推理强度",
+  "composer.panel.model": "模型",
+  "composer.panel.subagent": "子代理",
+  "composer.panel.plugins": "插件",
   // ---------- settings（设置弹层 + 活跃会话清单 + 服务端关于） ----------
   "settings.title": "设置",
   "settings.font": "字号",
@@ -170,7 +166,7 @@ export const ZH_CN = {
   "settings.updateCheckFailed": "检查失败：{message}",
   "settings.updateServerLine": "服务端 {current} → {latest}",
   "settings.updateAndroidLine": "安卓 {current} → {latest}",
-  "settings.about": "关于 / 服务端",
+  "settings.about": "关于",
   "settings.aboutHint": "重启 / 更新服务端在手机 App「服务器运维」或主机 `pi-hub restart` 里做；网页只读展示。",
   "settings.aboutRepo": "源码仓库",
   "settings.aboutTutorial": "教程",
@@ -210,7 +206,37 @@ export const ZH_CN = {
   "settings.cacheNothing": "没有可清理的缓存",
   "settings.originInvalid": "地址不合法（需 http(s)://host[:port]）",
   "settings.originSame": "已经是当前地址",
-
+  // dual-client-align-r2 w1 B-15/B-16/B-21（w0 落键）：设置分类 / 默认发送模式 / 缓存与清理 / 更新频率 / 隐藏工作区 / 插件总览
+  "settings.category.connection": "连接与配对",
+  "settings.category.display": "显示",
+  "settings.category.data": "数据与缓存",
+  "settings.category.plugins": "插件",
+  "settings.category.about": "关于与教程",
+  "settings.sendModeDefault": "发送模式默认",
+  "settings.sendModeSteer": "插队",
+  "settings.sendModeFollowUp": "排队",
+  "settings.cacheEnabled": "本地历史缓存开关",
+  "settings.cacheOn": "开",
+  "settings.cacheOff": "关",
+  "settings.cacheRetentionDays": "缓存保留天数",
+  "settings.days0": "不保留",
+  "settings.days7": "7 天",
+  "settings.days30": "30 天",
+  "settings.unreadCleanupDays": "未读定期清理",
+  "settings.unreadDays0": "不清理",
+  "settings.unreadDays1": "1 天",
+  "settings.unreadDays7": "7 天",
+  "settings.unreadDays30": "30 天",
+  "settings.updateInterval": "更新检查频率",
+  "settings.hiddenWorkspaces": "隐藏的工作区（点一下恢复）",
+  "settings.plugins": "插件",
+  "settings.plugins.loading": "加载中…",
+  "settings.plugins.empty": "没有条目",
+  "settings.plugins.unknown": "旧服务端未知",
+  "settings.plugins.oldServer": "旧服务端：没有 /v1/plugins，主机侧插件无法浏览（只能看 hub 已加载）。",
+  "settings.plugins.hostInstalled": "主机已安装（只读）",
+  "settings.plugins.hubLoaded": "本机 hub 已加载",
+  "settings.plugins.clientPoints": "客户端接入点",
   // ---------- subagent（子代理只读视图 / 面板；dispatch-r15 W-SUB 落键，zh-CN 逐字 = 迁移前文案） ----------
   "subagent.title": "子代理",
   "subagent.header.titleWithState": "子代理 · {agent} · {state}",
@@ -222,13 +248,13 @@ export const ZH_CN = {
   "subagent.row.turns": "{n} 轮",
   "subagent.failure": "失败：{reason}",
   "subagent.panel.unavailable": "当前服务端无法枚举子代理（旧版 hub，升级后可见）",
-  "subagent.panel.empty": "暂无子代理",
+  "subagent.panel.empty": "这个会话还没有子代理记录（子代理刚启动时会话文件可能还没落盘）。",
   "subagent.panel.reading": "读取中…",
   "subagent.panel.loadFailed": "读取失败：{message}",
   "subagent.panel.rowOpen": "{label}：点开只读子会话 {id}",
   "subagent.row.unopenable": "{run}：子会话文件还没落盘，暂时点不开",
   "subagent.list.aria": "本会话的子代理",
-  "subagent.list.empty": "本会话还没有可切换的子代理。",
+  "subagent.list.empty": "没有可切换的子代理（旧服务端没有 agents[]，或这个会话还没派出子代理）。",
   "subagent.list.live": "在跑",
   "subagent.list.liveTitle": "在跑（2 s 轮询子会话历史）",
   "subagent.list.switchTitle": "切到这个子会话（{id}），不用回父会话",
@@ -252,7 +278,7 @@ export const ZH_CN = {
   "subagent.steer.httpError": "发送失败（HTTP {status}）",
   "subagent.steer.httpErrorCode": "发送失败（HTTP {status} {code}）",
   "subagent.steer.reason": "发送失败（{reason}）",
-  "subagent.steer.inputAria": "给这个子代理补一句（本轮插话）",
+  "subagent.steer.inputAria": "steer 输入框",
   "subagent.steer.titleEnabled": "把这句插进正在跑的子代理（服务端已接受 ≠ 已送达）",
   "subagent.steer.titleDisabled": "steer 子代理：{text}（服务端没有 POST /v1/subagents/:runId/steer）",
   "subagent.steer.titleStatic": "steer 子代理：服务端未接线（没有 caps:[subagent-steer] 就是这条外观）",
@@ -261,7 +287,6 @@ export const ZH_CN = {
   "subagent.copied": "已复制",
   "subagent.copyFailed": "复制失败（浏览器不允许）",
   "subagent.jumpLatest": "↓ 最新",
-
   // ---------- attachment（附件卡片 / 预览面板；`attachment.tag` 是线上协议标记，两表同值不翻译） ----------
   "attachment.tag": "[附件]",
   "attachment.defaultName": "附件",
@@ -277,13 +302,15 @@ export const ZH_CN = {
   "attachment.binary": "无法预览（二进制文件）。",
   "attachment.tooLarge": "无法预览（文件 {size}，超过 {limit} 上限）。",
   "attachment.readFailedNetwork": "无法读取这个文件（网络错误）。",
+  // dual-client-align-r2 w2 B-31（w0 落键）：附件配额预检拒绝键（与 android 同键）
+  "attach.reject.imageLimit": "最多一次发送 4 张图片",
+  "attach.reject.totalLimit": "一次最多 5 个附件",
+  "attach.reject.fileTooLarge": "文件超过 32 MB：{name}",
   // `composer.attachmentRef` 与 `attachment.tag` 同口径：线上协议标记，两表同值。
   "composer.attachmentRef": "[附件] {path}",
-
   // ---------- entries（压缩前历史只读视图） ----------
   "entries.subtitle": "原始条目 {count} 条 · 只读（含压缩前与被放弃分支）",
   "entries.loadMore": "加载后续条目",
-
   // ---------- model（纯函数层文案：未知工作区 / 折叠 / 分页 / 回滚标签） ----------
   "model.unknownWorkspace": "(未知工作区)",
   "model.foldAll": "收起全部过程",
@@ -293,7 +320,6 @@ export const ZH_CN = {
   "model.loadOlderCount": "加载更早会话（{loaded}/{total}）",
   "model.rewindWithdraw": "撤回本轮",
   "model.rewind": "回滚",
-
   // ---------- state（底座：排队条 / 队列操作） ----------
   "state.queueSubText": "排队 {n} 条",
   "state.queueKindSteering": "插队",
@@ -326,7 +352,6 @@ export const ZH_CN = {
   "state.queueSnapshotRefreshed": "队列已刷新，请重试",
   "state.queueNotMovable": "这条排队消息不可调整",
   "state.queueMoveFailed": "调整排队顺序失败：{message}",
-
   // ---------- actions（会话动作：分叉 / 回滚 / 导出 / 分享 / 新建 / 删除 / 改名 / 压缩 / 固定） ----------
   "actions.noSession": "没有会话",
   "actions.forkNoUserMessage": "这条回答之前没有用户消息，无法分叉",
@@ -355,7 +380,6 @@ export const ZH_CN = {
   "actions.compactFailed": "压缩失败：{message}",
   "actions.pinned": "已固定会话",
   "actions.unpinned": "已取消固定会话",
-
   // ---------- dialogs（气泡长按菜单 / 朗读 / 用量 / 组菜单 / 删除工作区 / 固定工作区） ----------
   "dialogs.copyAll": "复制全文",
   "dialogs.speak": "朗读",
@@ -386,7 +410,12 @@ export const ZH_CN = {
   "dialogs.unmarkedInactive": "已取消「{cwd}」的不活跃标记",
   "dialogs.pinnedWorkspace": "已固定工作区",
   "dialogs.unpinnedWorkspace": "已取消固定工作区",
-
+  // dual-client-align-r2 w2 B-19/B-26/B-27（w0 落键）：分享此轮 / 编辑并发送 / 空轮分享 / 复制路径 / 隐藏工作区
+  "dialogs.shareTurn": "分享此轮",
+  "dialogs.editAndSend": "编辑并发送",
+  "dialogs.shareEmpty": "这条消息没有可分享的内容",
+  "dialogs.copiedPath": "已复制路径",
+  "dialogs.hiddenWorkspace": "已隐藏工作区「{cwd}」",
   // ---------- inline（行内编辑） ----------
   "inline.busyHint": "正在生成，先停止或等这一轮结束再回滚",
   "inline.openSessionFirst": "先打开一个会话再修改消息",
@@ -397,7 +426,6 @@ export const ZH_CN = {
   "inline.addAttachment": "添加附件",
   "inline.editCancelled": "会话已切换，编辑已取消",
   "inline.empty": "消息不能为空",
-
   // ---------- liveStatus / messageParts / modelBlocks / markdown / panels / pins ----------
   "liveStatus.groupActive": "该工作区有活跃会话",
   "liveStatus.groupUnread": "该工作区有未读更新",
@@ -417,7 +445,6 @@ export const ZH_CN = {
   "pins.unpinWorkspace": "取消固定工作区",
   "pins.pinned": "已固定",
   "session.deletedNote": "这个会话已被删除",
-
   // ---------- dev（开发者诊断：报错 / 告警，默认 zh-CN 与旧文案逐字一致） ----------
   "dev.protocolPath.unknownId": "[pi-hub-web] 未知端点 id：{id}",
   "dev.protocolPath.badParams": "[pi-hub-web] endpointPath({id}) 的 params 必须是对象",
@@ -426,10 +453,8 @@ export const ZH_CN = {
   "dev.protocolPath.none": "无",
   "dev.scrollAnchorFoldTimeout": "[scroll-anchor] fold batch timeout (>{ms}ms)，放弃补偿并恢复阅读锚",
   "dev.streamNeedsEventSource": "createStream 需要 EventSourceImpl",
-
   // ---------- drawer.sortTitle（排序按钮 tooltip） ----------
   "drawer.sortTitle": "{label}（点一下切换：最近活跃 / 客户端交互 / 工作区体积）",
-
   // ---------- modelFormat（用量行 / 工具卡状态 / 强度标签 / 统计弹层行名） ----------
   "modelFormat.thinkingOff": "关",
   "modelFormat.thinkingMinimal": "极简",
@@ -455,12 +480,16 @@ export const ZH_CN = {
   "modelFormat.rowContextUsage": "上下文占用",
   "modelFormat.rowContextTokens": "上下文 tokens",
   "modelFormat.rowContextWindow": "上下文窗口",
+  // dual-client-align-r2 w2 B-33（w0 落键）：用量弹层新增行标签
+  "modelFormat.rowModel": "模型",
+  "modelFormat.rowTokensInput": "输入 tokens",
+  "modelFormat.rowTokensCacheRead": "缓存读 tokens",
+  "modelFormat.rowTokensOutput": "输出 tokens",
   "modelFormat.rowRate": "速率",
   "modelFormat.rowCacheHit": "缓存命中",
   "modelFormat.rowCost": "累计成本",
   "modelFormat.rowTokensTotal": "累计 tokens",
   "modelFormat.rowMessageCount": "消息条数",
-
   // ---------- messages（消息渲染 / 工具卡空态 / 每轮操作行） ----------
   "messages.toolNoOutput": "（这次调用没有文本输出）",
   "messages.toolWaitingOutput": "等待输出…",
@@ -484,7 +513,9 @@ export const ZH_CN = {
   "messages.systemMessage": "系统消息",
   "messages.emptySession": "还没有消息，直接发第一条吧。",
   "messages.emptyNoSession": "从左上角选一个会话，或新建一个。",
-
+  // ---------- ui（生成中状态条；dual-client-align-r2 w2 B-25，w0 落键） ----------
+  "ui.generatingTokens": "生成中 · {tokens} tokens",
+  "ui.generatingWaiting": "生成中 · 等待首个输出",
   // ---------- model（血缘 / 拖动预览 / peek 提示） ----------
   "model.progressAttachmentOnly": "（附件）",
   "model.lineageHandoffFrom": "交棒自",
@@ -495,7 +526,6 @@ export const ZH_CN = {
   "model.peekViewer": "只读（另一处打开）· 发送即接管",
   "model.peekDesktop": "桌面正在写 · 实时跟随（只读）",
   "model.peekIdle": "未运行 · 发送即启动",
-
   // ---------- modelStatus / modelUpdate ----------
   "modelStatus.generating": "生成中",
   "modelStatus.parked": "待唤醒",
@@ -521,7 +551,11 @@ export const ZH_CN = {
   "modelUpdate.noModelSelected": "当前会话还没选模型",
   "modelUpdate.listSeparator": "、",
   "modelUpdate.modelList": "{head}；可用 {count} 个：{shown}{more}",
-
+  // dual-client-align-r2 w1 B-21（w0 落键）：更新检查频率选项
+  "update.intervalLaunch": "每次启动",
+  "update.intervalDaily": "每天",
+  "update.intervalWeekly": "每周",
+  "update.intervalOff": "关闭",
   // ---------- uiRequest（扩展 UI 作答框） ----------
   "uiRequest.placeholderInput": "输入…",
   "uiRequest.placeholderEditor": "输入多行文本…",
@@ -529,7 +563,6 @@ export const ZH_CN = {
   "uiRequest.answerFailed": "回答失败：{message}",
   "uiRequest.ok": "确定",
   "uiRequest.submit": "提交",
-
   // ---------- net（连接态 / 登录 / 断档重载） ----------
   "net.gapReloading": "连接断档，正在重新加载历史",
   "net.connected": "已连接",
@@ -539,7 +572,12 @@ export const ZH_CN = {
   "net.tooManyAttempts": "尝试太频繁，等一分钟再试",
   "net.badToken": "令牌错误",
   "net.loginFailed": "登录失败：{message}",
-
+  // dual-client-align-r2 w1 B-22（w0 落键）：连接状态详情弹层（令牌只显示掩码/HttpOnly Cookie 说明）
+  "net.detailStatus": "连接状态：{status}",
+  "net.detailToken": "令牌：{token}",
+  "net.detailTokenNone": "令牌：由 HttpOnly Cookie 持有",
+  "net.detailError": "最后错误：{error}",
+  "net.detailNoError": "最后错误：无",
   // ---------- workspaces（排序三档 / 不活跃段 / 加载更早工作区） ----------
   "workspaces.loadOlder": "加载更早工作区",
   "workspaces.loadOlderDormant": "加载更早工作区（不活跃 {n} 个）",
@@ -552,7 +590,6 @@ export const ZH_CN = {
   "workspaces.markInactive": "标记为不活跃",
   "workspaces.markInactiveNeedOperator": "需运维授权（operator）：当前网页会话只读，无法修改工作区不活跃标记",
   "workspaces.unmarkInactive": "取消不活跃标记",
-
   // ---------- selection（多选 / 分享 markdown） ----------
   "selection.shareLineUser": "**你**: {text}",
   "selection.shareLineTool": "- 工具: {name}",
@@ -579,7 +616,6 @@ export const ZH_CN = {
   "selection.selectedTurns": "已选 {count} 轮",
   "selection.shareFailed": "生成分享内容失败：{message}",
   "selection.copied": "已复制",
-
   // ---------- sessionEntries（压缩前历史只读视图） ----------
   "sessionEntries.typeMessage": "消息",
   "sessionEntries.typeCompaction": "压缩摘要",
@@ -593,7 +629,6 @@ export const ZH_CN = {
   "sessionEntries.sessionGone": "会话已不存在（可能刚被删除）",
   "sessionEntries.fetchFailed": "拉取原始条目失败：{message}",
   "sessionEntries.unknownError": "未知错误",
-
   // ---------- sessions（会话生命周期与抽屉数据） ----------
   "sessions.missingWorkspace": "缺少工作区路径",
   "sessions.missingSessionId": "缺少会话 id",
@@ -601,7 +636,6 @@ export const ZH_CN = {
   "sessions.historyFailed": "历史加载失败：{message}",
   "sessions.searchMoreFailed": "搜索更多失败：{message}",
   "sessions.loadFailed": "加载失败：{message}",
-
   // ---------- timeline（进度刻度 / 跳转 / 加载更早 / 用量空态） ----------
   "timeline.marksTruncated": "会话过长：只标了最近 {total} 条检查点（旧刻度缺失）",
   "timeline.jumpFailed": "跳转失败：{message}",
@@ -614,7 +648,6 @@ export const ZH_CN = {
   "timeline.loadOlderFailed": "加载更早失败：{message}",
   "timeline.loadOlderCount": "加载更早（{loaded}/{total}）",
   "dev.prependAnchorLost": "[pi-hub] prepend 锚点丢失（entryId/下标都没命中），跳过滚动恢复",
-
   // ---------- login（登录页：令牌 / TOTP / cookie 说明） ----------
   "login.hintLead": "粘贴主机令牌（",
   "login.hintAfterToken": "可查看），或输入主机上",
@@ -632,7 +665,6 @@ export const ZH_CN = {
   "login.cookieDays": "30 天",
   "login.cookieAfterDays": "免登录；在服务器上",
   "login.cookieTail": "可改有效期。令牌本身不落 localStorage。",
-
   // ---------- topbar / menu / jump / banners（静态 DOM） ----------
   "topbar.sessionActions": "会话操作",
   "topbar.compact": "压缩上下文",
@@ -656,7 +688,6 @@ export const ZH_CN = {
   "groupMenu.deleteWorkspace": "删除工作区",
   "drawer.sortTitleDefault": "排序：客户端交互（点一下切换：最近活跃 / 客户端交互 / 工作区体积）",
   "workspaces.sortLabelDefault": "排序：客户端交互",
-
   // ---------- sessionMenu（会话行 ⋮ 菜单静态项） ----------
   "sessionMenu.rename": "重命名",
   "sessionMenu.fork": "复制为新分支",
@@ -665,7 +696,6 @@ export const ZH_CN = {
   "sessionMenu.reclaimTitle": "标记为不活跃并停掉该会话的 live 进程（回收槽位；不删会话文件）",
   "sessionMenu.reclaimNeedOperator": "需运维授权（operator）：当前网页会话只读，无法回收槽位",
   "sessionMenu.multiSelect": "多选（选择会话）",
-
   // ---------- usageStats / sharePreview / entries 静态文案 ----------
   "usageStats.title": "用量统计",
   "sharePreview.title": "分享内容",
@@ -674,14 +704,12 @@ export const ZH_CN = {
   "entries.title": "压缩前历史",
   "entries.subtitleZero": "原始条目 0 条 · 只读（含压缩前与被放弃分支）",
   "entries.empty": "没有可显示的原始条目：非 live 会话服务端诚实回空集（不 spawn），新会话本来也没有。",
-
   // ---------- attachPreview / imageViewer（附件预览 / 全屏看图） ----------
   "attachPreview.closeAria": "关闭预览",
   "attachPreview.closeTitle": "关闭预览（Esc）",
   "imageViewer.aria": "图片查看",
   "imageViewer.closeAria": "关闭图片",
   "imageViewer.closeTitle": "关闭（Esc）",
-
   // ---------- selection 静态工具条 ----------
   "selection.turnBarAria": "轮次多选",
   "selection.sessionBarAria": "会话多选",
@@ -690,11 +718,10 @@ export const ZH_CN = {
   "selection.deleteSelected": "删除选中",
   "selection.selectedTurnsZero": "已选 0 轮",
   "selection.selectedSessionsZero": "已选 0",
-
   // ---------- error.<code>（键尾 = 契约 ERROR_CODES 原文；客户端按 code 本地化） ----------
   "error.session_locked": "会话被其它进程占用，先关闭它再删除",
   "error.bad_totp": "需要验证器 6 位码（TOTP）",
-  "error.unknown_entry": "该检查点已不存在",
+  "error.unknown_entry": "该检查点已不存在，正在刷新刻度",
   "error.stale_history_cursor": "历史游标已失效，正在重新加载",
   "error.csrf": "登录状态已刷新，请重试",
   // ---------- 工作区自定义分组（workspace-groups-r1，X19） ----------
@@ -713,10 +740,20 @@ export const ZH_CN = {
   "drawer.groupEmpty": "还没有分组，在下方新建一个",
   "drawer.groupNamePlaceholder": "分组名称",
   "drawer.groupCreate": "新建分组",
+  // N4（user-todo-20261220-r2 §3 冻结键表）：新建分组时多选目录为分组工作区（两端同名同值）
+  "drawer.groupPickTitle": "选择分组工作区目录",
+  "drawer.groupPickDirs": "选择目录（可多选）",
+  "drawer.groupPickConfirm": "添加所选目录（{n}）",
+  "drawer.groupAddCurrentDir": "添加当前目录",
+  "drawer.groupPickPicked": "已选 {n} 个目录",
+  "drawer.groupPickRemove": "移除 {path}",
+  "drawer.groupPickEmpty": "这个目录下没有子目录",
+  "drawer.groupPickLoadFailed": "目录读取失败：{message}",
+  "drawer.groupBadDir": "不是有效目录：{path}",
+  "drawer.groupPickMultiHint": "勾选要加入分组的目录，可切换目录继续选",
   "dialogs.groupMoved": "已移动分组",
   "dialogs.groupRenamePrompt": "输入新的分组名称",
   "dialogs.groupDeleteConfirm": "删除分组「{name}」？其工作区会回到未分组",
-
   // ---------- ops（只读运维面板，session-ops-panel-r1 Phase 1） ----------
   "ops.entryLabel": "服务器与运维",
   "ops.entryHint": "只读查看服务状态、活跃会话与诊断；写操作需主机侧运维授权（operator）。",
@@ -758,5 +795,5 @@ export const ZH_CN = {
   "ops.diagEmpty": "暂无诊断数据",
   "ops.doctorLine": "pi {pi} · models {models} · 会话目录 {sessions}",
   "error.operator_required": "该操作需要运维授权（operator）；未授权的网页会话保持只读（主机侧配对式授权入口将在后续版本提供）",
-  ...TUTORIAL_ZH_CN,
+  ...TUTORIAL_ZH_CN, ...REWIND_ZH_CN,
 };

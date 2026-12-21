@@ -111,12 +111,48 @@ function nextGroupId(groups) {
   return `g${n}`;
 }
 
-/** 新建分组（空名忽略；追加到末尾）。 */
-export function createWorkspaceGroup(groups, name) {
+/**
+ * 原始路径数组 → 归一去重且保序（选择顺序）；非数组/坏值/空串丢弃（N4 新建分组带目录）。
+ * 不校验目录是否存在（存在性由调用方查 `/v1/workspace?path=`），这里只做纯字符串归一。
+ */
+function normalizeSelectedPaths(rawPaths) {
+  const seen = new Set();
+  const out = [];
+  for (const item of Array.isArray(rawPaths) ? rawPaths : []) {
+    const path = normalizeWorkspacePath(item);
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    out.push(path);
+  }
+  return out;
+}
+
+/**
+ * 新建分组（空名忽略；追加到末尾）。
+ * N4（user-todo-20261220-r2）：第三参 = 要并入新组的目录（归一去重、保选择顺序）；
+ * 这些路径若原属别组 → 从旧组剥除（「一个工作区至多属一组」不变量，口径同 moveWorkspaceToGroup）。
+ */
+export function createWorkspaceGroupWithPaths(groups, name, rawPaths = []) {
   const base = normalizeWorkspaceGroups(groups);
   const clean = cleanName(name);
   if (!clean) return base;
-  return [...base, { id: nextGroupId(base), name: clean, paths: [] }];
+  const paths = normalizeSelectedPaths(rawPaths);
+  const stripped = base.map((g) => ({ id: g.id, name: g.name, paths: g.paths.filter((p) => !paths.includes(p)) }));
+  return [...stripped, { id: nextGroupId(base), name: clean, paths }];
+}
+
+/** 新建空分组（旧签名：等价于 [createWorkspaceGroupWithPaths] 第三参为空）。 */
+export function createWorkspaceGroup(groups, name) {
+  return createWorkspaceGroupWithPaths(groups, name, []);
+}
+
+/**
+ * 新建成功后应切到的分组 tab id（PLAN D-N4-1：新组永远追加在末尾，切过去让用户立刻看到它的工作区）。
+ * 空表 / 坏值 → ALL_GROUP_TAB。
+ */
+export function nextActiveGroupTabAfterCreate(groups) {
+  const base = normalizeWorkspaceGroups(groups);
+  return base.length ? base[base.length - 1].id : ALL_GROUP_TAB;
 }
 
 /** 重命名分组（空名 / 不存在不改表）。 */

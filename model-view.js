@@ -3,6 +3,7 @@
 "use strict";
 
 import { endpointPath } from "./protocol-path.js";
+import { formatTokens } from "./model-format.js";
 import { t } from "./i18n.js";
 
 /**
@@ -592,21 +593,104 @@ export function normalizeOrigin(value) {
 }
 
 /**
- * 朗读用的纯文本：去掉代码围栏/行内代码反引号、标题井号、强调符号与链接语法，保留可读正文。
- * 与安卓 `Tts.kt` 同口径（保留代码内容，只去标记），避免语音把 `**` `[]()` 念出来。
+ * 朗读用的纯文本归一口径（B-12；R-2 canonical = 安卓 `Tts.kt:154 ttsPlainText`）：
+ * 去代码围栏（含 language 标签）与行内代码反引号、**删除图片**、保留链接文字、去标题井号、
+ * 去强调/删除线符号（`**`/`__`/`~~`/`*`）、去无序/有序列表标记与引用符、**表格分隔行删掉 + 竖线转 `，`**、
+ * 折叠 3+ 连续空行为一个空行，最后 trim。保留代码内容，只去标记。
  */
 export function speechText(markdown) {
   return String(markdown ?? "")
-    .replace(/```[^\n]*\n?([\s\S]*?)```/g, "$1")
+    .replace(/```[A-Za-z0-9_+-]*\n?/g, "")
     .replace(/`([^`]*)`/g, "$1")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/(\*\*|__)(.*?)\1/g, "$2")
-    .replace(/(\*|_)(.*?)\1/g, "$2")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\*\*|__|~~|\*/g, "")
     .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+[.)]\s+/gm, "")
     .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*\|?[-:| ]{3,}\|?\s*$/gm, "")
+    .replace(/\|/g, "，")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+// ---------- 生成中状态文案（B-25，R-6 web 补；对齐安卓 Ui.kt#generatingLabel）----------
+
+/**
+ * 生成中那一行的文案键（含 0 不画 0；安卓同口径）：
+ * `totalTokens` 为正 ⇒ `ui.generatingTokens`（`tokens` = `formatTokens(n)`）；0/null/坏值 ⇒ `ui.generatingWaiting`。
+ * 返回 `{key, tokens?}` 而不是本地化串：两端夹具按 key 对账，渲染层自己 `t(key, {tokens})`。
+ * @param {any} totalTokens
+ * @returns {{key:string, tokens?:string}}
+ */
+export function generatingLabel(totalTokens) {
+  const n = Number(totalTokens);
+  if (Number.isFinite(n) && n > 0) return { key: "ui.generatingTokens", tokens: formatTokens(n) };
+  return { key: "ui.generatingWaiting" };
+}
+
+// ---------- 消息长按菜单项表（B-27，U13=A；对齐安卓 MessageMenu.kt 同序）----------
+
+/**
+ * 消息菜单的唯一有序动作表（跨端夹具 `message-menu-*`）：
+ * 顺序 `copy → speak → rewind → fork → usage → share → editAndSend → selectTurn`；按 role/能力裁剪：
+ * copy 需 hasText；speak 仅 assistant 且 hasText；rewind 对 assistant/user 均出；fork/usage/share/selectTurn
+ * 按 canFork/hasUsage/canShare/canSelectTurn；editAndSend 仅 user 且 canEditResend。
+ * 纯函数（无 DOM）；渲染层（msg-menu.js）只按返回的 act 列表映射文案与执行。
+ * @param {{role?:string, hasText?:boolean, hasUsage?:boolean, canFork?:boolean, canShare?:boolean,
+ *          canEditResend?:boolean, canSelectTurn?:boolean}} [item]
+ * @returns {string[]}
+ */
+export function messageMenuActions(item = {}) {
+  const role = item?.role === "user" ? "user" : item?.role === "assistant" ? "assistant" : String(item?.role ?? "");
+  const hasText = item?.hasText === true;
+  const out = [];
+  if (hasText) out.push("copy");
+  if (hasText && role === "assistant") out.push("speak");
+  if (role === "assistant" || role === "user") out.push("rewind");
+  if (item?.canFork === true) out.push("fork");
+  if (item?.hasUsage === true) out.push("usage");
+  if (item?.canShare === true) out.push("share");
+  if (role === "user" && item?.canEditResend === true) out.push("editAndSend");
+  if (item?.canSelectTurn === true) out.push("selectTurn");
+  return out;
+}
+
+// ---------- 用户气泡折叠（B-28，U4=A web 补；对齐安卓 collapsedUserKeys）----------
+
+/**
+ * 用户气泡该不该以折叠态渲染（1 行 + `…`）：长文本 且 非多选态 且 该 key 在折叠表里。
+ * 多选态一律不折叠（单击留给选中语义）；短文本折叠没有意义 ⇒ 恒不折。
+ * @param {string} key 气泡身份（web：`item.key` / `item.entryId`）
+ * @param {Iterable<string>|string[]} collapsed 已折叠的 key 集合
+ * @param {boolean} [multiselect] 是否处于多选态
+ * @param {boolean} [longText] 是否长文本
+ * @returns {boolean}
+ */
+export function userBubbleCollapsed(key, collapsed = [], multiselect = false, longText = true) {
+  if (multiselect === true || longText !== true) return false;
+  const id = String(key ?? "");
+  if (!id) return false;
+  if (collapsed instanceof Set) return collapsed.has(id);
+  return Array.isArray(collapsed) ? collapsed.includes(id) : false;
+}
+
+// ---------- 触控下限常量（B-34，U7=A web CSS ≥40px；与安卓 TouchTargets.kt 同值）----------
+
+/** 触控目标最小边长：web CSS ≥ 40px；安卓 `TOUCH_TARGET_MIN_DP` 同值 40。 */
+export const TOUCH_TARGET_MIN_PX = 40;
+/** 双端同值常量口径（夹具 `touch-target-*` 输出 `{minPx, minDp}`）。 */
+export const TOUCH_TARGET_MIN_DP = 40;
+
+/**
+ * 触控下限查询（B-34）：已知面（quickkey / turn-actions）返回同一对常量，其它面也给最小下限。
+ * `web/style.css` 把 `.turn-actions button` / `.msg-tools button` 撑到 ≥40px 与这里同口径。
+ * @param {string} [surface]
+ * @returns {{minPx:number, minDp:number}}
+ */
+export function touchTargetMin(surface = "") {
+  return { minPx: TOUCH_TARGET_MIN_PX, minDp: TOUCH_TARGET_MIN_DP };
 }
 
 // ---------- 抽屉搜索框「一键清空」按钮（search-clear-r1）----------

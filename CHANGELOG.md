@@ -4,6 +4,17 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.69.0 — 2026-12-21（N6 任意点位回退 + N4 分组多选目录 + N5 动作 icon 化 + 用量饼图 + 双端对齐 w1/w2/w0；契约锁 1.13.0）
+
+> 契约锁同步 `pi-hub-protocol@1.13.0`（sudo-bridge Lane2 additive + session-entries summary 文案）；web 未消费 bridge 事件/端点（Lane3 另做）；`dist/` 已重建。
+
+- **N6 回退到任意点位（rewind-any-point-r1 web-rewind-any）**：新增纯模块 `rewind-points.js`（`rewindPoints`/`rewindConfirmPlan`/`rewindCommandText`，分类 user/system/assistant/interrupted/toolResult/customMessage，landing before/at，旧分支开关，dangling_tool_call warning，过滤记账/role=system）与 `rewind-picker.js`（`#rewind-picker` 弹层、当前 leaf/warning/旧分支、二次确认、复用 `rewindSessionAt` → 同会话 `/tree <entryId>`，不 fork）；入口为 ⋯ 菜单 `#btn-open-rewind-picker` 与 assistant/中断条右键/长按「回退到此处」直达；i18n 片段 `i18n/rewind.{zh-CN,en}.js` 冻结 35 键双端同值；旧行内编辑/显式分叉语义不变。
+- **N4 新建分组直接多选目录添加分组工作区（user-todo-20261220-r2 n4-web）**：新增 `group-dialog.js`/`group-dir-picker.js`，建组弹层内嵌目录浏览器（多选累积/添加当前目录/移除/校验 `validateGroupDirs` 后写 `prefs.workspaces` 并切新组 tab）；i18n 12 键双端同值。
+- **N5 每轮动作 icon 化 + 用户气泡按钮（n5-web）**：新增 `message-icons.js`（`TURN_ACTION_ICONS` 5 键同序 + `USER_TOOL_ICONS`），assistant 动作与用户气泡 ✎/回滚均用内联 SVG + aria-label（保留 ≥40px）；朗读/停止态与回滚 aria 口径；共享语义与 android 对齐（X24/X50）。
+- **用量顶栏四等份饼图（usage-pie-r1）**：`#act-usage` 以 25/50/75/100% 基线点亮 4 扇区内联 SVG（`usagePieLitCount` 纯函数 + 正/阴控）。
+- **双端对齐 w1/w2/w0（dual-client-align-r2）**：模型层拆出 `model-*.js` 叶子（actions/composer-panel/drafts/filelinks/firstrun/live/menu/plugins/search/settings/speech/status-view）+ 意图 B-10..B-23 行为与 i18n 60 新键对齐；`messages.js=799`、`i18n.zh-CN.js=799`、`i18n.en.js=800` 行额内。
+- **测试/门**：`web-rewind` 120（+17 阴控）、`web-ui` 908（+1161 selftest）、`web-model` 656（+714）、`web-render` 197（含 RW1–RW5 真 DOM）、`web-workspace-groups` 47；`web-modules`/`check-i18n --web --strict-zero`/`--shared`/`build-web --check` 全绿。
+
 ## v0.68.1 — 2026-12-20（web 上翻靠近顶部加载更早不再抽搐/卡顿；契约锁 1.12.1）
 
 > 契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.12.1`；`dist/` 已重建。

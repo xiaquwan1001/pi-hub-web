@@ -1,19 +1,35 @@
 // 面板与外围：设置面、存活上限、更新提示、首次运行向导、子代理面板、主题与字号。
 
 import { $, state, store, STORE_KEYS } from "./state.js";
-import { api, toast } from "./net.js";
+import { api, connStatusView, renderConnDetail, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { closeOpsPanel, loadOpsPanel, markOpsOperatorDenied, openOpsPanel, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
 import { applySession, loadSessions, openSession, postSessionInactive } from "./sessions.js";
 import { renderDrawer } from "./drawer.js";
 import { renderAttachments, renderSendMode } from "./composer.js";
+import { firstRunGuide, firstRunGuideView } from "./model-firstrun.js";
+import { liveSlotView, maxLiveSourceLabel } from "./model-live.js";
+import { pluginsInfoFromApi, pluginsSectionItems, pluginsView } from "./model-plugins.js";
+import {
+  FONT_LABEL_KEYS,
+  LOCALE_LABEL_KEYS,
+  SETTINGS_STORE_KEYS,
+  THEME_LABEL_KEYS,
+  formatBytes,
+  localizedChoices,
+  normalizeUpdateInterval,
+  settingsChoiceRows,
+  updateIntervalMs,
+  updateOff,
+} from "./model-settings.js";
+import { pruneReadAt } from "./model-status.js";
+import { parsePathList, serializePathList } from "./workspaces.js";
+import { updateDecision } from "./model-update.js";
 import { applyI18nDom, LOCALE_MODES, normalizeLocaleMode, setLocale, t, tError } from "./i18n.js";
-// 子代理只读会话页（lane W）：panels 只负责「这一行能不能点」，打开/轮询/关闭都是 subagent.js 的事。
-// 方向只能是 panels → subagent（单向）：反过来就是环。
+// 子代理只读页（lane W）：panels 只判断这一行能不能点，打开/轮询/关闭在 subagent.js（单向防环）。
 import { closeChildSession, openChildSession, syncChildSession } from "./subagent.js";
 import {
-  firstRunGuide,
   FONT_SCALE_CHOICES,
   fontScaleZoom,
   formatUptime,
@@ -23,7 +39,6 @@ import {
   normalizeOrigin,
   normalizeTheme,
   releaseView,
-  shouldAutoCheckUpdate,
   SUBAGENT_FAILURE_STATE,
   subagentBadgeText,
   subagentPanelView,
@@ -36,17 +51,15 @@ import {
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let anchoredMenu, closeAnchoredMenu, openMenuAt;
 
-/** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
+/** app.js 装配注入上层模块函数（boot() 之前一定调用过）。 */
 export function link(deps) {
   ({ anchoredMenu, closeAnchoredMenu, openMenuAt } = deps);
 }
 
 export async function loadThinking(id) {
-  // 必须先问 /state：`GET /v1/sessions/:id/thinking` 走 requireLive ⇒ 非 live 会话会被**spawn** 出来，
-  // 只为读一个档位列表就起一个 pi 子进程（占 MAX_LIVE 槽、抢会话锁），绝不划算。所以保持串行。
+  // 必须先问 /state：/thinking 走 requireLive 会 spawn 非 live 会话（为读档位起进程不划算），保持串行。
   const info = await api(endpointPath("session-state", { id })).catch(() => null);
-  // 非 live 会话不会收到 SSE `ready` 帧（那一帧只在 spawn 时发），模型/工作区展示
-  // 只能靠这里补：不补就留在「模型…」占位（R5 实测）。已打开的会话幂等。
+  // 非 live 会话不会收到 SSE ready 帧，模型/工作区展示靠这里补（已打开会话幂等）。
   if (info?.state) applySession(info.state);
   const live = info?.live === true;
   const data = live ? await api(endpointPath("session-thinking-get", { id })) : await api(endpointPath("thinking-defaults"));
@@ -109,13 +122,6 @@ function historyCacheStats() {
   return { count, bytes };
 }
 
-function formatBytes(bytes) {
-  const v = Number(bytes) || 0;
-  if (v >= 1024 * 1024) return `${(v / (1024 * 1024)).toFixed(1)} MB`;
-  if (v >= 1024) return `${(v / 1024).toFixed(0)} KB`;
-  return `${v} B`;
-}
-
 function buildChips(container, choices, current, onPick) {
   container.textContent = "";
   for (const [value, label] of choices) {
@@ -130,43 +136,76 @@ function buildChips(container, choices, current, onPick) {
   }
 }
 
-const FONT_LABEL_KEYS = { small: "settings.fontSmall", normal: "settings.fontNormal", large: "settings.fontLarge", xlarge: "settings.fontXLarge", xxlarge: "settings.fontXXLarge" };
-const THEME_LABEL_KEYS = { auto: "settings.themeAuto", light: "settings.themeLight", dark: "settings.themeDark" };
-const LOCALE_LABEL_KEYS = { follow: "settings.localeFollow", "zh-CN": "settings.localeZhCn", en: "settings.localeEn" };
+/** 设置面可选组容器（B-15/B-21）：标签 + chip-row（buildChips 的 click 监听已存在，不新增入口计数）。 */
+function settingsGroup(host, labelKey) {
+  const group = document.createElement("div"); group.className = "settings-group";
+  const label = document.createElement("div"); label.className = "settings-label"; label.textContent = t(labelKey);
+  const body = document.createElement("div"); body.className = "chip-row"; body.setAttribute("role", "group"); body.setAttribute("aria-label", label.textContent);
+  group.append(label, body); host.append(group);
+  return body;
+}
 
-function localizedChoices(pairs, labelKeys) {
-  return pairs.map(([value]) => [value, t(labelKeys[value] ?? value)]);
+/** B-15（U9 逐项 web 补：发送模式默认 / 缓存开关 / 保留天数 / 未读清理 / 隐藏工作区恢复）+ B-21（off/interval）。 */
+function renderSettingsExtras() {
+  const host = $("settings-extra");
+  if (!host) return;
+  host.textContent = "";
+  for (const row of settingsChoiceRows()) {
+    const chips = settingsGroup(host, row.labelKey);
+    const current = row.normalize(store(row.storeKey));
+    buildChips(chips, localizedChoices(row.choices.map((v) => [v]), row.labelKeys), current, (value) => {
+      const next = row.normalize(value); store(row.storeKey, next);
+      if (row.id === "cacheEnabled" && next === "0") { const n = clearHistoryCaches(); toast(n ? t("settings.cacheCleared", { count: n }) : t("settings.cacheNothing")); }
+      if (row.id === "unreadCleanupDays") { state.readAt = pruneReadAt(state.readAt, Date.now(), Number(next)); store(STORE_KEYS.readAt, JSON.stringify(state.readAt)); renderDrawer(); }
+      renderSettings();
+    });
+  }
+  const hidden = parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces));
+  if (!hidden.length) return;
+  const chips = settingsGroup(host, "settings.hiddenWorkspaces");
+  buildChips(chips, hidden.map((path) => [path, path]), "", (path) => {
+    store(SETTINGS_STORE_KEYS.hiddenWorkspaces, serializePathList(hidden.filter((p) => p !== path)));
+    loadSessions().catch(() => {}); renderSettings();
+  });
+}
+
+/** B-16（U3=A）：插件总览三段只读（/v1/plugins + /v1/extensions → pluginsView）；旧服务端显式 legacy 降级。 */
+let settingsPlugins = null;
+async function renderSettingsPlugins() {
+  const host = $("settings-plugins");
+  if (!host) return;
+  if (!settingsPlugins) {
+    host.textContent = t("settings.plugins.loading");
+    const [plugins, extensions] = await Promise.all([api(endpointPath("plugins")).catch(() => null), api(endpointPath("extensions")).catch(() => null)]);
+    settingsPlugins = pluginsInfoFromApi(plugins, extensions);
+  }
+  host.textContent = "";
+  const title = document.createElement("div"); title.className = "settings-label"; title.textContent = t("settings.plugins"); host.append(title);
+  const view = pluginsView(settingsPlugins);
+  if (view.warningKey) { const w = document.createElement("p"); w.className = "hint small"; w.textContent = t(view.warningKey); host.append(w); }
+  for (const section of view.sections) {
+    const head = document.createElement("div"); head.className = "settings-label small"; head.textContent = t(section.titleKey);
+    const body = document.createElement("p"); body.className = "hint small";
+    const items = pluginsSectionItems(settingsPlugins, section.id);
+    body.textContent = section.empty ? t("settings.plugins.empty") : section.oldServerUnknown ? t("settings.plugins.unknown") : items.join(", ");
+    host.append(head, body);
+  }
 }
 
 export function renderSettings() {
-  buildChips($("font-scale-chips"), localizedChoices(FONT_SCALE_CHOICES, FONT_LABEL_KEYS), normalizeFontScale(store(STORE_KEYS.fontScale)), (value) => {
-    store(STORE_KEYS.fontScale, value);
-    applyFontScale();
-    renderSettings();
-  });
-  buildChips($("theme-chips"), localizedChoices(THEME_CHOICES, THEME_LABEL_KEYS), normalizeTheme(store(STORE_KEYS.theme)), (value) => {
-    store(STORE_KEYS.theme, value);
-    applyTheme();
-    renderSettings();
-  });
-  buildChips($("locale-chips"), localizedChoices(LOCALE_MODES.map((v) => [v]), LOCALE_LABEL_KEYS), normalizeLocaleMode(store(STORE_KEYS.locale)), (value) => {
-    store(STORE_KEYS.locale, value);
-    applyLocale();
-    rerenderLocaleSurfaces();
-  });
+  buildChips($("font-scale-chips"), localizedChoices(FONT_SCALE_CHOICES, FONT_LABEL_KEYS), normalizeFontScale(store(STORE_KEYS.fontScale)), (value) => { store(STORE_KEYS.fontScale, value); applyFontScale(); renderSettings(); });
+  buildChips($("theme-chips"), localizedChoices(THEME_CHOICES, THEME_LABEL_KEYS), normalizeTheme(store(STORE_KEYS.theme)), (value) => { store(STORE_KEYS.theme, value); applyTheme(); renderSettings(); });
+  buildChips($("locale-chips"), localizedChoices(LOCALE_MODES.map((v) => [v]), LOCALE_LABEL_KEYS), normalizeLocaleMode(store(STORE_KEYS.locale)), (value) => { store(STORE_KEYS.locale, value); applyLocale(); rerenderLocaleSurfaces(); });
   $("settings-origin").textContent = t("settings.originCurrent", { origin: location.origin });
   const stats = historyCacheStats();
-  $("settings-cache").textContent = stats.count
-    ? t("settings.cacheStats", { count: stats.count, bytes: formatBytes(stats.bytes) })
-    : t("settings.cacheEmpty");
+  $("settings-cache").textContent = stats.count ? t("settings.cacheStats", { count: stats.count, bytes: formatBytes(stats.bytes) }) : t("settings.cacheEmpty");
+  renderSettingsExtras();
+  renderSettingsPlugins();
   applyMaxLiveOperatorGate();
   renderServerInfo();
 }
 
-/**
- * 设置面板「关于 / 服务端」（只读）：版本 / 运行时长 / 监听地址 / live 与中断会话数，
- * 全部来自 `/v1/update` 与 `/v1/health` 字段；写操作（重启/更新）只在手机 App 与 CLI 里做。
- */
+/** 设置面板「关于 / 服务端」（只读）：/v1/update + /v1/health 字段；写操作只在 App/CLI 做。 */
 async function renderServerInfo() {
   const line = $("settings-server");
   const title = $("settings-notes-title");
@@ -198,9 +237,6 @@ async function renderServerInfo() {
 
 // ---------- 服务端设置：同时存活会话上限（settings.json / PI_HUB_MAX_LIVE） ----------
 
-const MAX_LIVE_SOURCE_LABEL = { settings: "settings.json", env: "PI_HUB_MAX_LIVE" };
-const maxLiveSourceLabel = (source) => (source === "default" ? t("settings.maxLiveSourceDefault") : MAX_LIVE_SOURCE_LABEL[source] ?? source);
-
 /** 上次问 /v1/settings 的时间：会话栏徽标按需刷新，不跟着每条事件抖。 */
 export let liveLimitAt = 0;
 
@@ -210,13 +246,14 @@ export function applyLiveLimit(view) {
   const cap = Number(view.effective.value);
   const count = Number(view.live?.count ?? 0);
   const capLabel = cap > 0 ? String(cap) : t("settings.maxLiveUnlimited");
+  const slotView = liveSlotView(count, cap);
   const slot = $("live-slot");
   if (slot) {
     slot.hidden = !state.sessionId;
-    slot.textContent = `${count}/${capLabel}`;
+    slot.textContent = cap > 0 ? slotView.text : `${slotView.text.split("/")[0]}/${capLabel}`;
     slot.title = t("settings.liveSlotTitle", { count, cap: capLabel, source: maxLiveSourceLabel(view.effective.source) });
     slot.setAttribute("aria-label", t("settings.liveSlotAria", { count, cap: capLabel }));
-    slot.classList.toggle("full", cap > 0 && count >= cap);
+    slot.classList.toggle("full", slotView.full);
   }
   const status = $("settings-maxlive-status");
   if (status) {
@@ -228,10 +265,7 @@ export function applyLiveLimit(view) {
   if (input && document.activeElement !== input) input.value = String(cap);
 }
 
-/**
- * Q7/P1-2 降级：未授权（非 operator）时把 maxLive 保存控件置灰，并常驻主机侧授权引导文案；
- * `opsIsOperatorKnown() === false` 由 `probeOpsOperator()` 探测得到，未知（旧 hub/未探测）不置灰。
- */
+/** Q7/P1-2：非 operator 置灰 maxLive 控件（未知/旧 hub 不置灰）。 */
 function applyMaxLiveOperatorGate() {
   const denied = opsIsOperatorKnown() === false;
   const input = $("settings-maxlive-input");
@@ -262,13 +296,7 @@ function liveRowName(row) {
   );
 }
 
-/**
- * 回收槽位（dispatch-r12 U1，契约 §1.1）：`POST /v1/sessions/:id/inactive {inactive:true}`
- * —— 写入会话级不活跃标记 + 停掉该会话 live 进程（只 stop 不删文件、不发 session_deleted）。
- * 成功后刷新 live 清单（菜单还开着就地重画）与 `/v1/settings` 计数，并 toast 说清做了什么。
- * @param {string} id 会话 id
- * @param {HTMLElement|null} [button] 触发按钮（请求期间置灰防连点）
- */
+/** 回收槽位（U1）：POST /v1/sessions/:id/inactive {inactive:true}，刷新 live 清单与 /v1/settings 计数。 */
 export async function reclaimSessionSlot(id, button = null) {
   if (!id) return false;
   const menu = $("live-menu");
@@ -427,10 +455,9 @@ function applyAgentBadge(view) {
   slot.setAttribute("aria-label", t("subagent.badgeAria", { total, active }));
 }
 
-/** 切会话 / 退出登录时清徽标：旧会话的计数不能留在新会话头上。 */
+/** 切会话 / 退出登录时清徽标（旧会话计数不带进新会话）。 */
 export function clearAgentBadge() {
-  // 徽标是「当前会话」的：会话一换人，上一个会话的子代理只读页也必须收掉
-  // （同会话的刷新失败也会走到这里，`syncChildSession` 按父会话 id 比，不会误关）。
+  // 会话一换人，上一个会话的子代理只读页也收掉（syncChildSession 按父会话 id 比，不误关）。
   syncChildSession(state.sessionId);
   const slot = $("agent-slot");
   if (!slot) return;
@@ -440,10 +467,7 @@ export function clearAgentBadge() {
   slot.removeAttribute("aria-label");
 }
 
-/**
- * 徽标数据：`GET /v1/subagents?session=`（V1）。5 s 节流 + 旧服务端 404/缺字段静默降级
- * （结构照 `refreshLiveSettings`）。请求途中切了会话就丢弃回包。
- */
+/** 徽标数据：GET /v1/subagents?session=（5 s 节流 + 旧服务端静默降级；切会话丢回包）。 */
 export async function refreshSubagents({ force = false } = {}) {
   const id = state.sessionId;
   if (!id) return null;
@@ -471,17 +495,10 @@ function renderAgentPanelEmpty(text) {
   list.append(empty);
 }
 
-/**
- * 把 `/v1/subagents?agents=1` 画进 #agent-panel（行文案全部来自 model.js#subagentPanelView）。
- * r1：行可点——有 `childSessionId`（服务端解析到了子会话文件）才可点，点开只读子代理会话页；
- * `null` 保持不可点，用 title 说清「文件还没落盘」。
- * dispatch-r6 W2：同一条响应的 `caps[]` 一并递进层里（子代理页的 steer 入口按它开关；
- * 旧服务端没这个字段 ⇒ 空 ⇒ 入口保持 disabled）。
- */
+/** 把 /v1/subagents?agents=1 画进 #agent-panel（行文案 model.js#subagentPanelView；caps 透传给子代理页）。 */
 function renderAgentPanel(data) {
   const view = subagentPanelView(data);
-  // `agents[]` 的原始项带 `childSessionId`/`alive`（服务端只增字段，老服务端没有）：
-  // 与 `view.rows` 严格一一对应（subagentPanelView 只做逐条映射，不筛不排），所以按下标取。
+  // agents[] 原始项与 view.rows 一一对应（只逐条映射不筛不排），按下标取。
   const rawAgents = Array.isArray(data?.agents) ? data.agents : [];
   const caps = Array.isArray(data?.caps) ? data.caps : [];
   $("agent-panel-count").textContent =
@@ -505,10 +522,7 @@ function renderAgentPanel(data) {
       ? t("subagent.panel.rowOpen", { label: row.label, id: childSessionId.slice(0, 8) })
       : t("subagent.row.unopenable", { run: row.runId || row.label });
     if (childSessionId) {
-      // 面板是锚定菜单：先关菜单再开层，键盘 Enter/Space 与点击走同一条路。
-      // dispatch-r4 W3：把本会话完整的 `agents[]` 一起递进去——层内列表栏要在同一层里
-      // 直接切到别的子代理（不用先回父再点）。原始项只透传，不在这里另算一套。
-      // dispatch-r6 W2：`caps` 也是同一条响应的字段，透传给层里的 steer 入口。
+      // 先关锚定菜单再开层；完整 agents[] 与 caps 透传到子代理页（不另算一套）。
       const open = () => {
         closeAnchoredMenu();
         openChildSession(raw, rawAgents, caps);
@@ -603,13 +617,8 @@ export async function checkUpdate() {
 }
 
 // ---------- 自动更新提示 ----------
-const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-/**
- * 自动检查更新（24 h 一次）：有新版才显示横幅，取数失败/旧服务端没这路由一律静默。
- * 手动入口在设置弹层里（`#settings` 的「检查更新」→ toast，dispatch-r9 R3），
- * 两条路读同一个 `/v1/update`（服务端 1 h 缓存）。
- */
+/** 自动检查更新：有新版才显示横幅；取数失败/旧服务端静默（与手动检查同一 /v1/update）。 */
 /** 一组纯文本条目填进 <ul>（服务端/`CHANGELOG.md` 的内容一律走 textContent，不拼 HTML）。 */
 function fillNotes(list, items) {
   list.textContent = "";
@@ -623,7 +632,9 @@ function fillNotes(list, items) {
 
 export async function checkUpdateNotice() {
   try {
-    if (!shouldAutoCheckUpdate(store(STORE_KEYS.updateCheckedAt), Date.now(), UPDATE_CHECK_INTERVAL_MS)) return;
+    const interval = normalizeUpdateInterval(store(SETTINGS_STORE_KEYS.updateInterval));
+    const input = { now: Date.now(), lastCheckedAt: Number(store(STORE_KEYS.updateCheckedAt)) || 0, intervalMs: updateIntervalMs(interval), off: updateOff(interval) };
+    if (!updateDecision(input).due) return;
     // 先落时间戳：离线/代理坏时不该每次刷新都再试一遍（失败也没有可操作的信息）。
     store(STORE_KEYS.updateCheckedAt, String(Date.now()));
     const data = await api(endpointPath("update-check"));
@@ -643,12 +654,18 @@ export async function checkUpdateNotice() {
   }
 }
 
+/** B-22（R-6）：点连接状态点开只读详情弹层（地址 / 掩码 token / 最后错误 / 状态色）。 */
+function toggleConnDetail() {
+  const dot = $("conn-dot"); const panel = $("conn-detail");
+  if (!dot || !panel) return;
+  if (anchoredMenu.anchor === dot && !panel.hidden) { closeAnchoredMenu(); return; }
+  renderConnDetail(panel, connStatusView(), dot.title);
+  openMenuAt(panel, dot);
+}
+
 // ---------- 首次运行向导（新手友好） ----------
 
-/**
- * 还没配对过任何设备时弹一次「从易到难怎么连」。地址全部来自 `/v1/reach`（服务端实测），
- * 不在前端猜 127.0.0.1 / 192.168.x.x —— 那正是新手填错的第一来源。
- */
+/** 首次运行弹一次「从易到难怎么连」（地址只取 /v1/reach 实测候选，不猜局域网 IP）。 */
 export async function maybeShowFirstRun() {
   if (store(STORE_KEYS.firstRunSeen) === "1") return;
   try {
@@ -658,7 +675,12 @@ export async function maybeShowFirstRun() {
       store(STORE_KEYS.firstRunSeen, "1");
       return;
     }
-    const guide = firstRunGuide(reach);
+    const shown = firstRunGuide(reach);
+    if (!shown.show) {
+      store(STORE_KEYS.firstRunSeen, "1");
+      return;
+    }
+    const guide = firstRunGuideView(reach);
     $("first-run-title").textContent = guide.title;
     const list = $("first-run-lines");
     list.textContent = "";
@@ -708,14 +730,14 @@ export function bindPanels() {
     $("update-banner-more").textContent = full.hidden ? t("panels.expandChanges") : t("panels.collapse");
   });
   $("first-run-close").addEventListener("click", dismissFirstRun);
+  $("conn-dot").addEventListener("click", toggleConnDetail);
   // 槽位徽标 = 活跃会话清单（哪几个活着），清单底部再给「调整上限」一个低频入口
   $("live-slot").addEventListener("click", () => toggleLiveMenu($("live-slot")));
   // 子代理徽标 = 本会话子代理面板（V2）：点开现取，不做后台轮询
   $("agent-slot").addEventListener("click", () => toggleAgentPanel($("agent-slot")));
   // 子代理只读页的「返回父会话」与 Esc 都收层（Esc 的监听由 subagent.js 开关时自己登记）
   $("subagent-view-back").addEventListener("click", closeChildSession);
-  // WG（2026-12-13 用户报项）：折叠态（56px 图标栏）的全局设置入口。展开态的入口在抽屉 `#global-settings` 里，
-  // 两颗走同一个 openSettings()，所以 ⋯ 菜单瘦身后折叠态也不丢「设置」。
+  // WG：折叠态图标栏的全局设置入口与展开态 #btn-settings 都走 openSettings()。
   $("btn-rail-settings").addEventListener("click", () => openSettings());
   $("btn-live-settings").addEventListener("click", () => {
     closeAnchoredMenu();

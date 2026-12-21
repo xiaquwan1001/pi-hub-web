@@ -29,11 +29,31 @@ export function compareVersionText(a, b) {
   return left.pre < right.pre ? -1 : 1;
 }
 
-/** 距上次自动检查是否够久（默认 24 h）；坏时间戳当作「没查过」。 */
-export function shouldAutoCheckUpdate(lastCheckedAt, now = Date.now(), ttlMs = 24 * 60 * 60 * 1000) {
+/**
+ * 自动检查更新的决策（B-21 / R-3；跨端夹具 `update-decision-*` 的期望形状 `{due}`）：
+ * - `off=true` ⇒ 永不到期（`{due:false}`）；
+ * - `lastCheckedAt` 非正 / 非法（从没查过）⇒ 到期；
+ * - 时钟回拨（`now < lastCheckedAt`）⇒ 到期（同安卓 `Update.kt#isUpdateDue`：否则回调时间就能让检查停摆）；
+ * - 其余 = `now - lastCheckedAt >= intervalMs`（边界相等算到期）。
+ * @param {{now?:number, lastCheckedAt?:number, intervalMs?:number, off?:boolean}} [input]
+ * @returns {{due:boolean}}
+ */
+export function updateDecision(input = {}) {
+  const { now = Date.now(), lastCheckedAt = 0, intervalMs = 24 * 60 * 60 * 1000, off = false } = input ?? {};
+  if (off === true) return { due: false };
   const at = Number(lastCheckedAt);
-  if (!Number.isFinite(at) || at <= 0) return true;
-  return now - at >= ttlMs;
+  if (!Number.isFinite(at) || at <= 0) return { due: true };
+  const current = Number(now);
+  if (!Number.isFinite(current)) return { due: true };
+  if (current < at) return { due: true };
+  const ttl = Number(intervalMs);
+  if (!Number.isFinite(ttl) || ttl <= 0) return { due: true };
+  return { due: current - at >= ttl };
+}
+
+/** 距上次自动检查是否够久（默认 24 h）；坏时间戳当作「没查过」。与 `updateDecision` 同一份判定。 */
+export function shouldAutoCheckUpdate(lastCheckedAt, now = Date.now(), ttlMs = 24 * 60 * 60 * 1000) {
+  return updateDecision({ now, lastCheckedAt, intervalMs: ttlMs, off: false }).due;
 }
 
 /**

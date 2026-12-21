@@ -4,6 +4,8 @@
 import { $, LONG_PRESS_MS, state } from "./state.js";
 import { t } from "./i18n.js";
 import { turnKeyOfItem } from "./selection-model.js";
+// B-27：消息菜单唯一项表在纯模型层（A14：渲染层不得定义与意图表声明同名的纯函数）。
+import { messageMenuActions } from "./model-view.js";
 
 let runMsgActionImpl = null;
 
@@ -42,19 +44,34 @@ function ensureCtxMenu() {
 }
 
 function msgMenuItems(item) {
-  // 文案对齐安卓（`messageMenuActions`）：复制全文 / 朗读 / 分叉会话 / 回滚 / 用量统计 / 选择此轮
-  const items = [{ act: "copy", label: t("dialogs.copyAll") }];
-  if (item.role === "assistant") {
-    const speaking = state.speakingItem === item;
-    items.push({ act: "speak", label: speaking ? t("dialogs.speakStop") : t("dialogs.speak") });
-    items.push({ act: "fork", label: t("dialogs.fork") });
-    items.push({ act: "rewind", label: t("dialogs.rewindEditPrev") });
-  } else if (item.role === "user") {
-    items.push({ act: "rewind", label: t("dialogs.rewindEditThis") });
+  // 项表/顺序由纯函数 `messageMenuActions` 定（B-27，与安卓 MessageMenu.kt 同源）；这里只映射文案与 speaking 态。
+  const acts = messageMenuActions({
+    role: item.role,
+    hasText: Boolean(String(item.text ?? "").trim()),
+    hasUsage: Boolean(item.usage),
+    canFork: item.role === "assistant",
+    canShare: Boolean(String(item.text ?? "").trim()),
+    canEditResend: item.role === "user",
+    canSelectTurn: Boolean(turnKeyOfItem(item, state.items)),
+  });
+  const table = [
+    { act: "copy", label: t("dialogs.copyAll") },
+    { act: "speak", label: state.speakingItem === item ? t("dialogs.speakStop") : t("dialogs.speak") },
+    { act: "rewind", label: item.role === "assistant" ? t("dialogs.rewindEditPrev") : t("dialogs.rewindEditThis") },
+    { act: "fork", label: t("dialogs.fork") },
+    { act: "usage", label: t("dialogs.usageStats") },
+    { act: "share", label: t("dialogs.shareTurn") },
+    { act: "editAndSend", label: t("dialogs.editAndSend") },
+    { act: "selectTurn", label: t("dialogs.selectTurn") },
+  ];
+  const items = acts.map((act) => table.find((entry) => entry.act === act)).filter(Boolean);
+  // N6（rewind-any-point-r1）：assistant/中断 条目的「回退到此处」直达（落该条 entryId）。
+  // B-27 项表（`model-view.js#messageMenuActions`）本轮不动 ⇒ 只在本渲染层菜单额外插入；
+  // 旧「回滚」（rewind，落本轮 user）保留原位。
+  if (item?.entryId && item.role === "assistant") {
+    const at = items.findIndex((entry) => entry.act === "rewind");
+    items.splice(at >= 0 ? at + 1 : items.length, 0, { act: "rewindHere", label: t("rewind.menuHere") });
   }
-  if (item.usage) items.push({ act: "usage", label: t("dialogs.usageStats") });
-  // D11（dispatch-r14 W-MULTI）：选择此轮（对齐安卓 messageMenuActions 的 `onSelectTurn != null` 项）
-  if (turnKeyOfItem(item, state.items)) items.push({ act: "selectTurn", label: t("dialogs.selectTurn") });
   return items;
 }
 

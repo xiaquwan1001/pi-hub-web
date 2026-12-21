@@ -99,6 +99,28 @@ export function dequeuePlan(queue, currentText = "", records = null) {
   return { count: rawRows.length, text, images, docs, rows };
 }
 
+/**
+ * 停止发送的取回计划（B-35 / R2-28，修 X8 假绿；跨端夹具 `abort-plan-*`）：
+ * 顺序恒为 `clear → dequeue → abort`；队列取回口径与 B-4 `dequeuePlan` 逐字同源。
+ * `clearOk=false`（`POST /queue/clear` 失败）⇒ `degraded:true`，仍按同一快照算取回文本并继续 abort
+ * （失败降级：不把 abort 搭进去）。
+ * @param {{steering?:string[], followUp?:string[]}} queue
+ * @param {{currentText?:string, clearOk?:boolean, records?:any[]|null}} [opts]
+ * @returns {{order:string[], degraded:boolean, count:number, text:string, images:any[], docs:any[], rows:any[]}}
+ */
+export function abortPlan(queue, { currentText = "", clearOk = true, records = null } = {}) {
+  const plan = dequeuePlan(queue, currentText, records);
+  return {
+    order: ["clear", "dequeue", "abort"],
+    degraded: clearOk === false,
+    count: plan.count,
+    text: plan.text,
+    images: plan.images,
+    docs: plan.docs,
+    rows: plan.rows,
+  };
+}
+
 // ---------- queue-reorder-r1 Stage 2：改序/切 kind/来源/快照合并（纯函数，DOM-free） ----------
 
 const QUEUE_KINDS = ["steering", "followUp"];

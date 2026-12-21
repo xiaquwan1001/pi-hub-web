@@ -3,6 +3,21 @@
 "use strict";
 
 import { t } from "./i18n.js";
+import { endpointPath } from "./protocol-path.js";
+import { findFileRefs } from "./model-filelinks.js";
+
+/**
+ * 代码块复制内容（B-30 / R2-33；跨端夹具 `code-block-copy-*`）：只给代码块原文，
+ * **不含 language 标签、不包围栏、不拼行号**。输入可为 `{lang, code}` 或裸文本；`lang` 只为契约形状保留。
+ * 渲染层（`message-bind.js` 的 `[data-copy]`）只调用本函数，不另写一份拼接。
+ * @param {{lang?:string, code?:string}|string} [input]
+ * @returns {string}
+ */
+export function codeBlockCopy(input = {}) {
+  if (typeof input === "string") return input;
+  const code = input?.code;
+  return code == null ? "" : String(code);
+}
 
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -97,6 +112,23 @@ function tableAligns(separator) {
 }
 
 const alignClass = (align) => (ALIGN_CLASS[align] ? ` class="${ALIGN_CLASS[align]}"` : "");
+
+/**
+ * 正文里的文件引用 chip（B-29，web 补 + 修 X16 假绿）：`findFileRefs` 认出来的绝对路径 → `/v1/files` 下载链接。
+ * 与安卓 `FileLinks.kt` 同判据（只认绝对路径/文件 `file://`、扩展名白名单、去尾标点、保序去重）。
+ * 无引用返回空串（不占位）；链接为同源下载，不新增 click 监听（A12 入口锚点不增）。
+ */
+function fileChipsHtml(source) {
+  const refs = findFileRefs(source, null);
+  if (!refs.length) return "";
+  const chips = refs
+    .map((ref) => {
+      const href = `${endpointPath("files")}?path=${encodeURIComponent(ref.path)}&download=1`;
+      return `<a class="file-chip" href="${escapeHtml(href)}" download="${escapeHtml(ref.name)}" title="${escapeHtml(ref.path)}">${escapeHtml(ref.name)}</a>`;
+    })
+    .join("");
+  return `<div class="file-chips">${chips}</div>`;
+}
 
 /**
  * 渲染 markdown 为 HTML 字符串。
@@ -225,5 +257,5 @@ export function renderMarkdown(source) {
     i += 1;
   }
   flush();
-  return out.join("");
+  return out.join("") + fileChipsHtml(source);
 }

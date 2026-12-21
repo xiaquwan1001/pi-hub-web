@@ -404,6 +404,108 @@ export function workspaceIsInactive(workspaces, rawPath) {
  * @param {Array<any>} workspaces `/v1/workspaces` 的 `workspaces`
  * @param {string[]} [existingPaths] 已经有会话行的组路径（去重，避免同一工作区画两遍）
  */
+/** 本地路径偏好列表（localWorkspaces / hiddenWorkspaces）解析：JSON 数组或数组；坏值/非字符串丢弃并 POSIX 归一、去重。 */
+export function parsePathList(raw) {
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      value = [];
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const item of Array.isArray(value) ? value : []) {
+    const path = normalizeWorkspacePath(item);
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    out.push(path);
+  }
+  return out;
+}
+
+/** 路径列表 → localStorage 字符串（JSON 数组）。 */
+export function serializePathList(list) {
+  return JSON.stringify(parsePathList(list));
+}
+
+/**
+ * 本地工作区登记（N4 新建分组带目录）：保留原顺序并在末尾追加新路径，归一去重、坏值丢弃。
+ * 复用 [parsePathList] 的归一/去重（append 后整体过一遍即得「原顺序 + 新增」清单）。
+ */
+export function addLocalWorkspacePaths(localPaths, rawPaths) {
+  const base = parsePathList(localPaths);
+  const added = Array.isArray(rawPaths) ? rawPaths : [];
+  return parsePathList([...base, ...added]);
+}
+
+/** 从 hidden 列表里移除给定路径（N4：登记为本地工作区时同时恢复被隐藏的同路径）。 */
+export function removeHiddenWorkspacePaths(hiddenPaths, rawPaths) {
+  const drop = new Set(parsePathList(rawPaths));
+  return parsePathList(hiddenPaths).filter((p) => !drop.has(p));
+}
+
+/** 工作区路径末段名（`/a/b` → `b`；根 `/` 保留 `/`）。 */
+function workspaceBaseName(path) {
+  return path.split("/").filter(Boolean).pop() ?? path;
+}
+
+/**
+ * 服务端 + 本地工作区合并（dual-client-align-r2 B-17；U9=web 补；同参对齐安卓 WorkspaceSort）：
+ * 按归一化 path 去重（服务端优先，local 只补缺，不覆盖服务端 sessions），本地新增行 sessions=0；
+ * activeCwd 不在结果行里时回退首行 path（无行则空串）。返回 `{rows:[{path,name,sessions}], activeCwd}`。
+ * @param {Array<{path:string,name?:string,sessions?:number}>} server
+ * @param {Array<{path:string,name?:string}>} local
+ * @param {string} [activeCwd]
+ * @returns {{rows:Array<{path:string,name:string,sessions:number}>, activeCwd:string}}
+ */
+export function mergeWorkspaces(server = [], local = [], activeCwd = "") {
+  const rows = [];
+  const seen = new Set();
+  const add = (row, fromServer) => {
+    const path = normalizeWorkspacePath(row?.path);
+    if (!path || seen.has(path)) return;
+    seen.add(path);
+    const sessions = Number(row?.sessions);
+    rows.push({
+      path,
+      name: typeof row?.name === "string" && row.name ? row.name : workspaceBaseName(path),
+      sessions: fromServer && Number.isFinite(sessions) ? sessions : 0,
+    });
+  };
+  for (const row of Array.isArray(server) ? server : []) add(row, true);
+  for (const row of Array.isArray(local) ? local : []) add(row, false);
+  const wanted = normalizeWorkspacePath(activeCwd);
+  const active = wanted && seen.has(wanted) ? wanted : rows[0]?.path ?? "";
+  return { rows, activeCwd: active };
+}
+
+/**
+ * 抽屉工作区列表合并（web 侧接线）：服务端行原样保留（按 hidden 过滤），本地路径按 mergeWorkspaces 补缺。
+ * 本地新增行只带 `{path,name,sessions}`，服务端行对象字段（live/lastUsedAt/inactive…）不动。
+ * @param {Array<any>} serverRows `/v1/workspaces` 行
+ * @param {string[]} localPaths 本地新建工作区路径
+ * @param {string[]} hiddenPaths 已隐藏工作区路径
+ * @param {string} [activeCwd]
+ * @returns {Array<any>}
+ */
+export function mergeWorkspaceList(serverRows, localPaths = [], hiddenPaths = [], activeCwd = "") {
+  const hidden = new Set(parsePathList(hiddenPaths));
+  const server = (Array.isArray(serverRows) ? serverRows : []).filter(
+    (row) => row && typeof row.path === "string" && !hidden.has(normalizeWorkspacePath(row.path)),
+  );
+  const merged = mergeWorkspaces(server, parsePathList(localPaths).map((path) => ({ path })), activeCwd).rows;
+  const serverByPath = new Map(server.map((row) => [normalizeWorkspacePath(row.path), row]));
+  return merged
+    .filter((row) => !hidden.has(row.path))
+    .map((row) => {
+      const base = serverByPath.get(row.path);
+      if (!base) return row;
+      return { ...base, path: row.path, name: base.name || row.name, sessions: Number.isFinite(Number(base.sessions)) ? Number(base.sessions) : row.sessions };
+    });
+}
+
 export function inactiveWorkspaceGroups(workspaces, existingPaths = []) {
   const seen = new Set((Array.isArray(existingPaths) ? existingPaths : []).map((p) => normalizeWorkspacePath(p)));
   const out = [];

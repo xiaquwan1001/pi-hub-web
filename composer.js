@@ -1,17 +1,8 @@
 // 输入区：草稿、附件、发送 / 插队排队、slash 补全、模型与强度选择、扩展 UI 请求的作答框。
 
 import {
-  $,
-  COMMAND_TTL_MS,
-  IMAGE_MAX_EDGE,
-  IMAGE_QUALITY,
-  clearQueue,
-  dequeueAll,
-  recordQueuedAttachments,
-  state,
-  store,
-  STORE_KEYS,
-  unstore,
+  $, COMMAND_TTL_MS, IMAGE_MAX_EDGE, IMAGE_QUALITY, clearQueue, dequeueAll, dropQueuedAttachments,
+  queuedAttachmentSnapshot, recordQueuedAttachments, restoreRestoredAttachments, state, store, STORE_KEYS, unstore,
 } from "./state.js";
 import { api, refreshStats, toast } from "./net.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
@@ -27,6 +18,10 @@ import {
 } from "./compose.js";
 import { optimisticUserItem } from "./echo.js";
 import { renderDraftAttachments } from "./attachments.js";
+// B-31 配额预检 / B-32 草稿上限 / B-35 停止取回：纯函数在模型层叶子（这里只调用）
+import { attachmentQuota } from "./model-attachments.js";
+import { abortPlan } from "./model-queue.js";
+import { DRAFTS_INDEX_STORE_KEY, capDraftKeys } from "./model-drafts.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
 import {
@@ -71,16 +66,20 @@ function withDraftText(map, key, text) {
   return out;
 }
 
-/**
- * 存一个草稿键的文字：**内存表是唯一真源**（切会话只读它），localStorage 只是跨刷新镜像。
- * 两份必须一起写：只写 localStorage 的话，存储不可用（隐私模式 / 站点数据被禁 / 配额满）时
- * 它在 `store()` 里静默失败，切走再切回来文字就整段没了 —— 而附件（`attachmentsByKey`，内存）还在。
- */
+/** 存一个草稿键的文字：内存表是唯一真源、localStorage 是跨刷新镜像；两份一起写（隐私模式 store 静默失败）。 */
 export function saveDraft(key, text) {
   if (!key) return;
   state.draftsByKey = withDraftText(state.draftsByKey, key, text);
   if (text) store(draftStorageKey(key), text);
   else unstore(draftStorageKey(key));
+  // B-32/R-5：草稿键索引按 40 条上限裁（超出的最早键连 localStorage 镜像一起丢）
+  let listed = [];
+  try { listed = JSON.parse(store(DRAFTS_INDEX_STORE_KEY) ?? "[]"); } catch { listed = []; }
+  const next = (Array.isArray(listed) ? listed : []).filter((item) => item !== key);
+  if (text) next.push(key);
+  const { kept, dropped } = capDraftKeys(next);
+  for (const stale of dropped) unstore(draftStorageKey(stale));
+  store(DRAFTS_INDEX_STORE_KEY, JSON.stringify(kept));
 }
 
 /** 读一个草稿键的文字：先内存表，再（首次进页/刷新后）用 localStorage 的镜像把它填回来。 */
@@ -173,11 +172,7 @@ export function switchDraft(nextKey) {
   autosize();
 }
 
-/**
- * 执行态 UI（F9）：发送键**始终**可见可点（agent 跑着也能发 = 服务端排队 follow-up），
- * 额外多出停止键。两键并存，不是以前那样 `hidden = busy` 互斥替换。
- * 一律只改 `hidden`，不碰 `state.stream`/正在流的消息。
- */
+/** 执行态 UI（F9）：发送键始终可见可点（跑着也能发=排队），额外多出停止键；只改 `hidden`。 */
 export function setStreamingUi(busy) {
   state.streaming = busy;
   $("btn-send").hidden = false;
@@ -191,11 +186,7 @@ export { renderUiRequest } from "./ui-request.js";
 
 // ---------- 发送 / 附件 ----------
 
-/**
- * 执行中发送方式（r11-boot-steer 契约 B）：`steer` = 立即插队（默认，pi TUI 原生语义），
- * `followUp` = 等这一轮说完再发（旧行为，留作显式切换）。
- * 服务端 `readStreamingBehavior` 只认这两个值；坏值/缺省一律按 steer。
- */
+/** 执行中发送方式（r11-boot-steer 契约 B）：`steer` 立即插队（默认）/ `followUp` 等这轮说完；坏值按 steer。 */
 export function normalizeStreamingSendMode(value) {
   return value === "followUp" ? "followUp" : "steer";
 }
@@ -267,8 +258,10 @@ async function compressImage(file) {
 
 export async function addImages(fileList) {
   for (const file of fileList) {
-    if (state.images.length >= 4) {
-      toast(t("composer.imageLimit"));
+    // B-31：配额预检（4 图 / 5 件）与安卓同一纯函数同参数同拒绝键，早于上传
+    const reject = attachmentQuota(state.images.length, state.images.length + state.docs.length, true, file.size);
+    if (reject) {
+      toast(t(reject, { name: file.name }));
       break;
     }
     try {
@@ -281,6 +274,12 @@ export async function addImages(fileList) {
 }
 
 export async function addDoc(file) {
+  // B-31：单文件 ≤32MB（边界 32*1024*1024 放行）+ 总件数 5 件预检，不合格不上传
+  const reject = attachmentQuota(state.images.length, state.images.length + state.docs.length, false, file.size);
+  if (reject) {
+    toast(t(reject, { name: file.name }));
+    return;
+  }
   try {
     const payload = await api(`${endpointPath("upload")}?name=${encodeURIComponent(file.name)}`, {
       method: "POST",
@@ -439,12 +438,7 @@ export async function send() {
   }
 }
 
-/**
- * 执行内置命令（native-slash-r1 §1.3）。三条分支：
- * - unsupported：只 toast 服务端给的中文 hint，不发请求（也不弹错误横幅，命令没执行不算故障）；
- * - 无当前会话：toast「先新建会话再执行 /x」；
- * - supported：POST `/v1/sessions/:id/command`，结果按类型落地。
- */
+/** 执行内置命令（native-slash-r1 §1.3）：unsupported 只 toast / 无会话提示先新建 / supported 走 `/command`。 */
 async function runNativeSlash(route, input) {
   const parsed = route.parsed;
   const name = parsed.cmd.name;
@@ -541,7 +535,30 @@ async function refreshAfterNativeStateChange(command, result) {
   toast(Array.isArray(modelList) && modelList.length ? nativeModelListText(result.message, modelList) : result.message || t("composer.updated"));
 }
 
+/**
+ * 停止发送（B-35/R2-28，修 X8 假绿）：**先** `POST /queue/clear` 退队列 → `abortPlan`（复用 B-4
+ * `dequeuePlan`）把队列文本排在草稿前回填输入区 → **再** `POST /session-abort`。
+ * clear 失败降级（`degraded`）仍继续 abort，不把停止搭进去。
+ */
 export async function stop() {
+  const input = $("prompt");
+  const records = queuedAttachmentSnapshot(state.sessionId);
+  let clearOk = true;
+  try {
+    await api(endpointPath("session-queue-clear", { id: state.sessionId }), { method: "POST", body: {} });
+  } catch {
+    clearOk = false;
+  }
+  const plan = abortPlan(state.queue, { currentText: input?.value ?? "", clearOk, records });
+  if (clearOk) {
+    clearQueue();
+    dropQueuedAttachments(state.sessionId, records.map((record) => record.text));
+  }
+  if (input && plan.count > 0) {
+    input.value = plan.text;
+    restoreRestoredAttachments(plan);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   try {
     await api(endpointPath("session-abort", { id: state.sessionId }), { method: "POST", body: {} });
   } catch (err) {
@@ -556,10 +573,7 @@ export function setModelPlaceholder(select, text) {
 }
 
 /**
- * 会话模型落到 `#model-select`：
- * 1. 先按选项 value（`provider/id`）精确/按 id 部分匹配（历史行的 model 是裸 id）；
- * 2. 匹配不上就补一条「当前模型（不在列表）」选项 —— 用户要看到这条会话到底用什么模型，
- *    而不是停在「模型…」占位（R5 实测）。
+ * 会话模型落到 `#model-select`：按 value（`provider/id`）精确/按 id 匹配；匹配不上补「当前模型（不在列表）」项。
  * @param {HTMLSelectElement} select
  * @param {string|{provider?:string,id?:string}} model
  */

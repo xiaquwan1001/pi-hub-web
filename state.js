@@ -398,8 +398,8 @@ export function dropQueuedAttachments(sessionId, texts) {
   if (!list.length) state.queuedAttachments.delete(sessionId);
 }
 
-// 文档附件放回输入区（按 path 去重）；N3：只回填文档，图片不回填。
-function restoreRestoredAttachments(plan) {
+// 文档附件放回输入区（按 path 去重）；N3：只回填文档，图片不回填。B-35：composer.js#stop 取回也走这里。
+export function restoreRestoredAttachments(plan) {
   const docs = Array.isArray(plan?.docs) ? plan.docs : [];
   if (!docs.length) return false;
   const seen = new Set(state.docs.map((doc) => doc?.path));

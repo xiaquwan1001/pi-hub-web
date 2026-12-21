@@ -12,6 +12,9 @@ import { isAutoToggleEcho, rememberFold } from "./fold-memory.js";
 import { compensateFold } from "./scroll-anchor.js";
 import { t } from "./i18n.js";
 import { toast } from "./net.js";
+// B-28 折叠判据 / B-30 代码块复制内容：都在纯模型层（渲染层只调用，A14）。
+import { userBubbleCollapsed } from "./model-view.js";
+import { codeBlockCopy } from "./markdown.js";
 
 const FOLD_CLASSES = ["thinking-block", "tool-card", "process-group"];
 
@@ -33,17 +36,55 @@ function isFoldElement(el) {
  *   只读页恒 false：**不得**读父会话的「收起全部」）；`runFold` = 折叠后刷「收起本轮」药丸的钩子
  *   （只读页不传 ⇒ 不碰父会话的 `#btn-fold-run`）。
  */
+// ---------- B-28：用户气泡折叠（点气泡折叠/展开；多选态禁用；判据在 model-view.js#userBubbleCollapsed） ----------
+/** 超过这个字数就算「长文本」（可折叠；短文本折叠没意义）。 */
+const USER_BUBBLE_COLLAPSE_CHARS = 120;
+const collapsedUserKeys = new Set();
+
+/**
+ * 按 `userBubbleCollapsed` 把折叠态刷到用户气泡上（`messages.js#patchUserItem` 每次重建后调用，折叠态不丢）。
+ * @param {HTMLElement} wrapper `.msg.user` 容器
+ * @param {{key?:string, text?:string, multiselect?:boolean}} [opts]
+ */
+export function applyUserBubbleCollapse(wrapper, { key = "", text = "", multiselect = false } = {}) {
+  const bubble = wrapper?.querySelector?.(":scope > .bubble");
+  if (!bubble) return;
+  const longText = String(text ?? "").trim().length > USER_BUBBLE_COLLAPSE_CHARS;
+  const collapsed = userBubbleCollapsed(key, collapsedUserKeys, multiselect === true, longText);
+  bubble.classList.toggle("user-collapsible", longText && multiselect !== true);
+  bubble.classList.toggle("user-collapsed", collapsed);
+}
+
+/** 点用户气泡：折叠/展开（key = 渲染项身份，存在 `.msg.user[data-user-key]`）。 */
+export function toggleUserBubble(wrapper) {
+  const key = wrapper?.dataset?.userKey ?? "";
+  if (!key) return;
+  if (collapsedUserKeys.has(key)) collapsedUserKeys.delete(key);
+  else collapsedUserKeys.add(key);
+  applyUserBubbleCollapse(wrapper, {
+    key,
+    text: wrapper.dataset.userText ?? "",
+    multiselect: wrapper.dataset.multiselect === "1",
+  });
+}
+
 export function bindMessageInteractions(box, { foldKeyPrefix = "", foldedAll = () => false, runFold = null } = {}) {
   if (!box) return;
   const prefixOf = () => (typeof foldKeyPrefix === "function" ? String(foldKeyPrefix() ?? "") : String(foldKeyPrefix ?? ""));
 
   box.addEventListener("click", async (event) => {
+    // B-28：点用户气泡（长文本且非多选态才有 user-collapsible）切换折叠，不与 [data-copy] / 多选冲突
+    const bubble = event.target?.closest?.(".msg.user > .bubble");
+    if (bubble && bubble.classList.contains("user-collapsible")) {
+      toggleUserBubble(bubble.parentElement);
+      return;
+    }
     const copy = event.target?.closest?.("[data-copy]");
     if (!copy) return;
     const code = copy.closest?.(".code-card")?.querySelector?.("code");
     if (!code) return;
     try {
-      await navigator.clipboard.writeText(code.textContent ?? "");
+      await navigator.clipboard.writeText(codeBlockCopy({ code: code.textContent ?? "" }));
       copy.textContent = t("subagent.copied");
       setTimeout(() => {
         copy.textContent = t("subagent.copy");

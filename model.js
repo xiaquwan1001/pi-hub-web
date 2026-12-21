@@ -5,81 +5,11 @@
 // 本文件只留「每轮用量 / 进度条 / 血缘 / 抽屉行徽标 / 插件标签 / 子代理面板」；
 // 格式化、块构建、视图与偏好、更新与斜杠、工作区排序已按域拆到 model-*.js / workspaces.js，
 // 末尾按名转出以保持消费者（9 个 web 模块 + 单测）零改动。
-import { formatContextWindow, formatDuration, formatTokens, formatTurnSeconds } from "./model-format.js";
+import { formatDuration } from "./model-format.js";
 import { endpointPath } from "./protocol-path.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
 import { t } from "./i18n.js";
 import { PEEK_NOTE_DESKTOP, PEEK_NOTE_IDLE, PEEK_NOTE_VIEWER } from "./model-status.js";
-import { formatCost, formatDecimal, formatPercent } from "./locale-format.js";
-
-/**
- * 每轮用量行（W4/R4）：`turn_end.usage` 的真实字段是
- * `{input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost:{total}}`
- * —— 不是 `inputTokens/outputTokens`（WEB-AUDIT P0-1）。
- * 本轮 prompt = `input + cacheRead + cacheWrite`；缓存命中 = `cacheRead / prompt`；
- * 速率 = `output / (durationMs/1000)`（`durationMs` 由 `pi-session.mjs` 的 `turn_end` 透传）；
- * 成本取 `cost.total`（是对象，不是数字）。缺数据的段整段跳过，不编数字。
- *
- * 字段顺序固定（R4 用户口径）：`耗时 · 缓存命中 · 上下文 · 速率 · 费用`；
- * 上下文只报 `216.2k/1M`（tokens/窗口），**不再算百分比，也不显示任何 stopReason**。
- * @param {any} usage
- * @param {{durationMs?:number|null, contextWindow?:number|null}} [opts]
- * @returns {string} `3.7s · 缓存命中 99.9% · 本轮上下文 216.2k/1M · 速率 62.8 tok/s · $0.022` 或 `""`
- */
-export function turnUsageText(usage, { durationMs = null, contextWindow = null } = {}) {
-  const parts = [];
-  const took = formatTurnSeconds(durationMs);
-  if (took) parts.push(took);
-  if (!usage || typeof usage !== "object") return parts.join(" · ");
-  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  const prompt = num(usage.input) + num(usage.cacheRead) + num(usage.cacheWrite);
-  if (prompt > 0) {
-    parts.push(t("modelFormat.turnCacheHit", { hit: formatPercent(num(usage.cacheRead) / prompt, 1) }));
-    const win = formatContextWindow(contextWindow);
-    parts.push(t("modelFormat.turnContext", { tokens: `${formatTokens(prompt)}${win ? `/${win}` : ""}` }));
-  }
-  const output = num(usage.output);
-  const ms = Number(durationMs);
-  if (output > 0 && Number.isFinite(ms) && ms > 0) parts.push(t("modelFormat.usageRate", { rate: formatDecimal(output / (ms / 1000), 1) }));
-  const cost = typeof usage.cost === "number" ? usage.cost : num(usage.cost?.total);
-  if (cost > 0) parts.push(formatCost(cost, 3));
-  return parts.join(" · ");
-}
-
-/**
- * 每轮行首的模型名：**只在模型变了时出现**（R4 用户口径：同一个模型别每轮重复一遍）。
- * `previousModel` = 上一条已渲染轮次的模型（app.js 按 state.items 的顺序取），
- * 相同或有空值就省略这个字段，而不是画一个占位。
- */
-export function turnModelLabel(model, previousModel) {
-  const cur = String(model ?? "").trim();
-  if (!cur) return "";
-  return cur === String(previousModel ?? "").trim() ? "" : cur;
-}
-
-/**
- * 顶栏 ⋯「用量统计」弹层（W4）的行：`state.stats`（会话累计）的每个字段一行，缺失的不显示。
- * 与每轮用量分开取数：`stats.contextUsage` 对非 live 会话是 `null`（README `/v1/sessions/:id/stats`），
- * 所以「本轮上下文」绝不能读它——那是 `turnUsageText(usage)` 的事。
- * @returns {Array<[string, string]>} `[标签, 值]`
- */
-export function statsUsageRows(stats) {
-  const rows = [];
-  const ctx = stats?.contextUsage ?? null;
-  if (ctx && Number.isFinite(ctx.percent)) rows.push([t("modelFormat.rowContextUsage"), formatPercent(ctx.percent / 100, 0)]);
-  const ctxTokens = Number.isFinite(ctx?.tokens) ? ctx.tokens : stats?.tokens?.total;
-  if (Number.isFinite(ctxTokens)) rows.push([t("modelFormat.rowContextTokens"), formatTokens(ctxTokens)]);
-  if (Number.isFinite(ctx?.contextWindow)) rows.push([t("modelFormat.rowContextWindow"), formatTokens(ctx.contextWindow)]);
-  const rate = Number(stats?.tokensPerSecond);
-  if (Number.isFinite(rate) && rate > 0) rows.push([t("modelFormat.rowRate"), t("modelFormat.rateValue", { rate: formatDecimal(rate, 1) })]);
-  const hit = Number(stats?.cacheHitRate);
-  if (Number.isFinite(hit) && hit >= 0) rows.push([t("modelFormat.rowCacheHit"), formatPercent(hit, 1)]);
-  const cost = Number(stats?.cost);
-  if (Number.isFinite(cost) && cost > 0) rows.push([t("modelFormat.rowCost"), formatCost(cost, 3)]);
-  if (Number.isFinite(stats?.tokens?.total)) rows.push([t("modelFormat.rowTokensTotal"), formatTokens(stats.tokens.total)]);
-  if (Number.isFinite(stats?.totalMessages)) rows.push([t("modelFormat.rowMessageCount"), String(stats.totalMessages)]);
-  return rows;
-}
 
 /**
  * 「每轮回答末尾的快捷操作行」落点（对齐安卓 `TurnActions.kt#turnTails`）：
@@ -733,6 +663,7 @@ export {
   formatTokens,
   usageLines,
   usagePieLitCount, toolInputText,
+  turnUsageText, turnModelLabel, turnUsageLine, usageStatRows, statsUsageRows, usageActionTarget,
 } from "./model-format.js";
 export { modelIdPart, modelValueCandidates, matchModelValue, pickSessionModel } from "./model-select.js";
 export { orderBlocks, groupProcessBlocks, processGroupLabel, processGroupHeaderLabel, pairTools, blocksToItems, historyToItems, subagentChildItems, liveMessageKey, mergeStreamText, planReplayText } from "./model-blocks.js";
@@ -774,7 +705,7 @@ export {
   speechText,
 } from "./model-view.js";
 export {
-  compareVersionText, shouldAutoCheckUpdate,
+  compareVersionText, shouldAutoCheckUpdate, updateDecision,
   updateNoticeText,
   updateBannerView,
   releaseView,

@@ -482,8 +482,7 @@ body.creating-session .group-new {
   color: var(--accent);
 }
 
-/* 每轮回答末尾的快捷操作行（对齐安卓 TurnActions）：落定后常显，图标+短文案，
-   不占正文高度太多；触摸目标 ≥ 28px。 */
+/* 每轮回答末尾的快捷操作行（对齐安卓 TurnActions）：落定后常显，图标+短文案；触摸目标 ≥ 40px（B-34/U7=A）。 */
 .turn-actions {
   display: flex;
   flex-wrap: wrap;
@@ -499,9 +498,22 @@ body.creating-session .group-new {
   font-size: 12px;
   line-height: 1;
   padding: 6px 8px;
+  min-width: 40px;
+  min-height: 40px;
   border-radius: 8px;
   cursor: pointer;
   touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.turn-actions button svg,
+.msg-tools button svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  flex: none;
 }
 
 .turn-actions button:hover,
@@ -1147,13 +1159,17 @@ body.creating-session .group-new {
   font: inherit;
   font-size: 13px;
   line-height: 1;
-  min-width: 30px;
-  min-height: 30px;
+  /* B-34/U7=A：触控下限 40px（与 model-view.js#TOUCH_TARGET_MIN_PX 同值） */
+  min-width: 40px;
+  min-height: 40px;
   padding: 6px;
   border-radius: 8px;
   cursor: pointer;
   opacity: 0.75;
   touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .msg-tools button:hover,
@@ -1166,6 +1182,47 @@ body.creating-session .group-new {
 
 .msg-tools button[hidden] {
   display: none;
+}
+
+/* B-28 用户气泡折叠：长文本点气泡折成 1 行 + …（多选态由渲染层不加 user-collapsible） */
+.msg.user .bubble.user-collapsible {
+  cursor: pointer;
+}
+.msg.user .bubble.user-collapsed {
+  max-height: 1.7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg.user .bubble.user-collapsed::after {
+  content: "…";
+}
+
+/* B-29 正文文件引用 chip（`findFileRefs` → `/v1/files` 下载链接；与安卓 FileLinks 同判据） */
+.file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--fg);
+  text-decoration: none;
+  background: var(--bg-raise);
+}
+
+/* B-25 生成中状态行（`generatingLabel` 文案键） */
+.generating-label {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--fg-dim);
 }
 
 /* 行内编辑框（dispatch-r12 §1.2e）：用户气泡原地变编辑框（预填原文），右侧 📎 / 取消 / 发送。 */
@@ -3368,6 +3425,135 @@ body.creating-session .group-new {
   overflow-wrap: anywhere;
 }
 
+/* ---------- N4（user-todo-20261220-r2）：新建分组弹层的「目录多选」区（B-34 触控下限 40px） ---------- */
+.group-dir-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.group-dir-picked-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.group-dir-picked-bar .btn,
+.group-dir-browser .btn,
+.group-dir-picker .modal-actions .btn {
+  min-height: 40px;
+}
+.group-dir-count {
+  color: var(--fg-dim);
+}
+.group-dir-picked {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.group-dir-picked-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.group-dir-picked-path {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-dir-picked-row .group-dir-remove {
+  flex: none;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 14px;
+  line-height: 1;
+}
+.group-dir-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.group-dir-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.group-dir-list {
+  max-height: 34vh;
+}
+.group-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.group-dir-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.group-dir-check:hover,
+.group-dir-check:focus-visible {
+  background: var(--bg-soft);
+}
+.group-dir-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1;
+}
+.group-dir-check[aria-checked="true"] .group-dir-box {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.group-dir-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 14px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.group-dir-name:hover,
+.group-dir-name:focus-visible {
+  background: var(--bg-soft);
+}
+.group-dir-picker .error,
+#group-manage-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .scrim {
   position: fixed;
   /* 从**顶栏下沿**开始，不盖顶栏：窄屏抽屉开着时顶栏的 ＋ / ⋯ 必须可点（dispatch-r3 WN2 H3）。
@@ -4182,6 +4368,175 @@ body.creating-session .group-new {
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* 「回退到任意点位」选择器（rewind-any-point-r1 N6）：分组列表 + 当前 leaf/警示标记 + 二次确认区；
+   行高 ≥ 40px（触控下限 B-34）；弹层复用 .modal/.modal-card。 */
+.rewind-picker-card {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.rewind-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rewind-picker-head h2 {
+  margin: 0 0 4px;
+}
+
+.rewind-branches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 6px;
+  color: var(--fg-dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rewind-list {
+  margin-top: 8px;
+  max-height: 46vh;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+.rewind-status {
+  padding: 16px 0;
+  color: var(--fg-dim);
+  font-size: 13px;
+}
+
+.rewind-warning-note {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn, #d79a3a);
+  border-radius: 8px;
+  color: var(--warn, #d79a3a);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rewind-group + .rewind-group {
+  margin-top: 8px;
+}
+
+.rewind-group-head {
+  padding: 6px 0 2px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rewind-point {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rewind-point:hover,
+.rewind-point:focus-visible {
+  background: var(--bg-soft);
+}
+
+.rewind-point.is-current {
+  border-left: 3px solid var(--accent);
+  padding-left: 6px;
+}
+
+.rewind-point.is-offpath {
+  opacity: 0.78;
+}
+
+.rewind-point.has-warning .rewind-kind {
+  color: var(--warn, #d79a3a);
+}
+
+.rewind-kind {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rewind-preview {
+  flex: 1 1 40%;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.rewind-action {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.rewind-current,
+.rewind-warning {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 10px;
+}
+
+.rewind-current {
+  color: var(--accent);
+}
+
+.rewind-warning {
+  color: var(--warn, #d79a3a);
+}
+
+.rewind-confirm {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.rewind-confirm-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.rewind-confirm-body {
+  margin: 0 0 10px;
+  color: var(--fg-dim);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.rewind-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rewind-confirm-actions .btn,
+.rewind-confirm-actions button {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+.rewind-hint {
+  margin: 0;
+  color: var(--warn, #d79a3a);
+  font-size: 13px;
 }
 
 /* ---------- 工作区自定义分组（workspace-groups-r1，X19） ---------- */

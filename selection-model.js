@@ -111,6 +111,23 @@ export function sessionShareTitle(row) {
 }
 
 /**
+ * 单轮分享 markdown（B-26 / U12=A；跨端夹具 `share-turn-*`）：
+ * 与多选轮次分享逐字同格式（复用 `shareLinesForItem`：`**你**: …` / `**pi**: …` / `- 工具: …`），
+ * 只导本轮（单条 item 及其块内工具调用），无正文/空轮返回 `""`。
+ * 出口（下载/预览）由渲染层决定（web `dialogs.js` 下载文件；安卓 ACTION_SEND）。
+ * @param {any} item `state.items` 的一条渲染项
+ * @returns {string}
+ */
+export function shareTurnMarkdown(item) {
+  if (!item) return "";
+  // 渲染项带 blocks 时走 shareLinesForItem（正文 + 块内工具调用，与多选分享同序）；
+  // 夹具/裸消息（只有 role+text）则直接按 shareLineFor 出一行。
+  const hasBlocks = Array.isArray(item.blocks) && item.blocks.length > 0;
+  if (hasBlocks) return shareLinesForItem(item).join("\n");
+  return shareLineFor(item) ?? "";
+}
+
+/**
  * 轮次级分享 markdown（对齐安卓 `buildTurnShareMarkdown`）：
  * `# <标题> 摘录\n\n` + 按原顺序输出选中轮的每一行，每行后跟一个空行。
  * @param {string} title 标题（调用方先过 `turnShareTitle`）
