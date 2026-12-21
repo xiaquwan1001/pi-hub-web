@@ -4,6 +4,14 @@
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
 
+## v0.72.0 — 2026-12-21（分享 Markdown 对齐安卓：标题清洗 + 工具摘要；README 精简）
+
+> 契约锁不变（protocol 1.14.0）；`dist/` 已重建。
+
+- **分享文本同步**：`selection-model.js` 新增 `shareHeadingTitle`（取首行/去前导 `#`）与 `shareToolSummary`（args 首行折叠/80 字符截断+`…`）；`shareLineFor`/`shareLinesForRawMessage`/`shareLinesForItem` 透传工具参数并输出 `- 工具: {name} — {summary}`（无 args 回落旧格式）；`buildTurnShareMarkdown` 标题不再叠 `# #`。
+- **i18n**：zh-CN/en 同增 `selection.shareLineToolSummary`（保持 800 行门）。
+- **测试/门**：`web-model`/`web-ui` 增正控与阴控；`web-modules`/`check-i18n --web --strict-zero`/`build --check` 全绿；README 精简去过期键数。
+
 ## v0.71.0 — 2026-12-21（折叠气泡栏修复 + 拖拽/多选附件意图 + 思考/工具/系统通知回到此处 + 文件 chip 鉴权链路 + 单一生成中）
 
 > 契约锁不变（protocol 1.14.0）；`dist/` 已重建。
