@@ -4831,6 +4831,37 @@ body.creating-session .group-new {
   word-break: break-all;
 }
 
+/* ---------- 模型与网关配置面板（client-pi-config-r1） ---------- */
+.pi-config-card {
+  max-width: 680px;
+}
+.pi-config-card input[type="text"],
+.pi-config-card input[type="password"] {
+  width: 100%;
+}
+.pi-provider-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 4px;
+}
+.pi-provider-row.active {
+  border-color: var(--accent, #4c8dff);
+}
+.pi-provider-title {
+  font-weight: 600;
+}
+.pi-config-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+
 /* ---------- 拖拽文件提示层（user-todo-20261221-r3 web-ui） ---------- */
 .drop-overlay {
   position: fixed;

@@ -576,6 +576,12 @@
           <p class="hint small" data-i18n="ops.entryHint"></p>
           <button id="btn-ops-panel" class="btn" type="button" data-i18n="ops.open"></button>
         </div>
+        <!-- Model & gateway config (client-pi-config-r1): native pi gateway URL/API key summary + write-back; panel in pi-config-panel.js + #pi-config-panel. -->
+        <div class="settings-group">
+          <div class="settings-label" data-i18n="piConfig.entryLabel"></div>
+          <p class="hint small" data-i18n="piConfig.entryHint"></p>
+          <button id="btn-pi-config" class="btn" type="button" data-i18n="piConfig.open"></button>
+        </div>
         <!-- 开机名单（boot-GUI hub 侧 R3）：编辑 CONFIG_DIR 下 boot-list.txt / boot-aliases.tsv；
              试算/校验只调 plugin `taskboard boot --validate --json`（面板在 boot-panel.js + #boot-list 弹层）。 -->
         <div class="settings-group">
@@ -617,6 +623,67 @@
         </details>
         <div class="modal-actions">
           <button id="btn-ops-close" class="btn primary" type="button" data-i18n="common.close"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model & gateway config panel (client-pi-config-r1): operator-only GET/PUT via pi-model-config-* endpoints;
+         OAuth/account row is informational only (no login button, no login endpoint call). All rendering uses textContent/value. -->
+    <section id="pi-config-panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="pi-config-title" hidden>
+      <div class="modal-card ops-card pi-config-card">
+        <h2 id="pi-config-title" data-i18n="piConfig.title"></h2>
+        <p id="pi-config-degrade" class="hint small ops-degrade" hidden></p>
+        <div class="ops-actions">
+          <button id="btn-pi-config-refresh" class="btn" type="button" data-i18n="piConfig.refresh"></button>
+        </div>
+        <div class="ops-section">
+          <div class="settings-label" data-i18n="piConfig.providers"></div>
+          <p class="hint small" data-i18n="piConfig.providerHint"></p>
+          <p id="pi-config-defaults" class="hint small"></p>
+          <div id="pi-config-providers" class="ops-kv"></div>
+          <div id="pi-config-warnings"></div>
+        </div>
+        <form id="pi-config-form" class="ops-section" autocomplete="off" hidden>
+          <div class="settings-label" data-i18n="piConfig.gatewaySection"></div>
+          <div class="settings-group">
+            <label class="settings-label" for="pi-config-provider" data-i18n="piConfig.provider"></label>
+            <input id="pi-config-provider" type="text" spellcheck="false" autocomplete="off" />
+            <p id="pi-config-kind" class="hint small"></p>
+          </div>
+          <div class="settings-group">
+            <label class="settings-label" for="pi-config-baseurl" data-i18n="piConfig.baseUrl"></label>
+            <input id="pi-config-baseurl" type="text" spellcheck="false" autocomplete="off" />
+            <p class="hint small" data-i18n="piConfig.baseUrlHint"></p>
+          </div>
+          <div class="settings-group">
+            <label class="settings-label" for="pi-config-apikey" data-i18n="piConfig.apiKey"></label>
+            <input id="pi-config-apikey" type="password" autocomplete="off" spellcheck="false" />
+            <p id="pi-config-key-hint" class="hint small"></p>
+            <label class="pi-config-check"><input id="pi-config-clearkey" type="checkbox" /> <span data-i18n="piConfig.clearKey"></span></label>
+          </div>
+          <div id="pi-config-api-group" class="settings-group">
+            <label class="settings-label" for="pi-config-api" data-i18n="piConfig.api"></label>
+            <input id="pi-config-api" type="text" spellcheck="false" autocomplete="off" />
+            <p class="hint small" data-i18n="piConfig.apiHint"></p>
+          </div>
+          <div id="pi-config-models-group" class="settings-group">
+            <label class="settings-label" for="pi-config-models" data-i18n="piConfig.models"></label>
+            <textarea id="pi-config-models" class="boot-textarea" spellcheck="false" rows="3"></textarea>
+            <p class="hint small" data-i18n="piConfig.modelsHint"></p>
+          </div>
+          <p id="pi-config-errors" class="error" hidden></p>
+          <p id="pi-config-readonly" class="hint small" data-i18n="piConfig.readOnlyHint" hidden></p>
+          <p id="pi-config-status" class="hint small"></p>
+          <div class="modal-actions">
+            <button id="btn-pi-config-save" class="btn primary" type="submit" data-i18n="piConfig.save"></button>
+          </div>
+        </form>
+        <div class="ops-section">
+          <div class="settings-label" data-i18n="piConfig.accountSection"></div>
+          <p id="pi-config-account" class="hint small" data-i18n="piConfig.accountDisabled"></p>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-pi-config-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
       </div>
     </section>

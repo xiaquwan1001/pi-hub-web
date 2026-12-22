@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 7775ec7f63e1e153b096ee9a18082708f663e8972f3c504ff06ae2a8c8c78896）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 e920b5c6dba143d3c66eddff6a6845409207ab178918683595bcb602b6921a64）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -198,6 +198,12 @@ export const ERROR_CODES = Object.freeze([
   "boot_read_failed",
   "boot_write_failed",
   "boot_validator_unavailable",
+  "pi_config_invalid",
+  "pi_provider_not_found",
+  "pi_config_conflict",
+  "pi_config_corrupt",
+  "pi_config_read_failed",
+  "pi_config_write_failed",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
@@ -1194,6 +1200,8 @@ export const ENDPOINTS = Object.freeze({
   "ops-boot-list-put": Object.freeze({ method: "PUT", path: "/v1/ops/boot-list", auth: "device" }),
   "workspaces-boot-inbox-get": Object.freeze({ method: "GET", path: "/v1/workspaces/boot-inbox", auth: "device" }),
   "workspaces-boot-inbox-put": Object.freeze({ method: "PUT", path: "/v1/workspaces/boot-inbox", auth: "device" }),
+  "pi-model-config-get": Object.freeze({ method: "GET", path: "/v1/pi/model-config", auth: "device" }),
+  "pi-model-config-gateway-put": Object.freeze({ method: "PUT", path: "/v1/pi/model-config/gateway", auth: "device" }),
   "usage": Object.freeze({ method: "GET", path: "/v1/usage", auth: "device" }),
   "session-inactive": Object.freeze({ method: "POST", path: "/v1/sessions/:id/inactive", auth: "device" }),
   "subagents": Object.freeze({ method: "GET", path: "/v1/subagents", auth: "device" }),
