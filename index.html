@@ -688,9 +688,11 @@
       </div>
     </section>
 
-    <!-- 开机名单（boot-GUI hub 侧 R3）：编辑 CONFIG_DIR 固定文件 boot-list.txt / boot-aliases.tsv（可写），
+    <!-- 开机名单（boot-GUI hub 侧 R3 / R4 结构化）：编辑 CONFIG_DIR 固定文件 boot-list.txt / boot-aliases.tsv（可写），
          展示 boot-sessions.json（只读）；试算/保存后校验只调 plugin `taskboard boot --validate --json`，
-         errors/warnings 带行号如实展示（校验器不可用则如实显示不可用）。全部 textContent/value 写入。 -->
+         errors/warnings 带行号如实展示（校验器不可用则如实显示不可用）。全部 textContent/value 写入。
+         R4：@at 时间 = 唯一时间文本框；项目 = 勾选（选项来自别名表）；别名路径只读展示 + 文件夹选择器写回
+         （`GET /v1/workspace?path=&list=1`）；勾选/别名行/选择器按钮由 boot-panel.js 动态搭（空容器，不增静态入口）。 -->
     <section id="boot-list" class="modal" role="dialog" aria-modal="true" aria-labelledby="boot-list-title" hidden>
       <div class="modal-card boot-card">
         <h2 id="boot-list-title" data-i18n="bootList.title"></h2>
@@ -698,13 +700,23 @@
         <form id="boot-list-form" autocomplete="off">
           <div class="settings-group">
             <div class="settings-label" data-i18n="bootList.listLabel"></div>
-            <textarea id="boot-list-text" class="boot-textarea" spellcheck="false" rows="6"></textarea>
+            <label class="boot-field-label" for="boot-list-at" data-i18n="bootList.atLabel"></label>
+            <input id="boot-list-at" class="boot-input" type="text" spellcheck="false" autocomplete="off" data-boot-act="at" data-i18n-attr="placeholder:bootList.atPlaceholder;aria-label:bootList.atLabel" />
+            <p class="hint small" data-i18n="bootList.atHint"></p>
+            <div class="settings-label" data-i18n="bootList.unitsLabel"></div>
+            <p class="hint small" data-i18n="bootList.unitsHint"></p>
+            <div id="boot-list-units" class="boot-units"></div>
+            <div id="boot-list-preserved" class="boot-preserved" hidden></div>
+            <div id="boot-list-actions" class="boot-units-actions"></div>
           </div>
           <div class="settings-group">
             <div class="settings-label" data-i18n="bootList.aliasesLabel"></div>
             <p class="hint small" data-i18n="bootList.aliasesHint"></p>
-            <textarea id="boot-aliases-text" class="boot-textarea" spellcheck="false" rows="5"></textarea>
+            <div id="boot-aliases-rows" class="boot-alias-rows"></div>
+            <div id="boot-aliases-notes" class="boot-preserved" hidden></div>
+            <div id="boot-alias-actions" class="boot-units-actions"></div>
           </div>
+          <div id="boot-dir-picker" class="boot-dir-picker" hidden></div>
           <div class="modal-actions">
             <button id="btn-boot-list-reload" class="btn" type="button" data-i18n="bootList.reload"></button>
             <button id="btn-boot-list-validate" class="btn" type="button" data-i18n="bootList.validate"></button>
