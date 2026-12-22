@@ -666,7 +666,7 @@ export {
   turnUsageText, turnModelLabel, turnUsageLine, usageStatRows, statsUsageRows, usageActionTarget,
 } from "./model-format.js";
 export { modelIdPart, modelValueCandidates, matchModelValue, pickSessionModel } from "./model-select.js";
-export { orderBlocks, groupProcessBlocks, processGroupLabel, processGroupHeaderLabel, pairTools, blocksToItems, historyToItems, subagentChildItems, liveMessageKey, mergeStreamText, planReplayText } from "./model-blocks.js";
+export { orderBlocks, groupProcessBlocks, processGroupLabel, processGroupHeaderLabel, pairTools, blocksToItems, historyToItems, subagentChildItems, liveMessageKey, mergeStreamText, planReplayText, terminationNotice } from "./model-blocks.js";
 export {
   menuPlacement,
   guessHome,

@@ -400,8 +400,8 @@ function downloadLink(path, name) {
  *  - 文本/代码且 ≤ `PREVIEW_TEXT_MAX_BYTES` ⇒ 纯文本（`textContent`，**不渲染 HTML**）；
  *  - 超限 / 二进制 ⇒ 「无法预览」+ 下载链接（`?download=1`）；
  *  - 401/403（cookie 读不到）⇒ 按服务端 `error.code` 区分文案：`session_files_require_token` /
- *    `session_files_disabled`（或 HEAD 无 body 的老 mock）写「需要设备令牌」；`path_not_allowed`
- *    （受保护目录/越界）写「该路径受保护，网页端无法预览或下载」。不静默失败。
+ *    `session_files_disabled`（或 HEAD 无 body 的老 mock）写「需要运维授权」并给出主机
+ *    `pi-hub web` 授权指引；`path_not_allowed`（受保护配置/凭据目录或越界）写受保护路径 + 授权指引。不静默失败。
  * 所有失败都在面板内表达，不往上抛（`window.__errs` 必须保持为空）。
  * @param {{name: string, path: string|null}} att
  */
@@ -436,9 +436,9 @@ export async function openAttachmentPreview(att) {
   }
   body.textContent = "";
   if (status === 401 || status === 403) {
-    // 服务端边界：`UPLOAD_DIR` 子树与 handoff briefs 窄口对 cookie 可用；会话 cwd 根只认主令牌/
-    // 设备令牌，其它 AGENT_DIR/CONFIG_DIR 路径受保护（src/files.mjs）。下载走同一条路由、同一道
-    // 身份边界 ⇒ 401/403 不仅不能预览，**也下载不了**（按 error.code 给准确原因，不给假入口）。
+    // 服务端边界：operator（含本机回环默认）可读受控普通文件；非 operator cookie 只可用 `UPLOAD_DIR`
+    // 与 handoff briefs 窄口；CONFIG_DIR/AGENT 凭据文件恒受保护（src/files.mjs）。下载走同一条路由、
+    // 同一道身份边界 ⇒ 401/403 不仅不能预览，**也下载不了**（按 error.code 给准确原因与授权指引）。
     const code = status === 403 ? await forbiddenErrorCode(url) : "";
     body.append(noteEl(t(code === "path_not_allowed" ? "attachment.protectedPath" : "attachment.needToken")));
     body.append(noteEl(att.path, "attach-preview-path"));

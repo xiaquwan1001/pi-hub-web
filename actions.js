@@ -142,6 +142,58 @@ export async function forkSession({ id = state.sessionId, item = null, clone = f
   }
 }
 
+/** 等本轮 settle 的等待者（D1；`app.js` 收到 settled/closed/status idle 时调 `notifyStreamSettled` 唤醒）。 */
+let streamIdleWaiters = [];
+/** 通知本轮已结束/非流式：唤醒 `waitForStreamIdle` 的等待者（app.js 的 settled/closed 分支调用）。 */
+export function notifyStreamSettled() {
+  if (!streamIdleWaiters.length) return;
+  const waiters = streamIdleWaiters;
+  streamIdleWaiters = [];
+  for (const wake of waiters) wake();
+}
+/**
+ * 等待会话本轮离开流式态（`state.streaming !== true`）；超时返回 false（不永久挂起编辑/回退）。
+ * @param {{id?:string|null, timeoutMs?:number}} [opts]
+ * @returns {Promise<boolean>}
+ */
+export function waitForStreamIdle({ id = state.sessionId, timeoutMs = 5000 } = {}) {
+  if (!id || state.sessionId !== id) return Promise.resolve(false);
+  if (state.streaming !== true) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let done = false;
+    let timer = null;
+    const wake = () => finish(state.sessionId === id && state.streaming !== true);
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      streamIdleWaiters = streamIdleWaiters.filter((w) => w !== wake);
+      resolve(ok);
+    }
+    timer = setTimeout(() => finish(false), timeoutMs);
+    streamIdleWaiters.push(wake);
+  });
+}
+/**
+ * D1：流式中用户点编辑/回退/提交时先 `POST /v1/sessions/:id/abort`，再等 `settled`/非 streaming；
+ * 返回 true 时调用方立即继续 `/tree`/进入编辑（服务端 `/tree` 仍有 busy 守卫，客户端负责先 abort）。
+ * abort 失败/等待超时返回 false（调用方提示 `REWIND_BUSY_HINT`，不静默继续）。
+ * @param {{id?:string|null, timeoutMs?:number}} [opts]
+ * @returns {Promise<boolean>}
+ */
+export async function abortRunAndWait({ id = state.sessionId, timeoutMs = 5000 } = {}) {
+  if (!id) return false;
+  try {
+    await api(endpointPath("session-abort", { id }), { method: "POST", body: {} });
+  } catch (err) {
+    toast(t("composer.stopFailed", { message: err?.message ?? String(err) }));
+    return false;
+  }
+  if (state.sessionId !== id) return false;
+  if (state.streaming !== true) return true;
+  return waitForStreamIdle({ id, timeoutMs });
+}
+
 /**
  * 给 live 用户项补回 entryId（2026-12-19 N1）：实时 `user_message` 帧不带 entryId，
  * 本机发送/回显的气泡在刷新前没有 `/tree` 回滚锚点（✎/撤回本轮会报 no_entry）。

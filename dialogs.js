@@ -14,7 +14,8 @@ import {
 import { resetToEmptyView } from "./session-delete.js";
 import { endpointPath } from "./protocol-path.js";
 import { getLocale, t } from "./i18n.js";
-import { forkSession, reconcileLiveEntryIds, renameSession, resetSessionView } from "./actions.js";
+import { abortRunAndWait, forkSession, reconcileLiveEntryIds, renameSession, resetSessionView } from "./actions.js";
+import { REWIND_BUSY_HINT } from "./rewind-pending.js";
 import { cancelInlineEdit, startInlineEdit } from "./inline-edit.js";
 import { bindMsgContextMenu, linkMsgMenu } from "./msg-menu.js";
 // rewind-any-point-r1（N6）：任意点位回退弹层 + 直达二次确认（走既有 rewindSessionAt → /tree，不 /fork）。
@@ -31,6 +32,8 @@ import { HOTKEY_ACTIONS, hotkeyAction } from "./model-hotkeys.js";
 // dispatch-r14 W-PIN：固定工作区（本地 prefs 有序列表，纯逻辑/文案在 pins.js）。
 import { pinSessionMenuLabel, pinWorkspaceMenuLabel, serializePinned, togglePinned } from "./pins.js";
 import { markOpsOperatorDenied, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
+// 开机指令弹层（boot-GUI hub 侧 R3）：会话 ⋯ 菜单与工作区组头 ⋮ 菜单两类入口都在 dialogs 分派（弹层本体在 boot-panel.js）。
+import { openBootInbox } from "./boot-panel.js";
 // 工作区自定义分组弹层（移动到分组 / 管理 / 新建 + N4 目录多选）住在 group-dialog.js（dialogs.js 撞 800 行门）。
 import {
   closeGroupModals,
@@ -75,7 +78,7 @@ function turnUserFor(item) {
   return null;
 }
 
-/** 回滚 / 修改（dispatch-r12 §1.2e）：统一进入**行内编辑**—— */
+/** 回滚 / 修改（dispatch-r12 §1.2e + R9 D1）：统一进入**行内编辑**—— */
 async function rewindTo(item) {
   if (!state.sessionId) return;
   const userItem = turnUserFor(item);
@@ -83,8 +86,16 @@ async function rewindTo(item) {
     toast(t("dialogs.noUserMessage"));
     return;
   }
-  // live 气泡（实时 user_message 不带 entryId）先在内存补锚点（N1）；生成中不拉历史，交给 startInlineEdit 拒
-  if (!userItem.entryId && !state.streaming) await reconcileLiveEntryIds();
+  // D1：流式中先 abort 当前 run，等 settled/非 streaming 再继续（不再直接拒绝）。
+  if (state.streaming === true) {
+    const idle = await abortRunAndWait({ id: state.sessionId });
+    if (!idle) {
+      toast(REWIND_BUSY_HINT);
+      return;
+    }
+  }
+  // live 气泡缺 entryId（旧服务端降级）时先按需从 /history 补锚点（N1）；已有 entryId 不拉历史。
+  if (!userItem.entryId) await reconcileLiveEntryIds();
   startInlineEdit(userItem);
 }
 
@@ -267,6 +278,10 @@ export async function runGroupMenuAction(act) {
     } catch {
       toast(t("dialogs.copyFailed"));
     }
+    return;
+  }
+  if (act === "boot-inbox") {
+    openBootInbox(cwd);
     return;
   }
   if (act === "hide" || act === "remove") {
@@ -646,6 +661,11 @@ export function bindDialogs() {
   $("btn-rename").addEventListener("click", async () => {
     closeAnchoredMenu();
     await renameSession();
+  });
+  // 开机指令（boot-GUI hub 侧 R3）：顶栏 ⋯ 打开当前会话 cwd 的 INBOX.md 弹层。
+  $("btn-boot-inbox").addEventListener("click", () => {
+    closeAnchoredMenu();
+    openBootInbox();
   });
   // N6（rewind-any-point-r1）：顶栏 ⋯「回退到任意点位…」→ 选择器弹层（与「压缩前历史」跳栏入口并列）。
   $("btn-open-rewind-picker").addEventListener("click", () => {

@@ -18,6 +18,7 @@ import { draftStorageKey } from "./compose.js";
 import { dropDraftAttachments } from "./composer.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
+import { bindShareCard } from "./share-card.js";
 import {
   buildSessionShareMarkdown,
   buildTurnShareMarkdown,
@@ -357,5 +358,6 @@ export function bindSelection() {
     },
     true,
   );
+  bindShareCard();
   syncSelectionUi();
 }

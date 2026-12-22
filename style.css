@@ -1057,7 +1057,7 @@ body.creating-session .group-new {
    `display:none` 的 flex 子项不产生 gap。三个 `:not()` 是「永不隐藏」的守卫：
    有正文/思考/工具块（`.msg-blocks` 有子元素）、有用户气泡（`.bubble` 直接在 `.msg` 下）、
    或有可见 usage 行（`.meta` 未 hidden）。流式时块到位后规则自动失效，不需要 JS 钩子。 */
-.messages > .msg:not(:has(> .msg-blocks > *)):not(:has(> .bubble)):not(:has(> .meta:not([hidden]))) {
+.messages > .msg:not(:has(> .msg-blocks > *)):not(:has(> .bubble)):not(:has(> .meta:not([hidden]))):not(:has(> .msg-termination:not([hidden]))) {
   display: none;
 }
 
@@ -1223,6 +1223,27 @@ body.creating-session .group-new {
   margin-top: 4px;
   font-size: 11px;
   color: var(--fg-dim);
+}
+
+/* R5：消息意外终止 / 错误收尾条（纯文本，由 messages.js 用 textContent 上屏；空正文错误也显示）。 */
+.msg-termination {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-dim);
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.msg-termination[hidden] {
+  display: none;
+}
+.msg-termination.is-error {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: rgba(255, 107, 107, 0.08);
 }
 
 /* 行内编辑框（dispatch-r12 §1.2e）：用户气泡原地变编辑框（预填原文），右侧 📎 / 取消 / 发送。 */
@@ -4306,6 +4327,98 @@ body.creating-session .group-new {
   overflow-wrap: anywhere;
 }
 
+/* 摘录图片分享卡片（B-37）：底部弹层 + 统一排版 Canvas 预览 + 分享/保存按钮（对齐 DeepSeek 分享页）。 */
+#share-card {
+  align-items: flex-end;
+  padding: 0;
+  background: rgba(6, 8, 12, 0.55);
+}
+
+.share-image-card {
+  width: min(420px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  background: #101116;
+  color: #f2f3f6;
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.55);
+}
+
+.share-image-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: #9a9ba3;
+}
+
+.share-card-canvas {
+  display: block;
+  width: min(364px, 88vw);
+  height: auto;
+  margin: 0 auto;
+  border-radius: 18px;
+}
+
+.share-card-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.share-card-btn {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: #f2f3f6;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-card-btn.primary {
+  border-color: transparent;
+  background: #4d6cff;
+  color: #ffffff;
+}
+
+/* 文本选择浮条（B-37）：会话内选中文本后显示在选区上方；复制 / 全选 / 分享。 */
+.text-selection-bar {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: #2b2c33;
+  color: #f2f3f6;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.text-selection-bar[hidden] {
+  display: none;
+}
+
+.text-selection-bar button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #f2f3f6;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.text-selection-bar button:hover,
+.text-selection-bar button:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* 「压缩前历史」只读视图（dispatch-r14 W-PIN）：原始条目列表（类型标签 / 角色 / 文本摘要），
    只读、不渲染 HTML；弹层样式复用 .modal/.modal-card。 */
 .entries-card {
@@ -4755,4 +4868,67 @@ body.creating-session .group-new {
 .drop-overlay-sub {
   font-size: 12px;
   color: var(--fg-dim);
+}
+
+/* 开机名单 / 开机指令面板（boot-GUI hub 侧 R3）：宽弹层 + 等宽 textarea + 校验行 + 只读 pointers。 */
+.boot-card {
+  width: min(720px, 100%);
+}
+.boot-textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--fg);
+}
+.boot-validation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.boot-ok {
+  color: #5ec88a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.boot-err {
+  color: #e0716f;
+  font-size: 12px;
+  font-weight: 600;
+}
+.boot-issue {
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.boot-issue-error {
+  color: #e0716f;
+}
+.boot-issue-warning {
+  color: #e0b45e;
+}
+.boot-degrade {
+  color: #e0b45e;
+}
+.boot-pointers {
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
 }

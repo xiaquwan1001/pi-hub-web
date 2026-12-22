@@ -4,6 +4,8 @@ import { $, state, store, STORE_KEYS } from "./state.js";
 import { api, connStatusView, renderConnDetail, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { closeOpsPanel, loadOpsPanel, markOpsOperatorDenied, openOpsPanel, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
+// 开机名单 / 开机指令面板（boot-GUI hub 侧 R3）：独立模块承载 DOM/逻辑（panels.js 已 793/800 行），这里只接线。
+import { bindBootPanel } from "./boot-panel.js";
 import { clearHistoryCaches, progressRemeasure } from "./timeline.js";
 import { applySession, loadSessions, openSession, postSessionInactive } from "./sessions.js";
 import { renderDrawer } from "./drawer.js";
@@ -713,6 +715,7 @@ export function dismissFirstRun() {
 }
 
 export function bindPanels() {
+  bindBootPanel();
   $("btn-ops-panel").addEventListener("click", () => openOpsPanel());
   $("btn-ops-refresh").addEventListener("click", () => loadOpsPanel());
   $("btn-ops-close").addEventListener("click", closeOpsPanel);

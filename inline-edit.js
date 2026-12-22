@@ -11,7 +11,7 @@ import { endpointPath } from "./protocol-path.js";
 import { optimisticUserItem } from "./echo.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
 import { mergeUserAttachments, renderDraftAttachments, splitAttachments } from "./attachments.js";
-import { rewindSessionAt } from "./actions.js";
+import { abortRunAndWait, rewindSessionAt } from "./actions.js";
 import { setStreamingUi } from "./composer.js";
 import { REWIND_BUSY_HINT, planInlineEdit, planInlineSubmit } from "./rewind-pending.js";
 import { t } from "./i18n.js";
@@ -74,8 +74,7 @@ export function startInlineEdit(item) {
     editingEntryId: activeEdit()?.entryId ?? null,
   });
   if (plan.action === "drop") {
-    if (plan.reason === "streaming") toast(REWIND_BUSY_HINT);
-    else if (plan.reason === "no_session") toast(t("inline.openSessionFirst"));
+    if (plan.reason === "no_session") toast(t("inline.openSessionFirst"));
     else if (plan.reason === "no_entry") toast(t("inline.noEntryAnchor"));
     return false;
   }
@@ -213,10 +212,6 @@ export async function submitInlineEdit() {
     text: split.text,
     hasAttachments: allAttachments.length > 0,
   });
-  if (plan.action === "blocked") {
-    toast(REWIND_BUSY_HINT);
-    return false;
-  }
   if (plan.action === "stale") {
     toast(t("inline.editCancelled"));
     restoreAndClear(edit.item);
@@ -236,6 +231,21 @@ export async function submitInlineEdit() {
     .join("\n\n");
   edit.sendBtn.disabled = true;
   edit.cancelBtn.disabled = true;
+  // D1：提交时仍在流式 ⇒ 先 abort 本轮，等 settled/非 streaming 后立即 `/tree`（不直接拒绝提交）。
+  if (plan.needsAbort) {
+    const idle = await abortRunAndWait({ id: edit.sessionId ?? state.sessionId });
+    if (!idle) {
+      toast(REWIND_BUSY_HINT);
+      edit.sendBtn.disabled = false;
+      edit.cancelBtn.disabled = false;
+      return false;
+    }
+    if (state.sessionId && edit.sessionId && state.sessionId !== edit.sessionId) {
+      toast(t("inline.editCancelled"));
+      restoreAndClear(edit.item);
+      return false;
+    }
+  }
   const done = await rewindSessionAt({ id: edit.sessionId ?? state.sessionId, entryId: plan.entryId });
   if (!done) {
     // 回滚失败：编辑框与文本原样保留（可再试/取消），不发 prompt

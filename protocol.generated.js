@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 e48e12f936af75cb680720a9d404e9d01b48d3c0268f89e493fe521767c45140）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 7775ec7f63e1e153b096ee9a18082708f663e8972f3c504ff06ae2a8c8c78896）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -193,6 +193,11 @@ export const ERROR_CODES = Object.freeze([
   "unknown_bridge_request",
   "invalid_bridge_answer",
   "insecure_bridge_transport",
+  "invalid_boot_content",
+  "workspace_not_found",
+  "boot_read_failed",
+  "boot_write_failed",
+  "boot_validator_unavailable",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
@@ -207,6 +212,7 @@ export const EVENT_FIELDS = Object.freeze({
     Object.freeze({ name: "thinking", type: "string", required: true, nullable: false }),
     Object.freeze({ name: "ts", type: "string", required: true, nullable: false }),
     Object.freeze({ name: "stopReason", type: "string", required: false, nullable: true }),
+    Object.freeze({ name: "errorMessage", type: "string", required: false, nullable: true }),
     Object.freeze({ name: "usage", type: "object", required: true, nullable: true,
       fields: Object.freeze([
         Object.freeze({ name: "input", type: "integer", required: false, nullable: false }),
@@ -638,6 +644,7 @@ export const EVENT_FIELDS = Object.freeze({
           Object.freeze({ name: "path", type: "string", required: true, nullable: false }),
           Object.freeze({ name: "mimeType", type: "string", required: false, nullable: false }),
         ]) }) }),
+    Object.freeze({ name: "entryId", type: "string", required: false, nullable: true }),
   ]),
 });
 
@@ -1069,6 +1076,7 @@ export const ENDPOINT_FIELDS = Object.freeze({
             Object.freeze({ name: "provider", type: "string", required: true, nullable: true }),
             Object.freeze({ name: "durationMs", type: "number", required: true, nullable: true }),
             Object.freeze({ name: "stopReason", type: "string", required: true, nullable: true }),
+            Object.freeze({ name: "errorMessage", type: "string", required: false, nullable: true }),
           ]) }) }),
       Object.freeze({ name: "hasMore", type: "boolean", required: true, nullable: false }),
       Object.freeze({ name: "total", type: "integer", required: true, nullable: false }),
@@ -1182,6 +1190,10 @@ export const ENDPOINTS = Object.freeze({
   "sessions-create": Object.freeze({ method: "POST", path: "/v1/sessions", auth: "device" }),
   "workspaces": Object.freeze({ method: "GET", path: "/v1/workspaces", auth: "device" }),
   "workspaces-inactive": Object.freeze({ method: "POST", path: "/v1/workspaces/inactive", auth: "device" }),
+  "ops-boot-list-get": Object.freeze({ method: "GET", path: "/v1/ops/boot-list", auth: "device" }),
+  "ops-boot-list-put": Object.freeze({ method: "PUT", path: "/v1/ops/boot-list", auth: "device" }),
+  "workspaces-boot-inbox-get": Object.freeze({ method: "GET", path: "/v1/workspaces/boot-inbox", auth: "device" }),
+  "workspaces-boot-inbox-put": Object.freeze({ method: "PUT", path: "/v1/workspaces/boot-inbox", auth: "device" }),
   "usage": Object.freeze({ method: "GET", path: "/v1/usage", auth: "device" }),
   "session-inactive": Object.freeze({ method: "POST", path: "/v1/sessions/:id/inactive", auth: "device" }),
   "subagents": Object.freeze({ method: "GET", path: "/v1/subagents", auth: "device" }),

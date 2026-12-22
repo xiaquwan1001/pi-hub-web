@@ -322,12 +322,37 @@ export function blocksToItems(messages) {
       model: m.model ?? null,
       durationMs: m.durationMs ?? null,
       stopReason: m.stopReason ?? null,
+      errorMessage: m.errorMessage ?? null,
       ts: m.ts,
       el: null,
       refs: null,
     });
   }
   return items;
+}
+
+/**
+ * 消息收尾提示（R5，纯函数；展示层负责 textContent 上屏）：只看 `stopReason` + `errorMessage`。
+ * - `aborted` ⇒ 中止提示（`errorMessage` 原文附后；空则给通用说明，不硬编码 pi 的 bash 文案）；
+ * - `error`（或只带 `errorMessage`）⇒ 错误提示，`errorMessage` 逐字保留不截关键字；
+ * - `length` / `max_tokens` ⇒ 长度截断提示；
+ * - `stop` / `end_turn` / `toolUse` / 缺字段 ⇒ null（正常收尾不打扰，旧数据兼容）。
+ * @param {{stopReason?:string|null, errorMessage?:string|null}} item
+ * @returns {{kind:"aborted"|"error"|"length", text:string}|null}
+ */
+export function terminationNotice(item) {
+  const stop = typeof item?.stopReason === "string" ? item.stopReason : "";
+  const detail = typeof item?.errorMessage === "string" ? item.errorMessage.trim() : "";
+  if (stop === "aborted") {
+    return { kind: "aborted", text: detail ? t("termination.aborted", { message: detail }) : t("termination.abortedNoMessage") };
+  }
+  if (stop === "length" || stop === "max_tokens") {
+    return { kind: "length", text: detail ? t("termination.lengthDetail", { message: detail }) : t("termination.length") };
+  }
+  if (stop === "error" || detail) {
+    return { kind: "error", text: detail ? t("termination.error", { message: detail }) : t("termination.errorNoMessage") };
+  }
+  return null;
 }
 
 /** `custom_message` 形状的 history 消息 → 正文（兼容 text / content 字符串 / content 块数组）。

@@ -6,6 +6,7 @@ import {
   notifyTagOf,
   orderBlocks,
   shouldRelocate,
+  terminationNotice,
   toolStateText,
   turnModelLabel,
   turnUsageText,
@@ -82,6 +83,8 @@ export function ensureAssistant(ev) {
     streaming: true,
     usage: null,
     model: null,
+    stopReason: null,
+    errorMessage: null,
     // live 项由 SSE 追加，不在 historyRaw 里；历史 prepend 重画时必须原样保留。
     live: true,
     ts: Date.now(),
@@ -139,6 +142,9 @@ function syncFinalText(item, kind, text) {
 
 /** 定稿后的整条 message：正文/思考写回各自块，收尾标记由调用方置。 */
 export function finalizeMessage(item, ev) {
+  // 收尾状态与错误原文（R5 additive `errorMessage`）：旧服务端缺字段时按 null，不伪造。
+  item.stopReason = ev.stopReason ?? null;
+  item.errorMessage = ev.errorMessage ?? null;
   syncFinalText(item, "text", ev.text);
   syncFinalText(item, "thinking", ev.thinking);
   // B-13（U2=A）：自动朗读偏好开着 ⇒ 新回答定稿后自动朗读（默认关）
@@ -356,11 +362,13 @@ function buildItemEl(item) {
   blocks.style.minWidth = "0";
   const meta = document.createElement("div");
   meta.className = "meta";
+  // R5：终止/错误条（纯文本 textContent，空正文错误也显示；由 patchItem 决定显隐）。
+  const term = Object.assign(document.createElement("div"), { className: "msg-termination", hidden: true });
 
   // B-25：生成中状态行（单一文案键 ui.generating；不区分首次输出、不画 token 计数）
   const gen = Object.assign(document.createElement("div"), { className: "generating-label", hidden: true });
-  wrap.append(blocks, meta, gen);
-  item.refs = { blocks, meta, gen };
+  wrap.append(blocks, term, meta, gen);
+  item.refs = { blocks, meta, gen, term };
   for (const block of item.blocks ?? []) {
     block.el = null;
     block.refs = null;
@@ -545,8 +553,18 @@ export function patchItem(item) {
   // 依序摆位：只挪位置、不整段重画（重画会丢工具卡/思考块的折叠状态与滚动位置）。
   // 分组是**轮级**的（process-group.js#placeTurnProcess）：一轮所有思考/工具块进同一个组，正文与 usage 行在组外。
   placeTurnProcess(item, { createBlockEl, patchBlock, setDetailsOpen, foldedAll: foldedAllNow(), foldKeyPrefix: renderOverride?.foldKeyPrefix ?? "", items: renderOverride?.items ?? state.items, turnRunning: renderOverride ? Boolean(renderOverride.running) : Boolean(state.streaming) });
+  // R5：意外终止/错误收尾条（textContent 纯文本，禁止 innerHTML —— errorMessage 是上游原文，XSS 阴控）。
+  const notice = terminationNotice(item);
+  const term = refs.term;
+  if (term) {
+    term.hidden = !notice;
+    term.textContent = notice ? notice.text : "";
+    term.dataset.kind = notice ? notice.kind : "";
+    term.classList.toggle("is-error", Boolean(notice) && notice.kind !== "aborted");
+    term.classList.toggle("is-aborted", Boolean(notice) && notice.kind === "aborted");
+  }
   // 每轮一行（R4 用户口径）：`模型（仅变化时） · 耗时 · 缓存命中 · 本轮上下文 216.2k/1M · 速率 · 费用`。
-  // stopReason 一律不上屏（`toolUse` 那种值只是个流式阶段的内部标记，用户看到的却是「本轮状态」）。
+  // meta 行不含 stopReason（`toolUse` 那种值只是个流式阶段的内部标记）；R5 终止/错误另走 `.msg-termination`。
   // 字段顺序与四舍五入都由 model.js#turnUsageText 定，这里只决定「模型名要不要出现」。
   const usageText = turnUsageText(item.usage, {
     durationMs: item.durationMs,

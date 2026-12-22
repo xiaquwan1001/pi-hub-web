@@ -1,5 +1,4 @@
 // pi hub 网页端入口（薄壳）：启动、SSE 事件分发、DOM 事件绑定、跨模块 link 装配。
-
 import { $, applyQueueFrame, linkQueue, STORE_KEYS, state, store } from "./state.js";
 import * as net from "./net.js";
 import * as messages from "./messages.js";
@@ -30,17 +29,18 @@ export function handleEvent(ev) {
     case "user_message": {
       sessions.noteCurrentRead();
       // attach 模式下服务端也会回显用户消息（`source:"attach"`，桌面 TUI / 插件队列写进文件的那句）：
-      // 命中本机刚发的乐观气泡 ⇒ 只把它标成已确认（DOM 不动，否则同一句话两个气泡）；否则才新增。
-      // 判据是纯函数（web/echo.js + test/web-echo.mjs）；`source` 缺省的 spawn 回显走同一条通路。
+      // 命中本机刚发的乐观气泡 ⇒ 只标已确认（DOM 不动）；否则新增。判据是纯函数（web/echo.js）；spawn 回显同通路。
       const echo = planUserEcho(state.items, ev, { nowMs: Date.now() });
       // 结构化附件（方案 A）：ev.attachments = 服务端 UPLOAD_DIR 路径清单（非 base64）；confirm 非空替换本地、空保留，append 非空挂上。
+      // R9 additive `entryId`（非空字符串才写；旧服务端不带时保持缺省，走 N1 文本对账降级）。
       const evAttachments = Array.isArray(ev.attachments) ? ev.attachments : [];
+      const evEntryId = typeof ev.entryId === "string" && ev.entryId ? ev.entryId : null;
       if (echo.action === "confirm") {
         const item = state.items[echo.index];
-        item.pending = false; item.queued = false; item.ts = ev.ts; // 服务端 ts 才是真时间（本地时钟只用于时间窗）
+        item.pending = false; item.queued = false; item.ts = ev.ts; if (evEntryId) item.entryId = evEntryId; // 服务端 ts 才是真时间（本地时钟只用于时间窗）
         if (evAttachments.length) { item.attachments = evAttachments; messages.patchItem(item); }
       } else {
-        state.items.push({ role: "user", key: nextLiveUserKey(), text: ev.text ?? "", ts: ev.ts, attachments: evAttachments, el: null, refs: null, live: true });
+        state.items.push({ role: "user", key: nextLiveUserKey(), text: ev.text ?? "", ts: ev.ts, attachments: evAttachments, el: null, refs: null, live: true, ...(evEntryId ? { entryId: evEntryId } : {}) });
         messages.appendItemEl(state.items[state.items.length - 1]);
       }
       // 刚建的空会话被抽屉隐了（服务端 `hide_empty=1`）：第一条消息落地就重拉一次列表，
@@ -118,14 +118,14 @@ export function handleEvent(ev) {
       // 空轮收口（abort/没有 assistant_message）只到这里：必须在这里同步一次操作行，
       // 否则「撤回本轮」要等下一条消息的 flushPatch 才出现（用户报告的就是这个）。
       messages.syncTurnActions();
-      net.refreshStats(); actions.reconcileLiveEntryIds().catch(() => {}); // N1：轮收口后补 live 气泡 entryId
+      actions.notifyStreamSettled(); net.refreshStats(); actions.reconcileLiveEntryIds().catch(() => {}); // N1：轮收口后补 live 气泡 entryId
       panels.refreshSubagents();
       break;
     }
     case "status": {
       const busy = ev.status === "starting" || ev.status === "running" || ev.status === "thinking" || ev.status === "compacting" || ev.isStreaming === true || ev.isCompacting === true;
       net.setConn(busy ? "busy" : "", busy ? t("app.statusBusy", { status: ev.status }) : t("app.statusIdle"));
-      composer.setStreamingUi(busy); // 细粒度：只 patch 当前会话行徽标 + 所属组头蓝转圈（不整表重拉）
+      composer.setStreamingUi(busy); if (!busy) actions.notifyStreamSettled(); // 细粒度：只 patch 当前会话行徽标 + 所属组头蓝转圈（不整表重拉）
       sessions.applyLocalLiveStatus({ id: state.sessionId, status: ev.status ?? (busy ? "running" : "idle"), streaming: busy, compacting: ev.isCompacting === true });
       break;
     }
@@ -198,7 +198,7 @@ export function handleEvent(ev) {
     }
     case "closed": {
       net.setConn("off", t("app.childExited"));
-      composer.setStreamingUi(false); sessions.applyLocalLiveStatus({ id: state.sessionId, status: "idle", streaming: false, compacting: false });
+      composer.setStreamingUi(false); sessions.applyLocalLiveStatus({ id: state.sessionId, status: "idle", streaming: false, compacting: false }); actions.notifyStreamSettled();
       break;
     }
     default:
