@@ -1,5 +1,17 @@
 # 变更记录（pi-hub-web）
 
+## v0.73.0 — 2026-12-22（boot-GUI 面板 + 运维/附件授权对齐 + 意外终止 + entryId 即时编辑/回退 + B-37 摘录分享卡片）
+
+> 契约锁升级 `pi-hub-protocol@1.15.0`（additive）；`dist/` 已重建。
+
+- **boot-GUI 面板**：新增 `boot-panel.js` 与 `i18n/boot-gui.{zh-CN,en}.js`，设置页编辑 `boot-list.txt` / `aliases` 与保存/试算，工作区 `INBOX.md` 编辑与 mtime/已消费提示；校验结果全部来自 plugin `taskboard boot --validate --json`（不可用时诚实提示）。
+- **运维与附件授权**：本机回环 web cookie 默认 operator 的同时保持 CSRF/非回环 viewer 403/revokedAt 优先；operator 文件读取受控根 + 敏感路径 denylist；非 operator 403 文案指引 `pi-hub web` 一次性码授权。
+- **意外终止展示**：SSE/历史 `errorMessage` 空正文终态行 `msg-termination`（纯 textContent + i18n `termination` 片段），空正文不丢不伪装正常回复。
+- **user_message entryId**：写入服务端 `entryId` 并按需对账旧服务端；流式中编辑/回退先 `POST abort` 等 settled 再 `/tree`/prompt（D1），队列不伪造 entryId。
+- **B-37 摘录分享卡片**：会话内选区浮条 + `model-share-card.js` 统一模型/排版常量（1200 字截断、深色引用卡片）+ `share-card.js` Canvas PNG 预览/下载/分享；`i18n/share-card.{zh-CN,en}.js` 11 键与安卓同值；新增 `share-card-render` 等正/阴控。
+- **测试/门**：`build --check`、`check-i18n --web --strict-zero`、server `gate.sh --fast`、cross parity/spec 全绿；server 侧 web-render/web-ui/web-model/自测正阴控全绿。
+
+
 > 一个 tag = 一个可安装版本；`v*` tag 触发 CI `npm pack` 并把 `dist/` 挂到 GitHub Release
 > （资产名 `pi-hub-web-<version>.tgz`）。`package.json` 的 `version` 是唯一真源；`piHub.protocolVersion`
 > 声明本包认哪一代线缆形状（当前 1）。发版顺序：**先改 version，再打同名 tag**；npm 发布人工走 `npm-pub publish`。
