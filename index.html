@@ -455,11 +455,11 @@
       </div>
     </section>
 
-    <!-- 分组管理弹层（workspace-groups-r1 G6/G7）：改名 / 上移下移 / 删除（二次确认）/ 新建。 -->
+    <!-- 新建分组弹层（R1）：只含新建表单（名称 + 目录多选 + 提交/关闭）；已有分组的改名/排序/删除
+         走气泡右键/长按锚定菜单 + 气泡内联重命名，不再在这里渲染已有组管理列表。 -->
     <section id="group-manage-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="group-manage-title" hidden>
       <div class="modal-card">
-        <h2 id="group-manage-title" data-i18n="drawer.groupManage"></h2>
-        <div id="group-manage-list" class="group-manage-list"></div>
+        <h2 id="group-manage-title" data-i18n="drawer.groupCreate"></h2>
         <form id="group-manage-new" class="settings-origin-form" autocomplete="off">
           <input id="group-manage-new-name" type="text" data-i18n-attr="placeholder:drawer.groupNamePlaceholder" spellcheck="false" />
           <button class="btn primary" type="submit" data-i18n="drawer.groupCreate"></button>

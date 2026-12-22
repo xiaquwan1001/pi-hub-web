@@ -4709,8 +4709,7 @@ body.creating-session .group-new {
   background: var(--accent);
   vertical-align: middle;
 }
-.group-pick-list,
-.group-manage-list {
+.group-pick-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4735,30 +4734,22 @@ body.creating-session .group-new {
   border-color: var(--accent);
   color: var(--accent);
 }
-.group-manage-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
+.group-tab-rename-input {
+  width: 112px;
+  max-width: 180px;
+  padding: 2px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg-raise);
+  color: var(--fg);
+  font: inherit;
 }
-.group-manage-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
+.group-tab-rename-input:focus {
+  outline: none;
 }
-.group-manage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.group-manage-actions .btn.small {
-  min-height: 32px;
-  padding: 0 8px;
-  font-size: 12px;
+.ctx-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ---------- 服务器与运维（只读运维面板，session-ops-panel-r1 Phase 1） ---------- */

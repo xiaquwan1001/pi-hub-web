@@ -36,6 +36,7 @@ import { markOpsOperatorDenied, opsIsOperatorKnown, probeOpsOperator } from "./o
 import { openBootInbox } from "./boot-panel.js";
 // 工作区自定义分组弹层（移动到分组 / 管理 / 新建 + N4 目录多选）住在 group-dialog.js（dialogs.js 撞 800 行门）。
 import {
+  bindGroupTabMenu,
   closeGroupModals,
   groupDialogHandlers,
   openGroupManageDialog,
@@ -616,7 +617,7 @@ export function bindDialogs() {
     groupDialogHandlers.chooseMoveGroup(target.dataset.targetGroup ?? "");
   });
   $("move-group-cancel").addEventListener("click", closeGroupModals);
-  $("group-manage-list").addEventListener("click", groupDialogHandlers.onGroupManageClick);
+  bindGroupTabMenu();
   $("group-manage-new").addEventListener("submit", groupDialogHandlers.submitNewGroup);
   $("group-manage-close").addEventListener("click", closeGroupModals);
   // N4（user-todo-20261220-r2）：新建分组弹层的目录多选区（动态骨架 + 单一委托 click 监听）。
