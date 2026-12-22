@@ -5,7 +5,7 @@ import { api, showError, stopLease, stopStream, toast } from "./net.js";
 import { applyPeek, loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
 import { autosize, dropDraftAttachments, hideSlash, saveDraft, setStreamingUi, switchDraft } from "./composer.js";
 import { clearAgentBadge, reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
-import { draftKeyOf, draftStorageKey } from "./compose.js";
+import { draftCwdOfKey, draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
 import { planLiveEntryIds } from "./rewind-pending.js";
 import { historyTsFloor, workspaceHeader } from "./model-view.js";
@@ -355,7 +355,7 @@ export function setNewSessionOpen(open, cwd) {
   toggle.setAttribute("aria-expanded", open ? "true" : "false");
   if (!open) return;
   if (cwd) $("new-cwd").value = cwd;
-  else if (!$("new-cwd").value) $("new-cwd").value = store(STORE_KEYS.cwd) ?? state.session?.cwd ?? "";
+  else if (!$("new-cwd").value) $("new-cwd").value = draftCwdOfKey(state.draftKey) || store(STORE_KEYS.cwd) || state.session?.cwd || "";
   $("new-cwd").focus();
 }
 

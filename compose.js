@@ -39,6 +39,18 @@ export function draftStorageKey(key) {
 }
 
 /**
+ * 新会话窗口草稿键（`n:<cwd>`）里携带的工作区路径；会话键/空 cwd 返回 ""。
+ * 发送建会话以它为准（内存态，随标签页走）：`pihub.cwd` 只是 localStorage 里的「上次工作区」偏好，
+ * 配额满写失败或多标签页互相覆盖时它仍是旧工作区，会让预览是 B 的新会话真发到 A。
+ * @param {string|null|undefined} key
+ * @returns {string}
+ */
+export function draftCwdOfKey(key) {
+  const raw = String(key ?? "");
+  return raw.startsWith("n:") ? raw.slice(2) : "";
+}
+
+/**
  * 输入缓冲区里的附件（ui-r19 R1）：与安卓 `Attachments.kt#attachmentsByKey` 同口径，
  * 键 = 草稿键（[draftKeyOf]）⇒ 每个会话/新窗口各自一份「图片 + 文件」，切走再切回还在。
  *

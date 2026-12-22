@@ -11,7 +11,7 @@ import {
   renderHistoryMore, renderUsagePie,
   saveHistoryCache,
 } from "./timeline.js";
-import { draftKeyOf } from "./compose.js";
+import { draftCwdOfKey, draftKeyOf } from "./compose.js";
 import { t } from "./i18n.js";
 // web-fix-r2 P7b：切会话清空折叠态内存表（旧会话的展开态不得带进新会话）。
 import { clearFoldMemory } from "./fold-memory.js";
@@ -699,9 +699,10 @@ export function bindSessions() {
   // renderDrawer 每次整棵重画，行级监听会跟着节点一起没掉（dispatch-r3 WN2 H2）。
   bindDrawerList();
   // 无当前会话（新会话草稿）时用上次工作区（`STORE_KEYS.cwd`，newSessionIn 校验过并写入）：重复点 ＋ 仍落回该工作区草稿
-  $("btn-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
+  const newSessionCwd = () => state.session?.cwd || draftCwdOfKey(state.draftKey) || store(STORE_KEYS.cwd) || null;
+  $("btn-new").addEventListener("click", () => newSessionIn(newSessionCwd()));
   // 折叠态图标栏（56px）：与侧栏内同名入口等价，没入口就不存在
-  $("btn-rail-new").addEventListener("click", () => newSessionIn(state.session?.cwd ?? store(STORE_KEYS.cwd) ?? null));
+  $("btn-rail-new").addEventListener("click", () => newSessionIn(newSessionCwd()));
   $("btn-refresh").addEventListener("click", () => refreshSessionList());
   $("btn-mark-all-read").addEventListener("click", () => markAllRead());
   // workspace-groups-r1 / web-group-ux-r1：分组切换条（tab = 过滤工作区；末尾「新建分组」= 直接建组；
