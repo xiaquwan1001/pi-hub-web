@@ -307,13 +307,13 @@
              已知时直接建会话，不再弹这张表单让人二次确认路径（早期遗留）。 -->
         <form id="new-session" class="new-session" autocomplete="off" hidden>
           <div class="field">
-            <label for="new-cwd" data-i18n="drawer.cwdLabel"></label>
-            <div class="cwd-input-row">
-              <input id="new-cwd" placeholder="/home/me/project" spellcheck="false" autocomplete="off"
-                     role="combobox" aria-autocomplete="list" aria-controls="cwd-suggestions" aria-expanded="false" required />
+            <div class="cwd-label-row">
+              <label for="new-cwd" data-i18n="drawer.cwdLabel"></label>
               <button id="btn-cwd-browse" class="btn cwd-browse" type="button"
                       data-i18n="cwdPicker.browse" data-i18n-attr="aria-label:cwdPicker.browse;title:cwdPicker.browse"></button>
             </div>
+            <input id="new-cwd" placeholder="/home/me/project" spellcheck="false" autocomplete="off"
+                   role="combobox" aria-autocomplete="list" aria-controls="cwd-suggestions" aria-expanded="false" required />
             <div id="cwd-suggestions" class="cwd-suggestions" role="listbox" hidden></div>
           </div>
           <button class="btn primary" type="submit" data-i18n="drawer.start"></button>

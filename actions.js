@@ -359,6 +359,36 @@ export function setNewSessionOpen(open, cwd) {
   $("new-cwd").focus();
 }
 
+/** 点击/聚焦落在「新建会话」开关、展开表单或它打开的文件夹选择器里，不视为移开。 */
+function isNewSessionSurface(node) {
+  if (!(node instanceof Node)) return false;
+  const form = $("new-session");
+  const toggle = $("btn-new-session-toggle");
+  const picker = $("cwd-picker-modal");
+  return Boolean(
+    (form && form.contains(node)) ||
+    (toggle && toggle.contains(node)) ||
+    (picker && !picker.hidden && picker.contains(node)),
+  );
+}
+
+/** 焦点/点击移出「新建会话」去点其他内容时自动折叠展开项（保留同表单内输入与选择器模态）。 */
+function bindNewSessionDismiss() {
+  document.addEventListener("pointerdown", (event) => {
+    const form = $("new-session");
+    if (!form || form.hidden) return;
+    if (isNewSessionSurface(event.target)) return;
+    setNewSessionOpen(false);
+  });
+  document.addEventListener("focusout", (event) => {
+    const form = $("new-session");
+    if (!form || form.hidden) return;
+    const next = event.relatedTarget;
+    if (!next || isNewSessionSurface(next)) return;
+    setNewSessionOpen(false);
+  }, true);
+}
+
 /**
  * 只把「指定工作区」表单露出来（窄屏先拉抽屉，宽屏折叠态先展开侧栏），不动草稿。
  * 失败回退走这里：当前会话还在眼前，输入框必须继续是这条会话的草稿。
@@ -646,6 +676,7 @@ export function togglePinSession(id = state.sessionId) {
 
 /** 会话动作：新建表单提交、顶栏直达条、会话行 ⋮ 菜单项、删除会话（由 app.js#wire 调用）。 */
 export function bindSessionActions() {
+  bindNewSessionDismiss();
   $("new-session").addEventListener("submit", async (event) => {
     event.preventDefault();
     const cwd = $("new-cwd").value.trim();

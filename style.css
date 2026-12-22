@@ -3286,21 +3286,22 @@ body.creating-session .group-new {
   display: none;
 }
 
-/* 工作区 cwd：输入框 + 选择文件夹按钮 + 路径候选下拉（候选在文档流内，不遮下面字段）。 */
-.cwd-input-row {
+/* 工作区 cwd：标签行（左 label / 右「选择文件夹」）+ 整行输入框 + 路径候选下拉（候选在文档流内）。 */
+.cwd-label-row {
   display: flex;
-  gap: 6px;
-  align-items: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
-.cwd-input-row input {
-  flex: 1 1 auto;
+.cwd-label-row label {
   min-width: 0;
 }
 
 .cwd-browse {
   flex: none;
-  padding: 8px 10px;
+  padding: 4px 10px;
   font-size: 12px;
   white-space: nowrap;
 }

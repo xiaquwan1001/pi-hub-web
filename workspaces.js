@@ -44,6 +44,39 @@ export function normalizeWorkspacePath(raw) {
 }
 
 /**
+ * 路径联想候选的展示标签：相对当前列举目录展示下级路径，而不是从根目录 `/` 开头。
+ * `/a/b/c` + 基准 `/a/b` → `c`；基准 `/` → `a/b/c`（去掉根前导 `/`）；不在基准下则回退归一化后的完整路径。
+ */
+export function cwdSuggestionLabel(fullPath, baseDir) {
+  const full = normalizeWorkspacePath(String(fullPath ?? ""));
+  const base = normalizeWorkspacePath(String(baseDir ?? ""));
+  if (!full) return "";
+  if (!base) return full;
+  if (base === "/") return full.startsWith("/") ? full.slice(1) : full;
+  const prefix = `${base}/`;
+  return full.startsWith(prefix) ? full.slice(prefix.length) : full;
+}
+
+/**
+ * 合并「已有工作区」与「当前目录列举」两组候选：按归一化路径去重保序，known 在前。
+ * 同一路径两边都出现时保留 known 项（调用方据此只画一枚「已有工作区」tag），dir 重复项丢弃。
+ * 返回新数组，不修改入参。
+ */
+export function mergeCwdSuggestions(knownItems = [], dirItems = []) {
+  const seen = new Set();
+  const out = [];
+  const add = (item) => {
+    const key = normalizeWorkspacePath(String(item?.value ?? ""));
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ ...item });
+  };
+  for (const item of Array.isArray(knownItems) ? knownItems : []) add(item);
+  for (const item of Array.isArray(dirItems) ? dirItems : []) add(item);
+  return out;
+}
+
+/**
  * 搜索态的**工作区命中组**（纯函数）：名字/路径含 needle、但抽屉里一条会话都没载入的工作区，
  * 也要给一个只带组头的空组。
  *

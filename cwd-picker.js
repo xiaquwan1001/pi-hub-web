@@ -9,6 +9,7 @@ import { $, state } from "./state.js";
 import { api } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
+import { cwdSuggestionLabel, mergeCwdSuggestions, normalizeWorkspacePath } from "./workspaces.js";
 
 const KNOWN_LIMIT = 8;
 const SUGGEST_LIMIT = 40;
@@ -128,7 +129,7 @@ function renderSuggestions() {
     btn.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
     const label = document.createElement("span");
     label.className = "cwd-suggestion-path";
-    label.textContent = item.kind === "dir" ? item.name : item.value;
+    label.textContent = item.label || (item.kind === "dir" ? item.name : item.value);
     btn.append(label);
     if (item.kind === "known") {
       const tag = document.createElement("span");
@@ -150,49 +151,58 @@ export async function loadCwdSuggestions() {
   if (seq !== sugSeq) return;
   const { dir, prefix } = splitInput(raw, home);
   const trimmed = raw.trim();
-  const items = [];
-
-  // 1) 已有工作区（空输入时给出最近工作区列表，方便直接选回上次项目）
   const known = knownWorkspaces();
-  const matchPrefix = trimmed ? (trimmed.startsWith("/") ? trimmed : joinDir(home, trimmed)) : "";
-  let knownCount = 0;
-  for (const p of known) {
-    if (knownCount >= KNOWN_LIMIT) break;
-    if (isSelfSuggestion(p, trimmed)) continue;
-    if (matchPrefix) {
-      if (!p.startsWith(matchPrefix)) continue;
-    }
-    items.push({ kind: "known", value: p });
-    knownCount += 1;
-  }
+  const knownSet = new Set(known.map((p) => normalizeWorkspacePath(p)));
 
-  // 2) 文件系统一级目录（前缀补全）：空输入不列，避免一打开表单就铺满目录树
+  // 文件系统一级目录（前缀补全）：先取回以拿服务端归一化目录，再用它做相对展示基准。
+  let payload = null;
   if (dir) {
-    let payload = null;
     try {
       payload = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(dir)}&list=1`);
     } catch {
       payload = null;
     }
     if (seq !== sugSeq) return;
+  }
+  const baseDir = payload?.path || dir;
+
+  // 1) 已有工作区（空输入时给出最近工作区列表，方便直接选回上次项目）
+  const matchPrefix = trimmed ? (trimmed.startsWith("/") ? trimmed : joinDir(home, trimmed)) : "";
+  const knownItems = [];
+  let knownCount = 0;
+  for (const p of known) {
+    if (knownCount >= KNOWN_LIMIT) break;
+    if (isSelfSuggestion(p, trimmed)) continue;
+    if (matchPrefix && !p.startsWith(matchPrefix)) continue;
+    const value = stripTrailingSlash(p);
+    const label = cwdSuggestionLabel(value, baseDir) || value;
+    knownItems.push({ kind: "known", value, name: label, label });
+    knownCount += 1;
+  }
+
+  // 2) 文件系统一级目录：与已有工作区按归一化路径去重归并（known 优先，保留「已有工作区」tag）。
+  const dirItems = [];
+  if (payload) {
     const showHidden = prefix.startsWith(".");
+    const resolvedDir = payload.path || dir;
     const dirHits = [];
-    for (const entry of Array.isArray(payload?.entries) ? payload.entries : []) {
+    for (const entry of Array.isArray(payload.entries) ? payload.entries : []) {
       if (!entry?.isDir) continue;
       const name = String(entry.name ?? "");
       if (!name || name === "." || name === "..") continue;
       if (name.startsWith(".") && !showHidden) continue;
       if (prefix && !name.startsWith(prefix)) continue;
-      const value = joinDir(dir, name);
+      const value = joinDir(resolvedDir, name);
       if (isSelfSuggestion(value, trimmed)) continue;
-      dirHits.push({ kind: "dir", name, value });
+      const kind = knownSet.has(normalizeWorkspacePath(value)) ? "known" : "dir";
+      dirHits.push({ kind, name, value, label: cwdSuggestionLabel(value, baseDir) || name });
     }
     dirHits.sort((a, b) => a.name.localeCompare(b.name));
-    for (const hit of dirHits.slice(0, SUGGEST_LIMIT)) items.push(hit);
+    dirItems.push(...dirHits.slice(0, SUGGEST_LIMIT));
   }
 
   if (seq !== sugSeq) return;
-  suggestions = items;
+  suggestions = mergeCwdSuggestions(knownItems, dirItems);
   activeIndex = -1;
   renderSuggestions();
 }
