@@ -1,5 +1,14 @@
 # 变更记录（pi-hub-web）
 
+## v0.76.0 — 2026-12-22（新建会话 cwd 标签栏布局 + 联想去重/相对展示 + 焦点移出折叠）
+
+> 契约锁不变（protocol 1.16.0）；`dist/` 已重建。
+
+- **cwd 标签栏布局**： 「选择文件夹」按钮移到「工作区 cwd」标签同一横栏右对齐，路径输入框独占整行宽度。
+- **目录联想去重与相对展示**： 已有工作区与当前目录列举的子目录按归一化路径去重归并（同一路径只留一条并带「已有工作区」tag）；两类候选统一相对当前列举目录展示下级路径，不再从根目录 `/` 开头（纯函数落 `workspaces.js#cwdSuggestionLabel` / `#mergeCwdSuggestions`）。
+- **焦点移出自动折叠**： 点击或焦点移到「新建会话」开关、展开表单及其文件夹选择器之外时自动收起展开项；同表单内输入与选择文件夹模态内操作不误折叠。
+- **测试/门**： `web-cwd-picker`（B0/S2b/S6/B1/B2/C1–C4）、`web-ui`、`web-new-session`、`web-modules`、`web-render`、`check-i18n --web --strict-zero`、`check-behavior-intents`、`check-ui-intents`、cross-platform `spec` 全绿。
+
 ## v0.75.0 — 2026-12-22（新建会话 cwd 修复 + 分组气泡菜单/内联重命名 + boot 名单结构化）
 
 > 契约锁不变（protocol 1.16.0）；`dist/` 已重建。
