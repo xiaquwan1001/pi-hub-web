@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 e920b5c6dba143d3c66eddff6a6845409207ab178918683595bcb602b6921a64）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 06255c92c7c2b4da09faa24b418e29398593a0c496c8f6f14eff4355563a4588）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -204,6 +204,13 @@ export const ERROR_CODES = Object.freeze([
   "pi_config_corrupt",
   "pi_config_read_failed",
   "pi_config_write_failed",
+  "invalid_plugin_query",
+  "invalid_plugin_source",
+  "plugin_not_installed",
+  "plugin_operation_busy",
+  "plugin_search_failed",
+  "plugin_install_failed",
+  "plugin_remove_failed",
 ]);
 
 /** 契约 events[].fields（事件负载字段 schema；required/nullable 显式给出，嵌套用 items/fields）。 */
@@ -1192,6 +1199,9 @@ export const ENDPOINTS = Object.freeze({
   "models": Object.freeze({ method: "GET", path: "/v1/models", auth: "device" }),
   "extensions": Object.freeze({ method: "GET", path: "/v1/extensions", auth: "device" }),
   "plugins": Object.freeze({ method: "GET", path: "/v1/plugins", auth: "device" }),
+  "plugins-search": Object.freeze({ method: "GET", path: "/v1/plugins/search", auth: "device" }),
+  "plugins-install": Object.freeze({ method: "POST", path: "/v1/plugins/install", auth: "device" }),
+  "plugins-remove": Object.freeze({ method: "POST", path: "/v1/plugins/remove", auth: "device" }),
   "sessions-list": Object.freeze({ method: "GET", path: "/v1/sessions", auth: "device" }),
   "sessions-create": Object.freeze({ method: "POST", path: "/v1/sessions", auth: "device" }),
   "workspaces": Object.freeze({ method: "GET", path: "/v1/workspaces", auth: "device" }),

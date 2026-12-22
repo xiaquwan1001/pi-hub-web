@@ -4036,6 +4036,47 @@ body.creating-session .group-new {
   font-size: 13px;
 }
 
+/* 插件管理（#settings-plugins）：搜索结果与主机已安装清单行，删除/安装按钮靠右。 */
+.plugin-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plugin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-soft);
+}
+.plugin-row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.plugin-row-name {
+  font-size: 13px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.plugin-row-meta {
+  font-size: 12px;
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+}
+.plugin-row .btn {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
 /* ---------- 用户消息的附件卡片 / 预览面板 / 图片查看器（PLAN web-attachments-r1） ----------
    用户口径（截图 `mxn0gdpz…`）：正文里那条 `[附件] /home/…png` 不该原样显示，要像安卓客户端
    与 DeepSeek 网页版那样变成**可点击的卡片**；图片卡直接显示缩略图，点开是侧栏预览 / 全屏原图。

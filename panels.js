@@ -13,7 +13,7 @@ import { renderDrawer } from "./drawer.js";
 import { renderAttachments, renderSendMode } from "./composer.js";
 import { firstRunGuide, firstRunGuideView } from "./model-firstrun.js";
 import { liveSlotView, maxLiveSourceLabel } from "./model-live.js";
-import { pluginsInfoFromApi, pluginsSectionItems, pluginsView } from "./model-plugins.js";
+import { renderSettingsPlugins } from "./plugin-admin.js";
 import {
   FONT_LABEL_KEYS,
   LOCALE_LABEL_KEYS,
@@ -170,29 +170,6 @@ function renderSettingsExtras() {
     store(SETTINGS_STORE_KEYS.hiddenWorkspaces, serializePathList(hidden.filter((p) => p !== path)));
     loadSessions().catch(() => {}); renderSettings();
   });
-}
-
-/** B-16（U3=A）：插件总览三段只读（/v1/plugins + /v1/extensions → pluginsView）；旧服务端显式 legacy 降级。 */
-let settingsPlugins = null;
-async function renderSettingsPlugins() {
-  const host = $("settings-plugins");
-  if (!host) return;
-  if (!settingsPlugins) {
-    host.textContent = t("settings.plugins.loading");
-    const [plugins, extensions] = await Promise.all([api(endpointPath("plugins")).catch(() => null), api(endpointPath("extensions")).catch(() => null)]);
-    settingsPlugins = pluginsInfoFromApi(plugins, extensions);
-  }
-  host.textContent = "";
-  const title = document.createElement("div"); title.className = "settings-label"; title.textContent = t("settings.plugins"); host.append(title);
-  const view = pluginsView(settingsPlugins);
-  if (view.warningKey) { const w = document.createElement("p"); w.className = "hint small"; w.textContent = t(view.warningKey); host.append(w); }
-  for (const section of view.sections) {
-    const head = document.createElement("div"); head.className = "settings-label small"; head.textContent = t(section.titleKey);
-    const body = document.createElement("p"); body.className = "hint small";
-    const items = pluginsSectionItems(settingsPlugins, section.id);
-    body.textContent = section.empty ? t("settings.plugins.empty") : section.oldServerUnknown ? t("settings.plugins.unknown") : items.join(", ");
-    host.append(head, body);
-  }
 }
 
 export function renderSettings() {

@@ -23,7 +23,7 @@ export const SETTINGS_SECTION_TABLE = Object.freeze([
   Object.freeze({ id: "connection", titleKey: "settings.category.connection" }),
   Object.freeze({ id: "display", titleKey: "settings.category.display" }),
   Object.freeze({ id: "data", titleKey: "settings.category.data" }),
-  Object.freeze({ id: "plugins", titleKey: "settings.category.plugins" }),
+  Object.freeze({ id: "gateway", titleKey: "settings.category.gateway" }),
   Object.freeze({ id: "about", titleKey: "settings.category.about" }),
 ]);
 
