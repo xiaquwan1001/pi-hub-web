@@ -10,8 +10,7 @@ import { applyStats } from "./timeline.js";
 import { applyLocalLiveStatus, becomeLive, loadSessions, openSession, setSubText } from "./sessions.js";
 import {
   attachmentsFor,
-  draftCwdOfKey,
-  draftKeyOf,
+  draftCwdOfKey, draftKeyOf,
   draftStorageKey,
   dropAttachmentsKey,
   EMPTY_ATTACHMENTS,
@@ -309,8 +308,7 @@ export async function addDocs(fileList) {
 export async function ensureSession() {
   if (state.sessionId) return state.sessionId;
   if (ensureSessionInFlight) return ensureSessionInFlight;
-  // 草稿窗口的 cwd 从本标签页的草稿键 `n:<cwd>` 取（内存态），localStorage 只作兜底偏好：
-  // 配额满写入静默失败或多标签页互相覆盖 `pihub.cwd` 时，不能拿旧工作区建会话。
+  // 草稿窗口 cwd 取本标签页内存草稿键 `n:<cwd>`；localStorage 仅兜底（配额满/多标签覆盖时不能拿旧工作区）。
   const cwd = draftCwdOfKey(state.draftKey) || store(STORE_KEYS.cwd) || state.session?.cwd || "";
   if (!cwd) {
     openDrawer();
