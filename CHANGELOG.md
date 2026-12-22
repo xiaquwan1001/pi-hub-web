@@ -1,5 +1,14 @@
 # 变更记录（pi-hub-web）
 
+## v0.75.0 — 2026-12-22（新建会话 cwd 修复 + 分组气泡菜单/内联重命名 + boot 名单结构化）
+
+> 契约锁不变（protocol 1.16.0）；`dist/` 已重建。
+
+- **新建会话 cwd 修复**：发送新建会话优先从本标签页草稿键 `n:<cwd>` 还原工作区（`compose.draftCwdOfKey`），不再依赖可能写失败/被其它标签页覆盖的 localStorage `pihub.cwd`；顶栏/侧栏 ＋ 与新建表单默认工作区同口径。
+- **分组交互统一（R1）**：新建分组弹层只保留新建表单；已有分组气泡右键/长按（≥400ms）弹锚定菜单（重命名/上移/下移/删除，首末项边界禁用），重命名改为气泡内联输入（Enter/失焦提交、Esc 取消）。
+- **开机名单结构化（R4）**：列表改为勾选式项目单元 + `@at` 时间输入；别名表别名名文本输入 + 只读路径展示 + 文件夹选择器（`/v1/workspace?path=&list=1`）写回；原注释/保留行原样写回；保存/试算仍走现有端点。
+- **测试/门**：`build --check`、`check-i18n --web --strict-zero`、server `gate.sh --fast`、`web-group-menu(+selftest)`、`web-boot-panel(+selftest)`、`web-new-session --expect-fixed` 全绿。
+
 ## v0.74.0 — 2026-12-22（模型与网关配置面板 + 新建会话顶部显示当前工作区名）
 
 > 契约锁升级 `pi-hub-protocol@1.16.0`（additive）；`dist/` 已重建。
