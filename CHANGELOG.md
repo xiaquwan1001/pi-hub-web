@@ -1,5 +1,13 @@
 # 变更记录（pi-hub-web）
 
+## v0.74.0 — 2026-12-22（模型与网关配置面板 + 新建会话顶部显示当前工作区名）
+
+> 契约锁升级 `pi-hub-protocol@1.16.0`（additive）；`dist/` 已重建。
+
+- **模型与网关配置面板**：主机设置新增原生 pi `models.json`/`auth.json`/`settings.json` 摘要与网关 URL/key 配置（`model-pi-config.js` DOM-free 纯函数 + `pi-config-panel.js` + `i18n/pi-config.*`）；key 不回显不持久化，留空保持/显式清除，支持新建 `custom.*` provider；OAuth 仅信息占位。
+- **新建会话标题**：顶部标题显示当前工作区名称（悬停 title 保留完整 cwd），不再固定占位 `pi hub`。
+
+
 ## v0.73.0 — 2026-12-22（boot-GUI 面板 + 运维/附件授权对齐 + 意外终止 + entryId 即时编辑/回退 + B-37 摘录分享卡片）
 
 > 契约锁升级 `pi-hub-protocol@1.15.0`（additive）；`dist/` 已重建。
