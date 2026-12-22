@@ -8,7 +8,7 @@ import { clearAgentBadge, reclaimSessionSlot, refreshLiveSettings } from "./pane
 import { draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
 import { planLiveEntryIds } from "./rewind-pending.js";
-import { historyTsFloor } from "./model-view.js";
+import { historyTsFloor, workspaceHeader } from "./model-view.js";
 import { drawProgress, progressInvalidate, renderHistoryMore, renderHistoryPreservingLive, renderUsagePie, saveHistoryCache } from "./timeline.js";
 import { clearFoldMemory } from "./fold-memory.js";
 import { refreshRunFoldRow } from "./run-fold.js";
@@ -463,8 +463,8 @@ export function resetNewDraft(cwd) {
   store(STORE_KEYS.session, "");
   store(STORE_KEYS.cwd, cwd);
   $("messages").textContent = "";
-  $("session-title").textContent = "pi hub";
-  $("session-title").title = "";
+  $("session-title").textContent = workspaceHeader(cwd, null).name;
+  $("session-title").title = cwd;
   setSubText("");
   renderSessionCrumbs();
   setStreamingUi(false);
