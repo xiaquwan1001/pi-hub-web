@@ -112,6 +112,17 @@ function hasSteerCapability(caps) {
 }
 
 /**
+ * 当前选中行的 `steerable`（服务端 `agents[]` 的 additive 字段）：只有显式 `false` 才判不可操作；
+ * 缺字段/坏值（旧服务端）⇒ `undefined`，保持旧行为（仍只由 `caps` 决定）。
+ * @returns {boolean|undefined}
+ */
+function selectedSteerable() {
+  const row = view?.rows?.find((item) => item.runId === view.selectedRunId);
+  const raw = row?.raw;
+  return raw && typeof raw === "object" && typeof raw.steerable === "boolean" ? raw.steerable : undefined;
+}
+
+/**
  * steer 计划（dispatch-r4 §3 的客户端缝 + dispatch-r6 W2 真发送）：**只有**服务端在能力位里声明了
  * `subagent-steer` 才给出一条带 path 的请求计划；否则一律 `server_no_steer`。
  * body 就是 PLAN §2.1 的线格式 `{session, text}`（`session` = 子代理的父会话 id）。
@@ -121,8 +132,11 @@ function hasSteerCapability(caps) {
  */
 export function steerPlan(input) {
   // 坏入参（null/字符串/…）当「什么都没声明」：能力位缺失 ⇒ server_no_steer，不抛
-  const { capabilities, runId, session, text } = input && typeof input === "object" ? input : {};
+  const { capabilities, runId, session, text, steerable } = input && typeof input === "object" ? input : {};
   if (!hasSteerCapability(capabilities)) return { ok: false, reason: "server_no_steer" };
+  // 归属可操作门：服务端显式标 `steerable:false`（祖先/交接前旧会话的 run）就不发请求；
+  // 旧服务端缺这个字段（undefined）⇒ 保持旧行为，不靠客户端猜归属。
+  if (steerable === false) return { ok: false, reason: "not_steerable" };
   const id = typeof runId === "string" ? runId.trim() : "";
   if (!id) return { ok: false, reason: "unknown_run" };
   const parent = typeof session === "string" ? session.trim() : "";
@@ -147,17 +161,21 @@ export function steerPlan(input) {
  * @returns {{enabled:boolean, canSend:boolean, showReadOnlyNote:boolean, placeholder:string, sendLabel:string, disabledText:string}}
  */
 export function steerUiState(input) {
-  const { caps, runId, text } = input && typeof input === "object" ? input : {};
-  const enabled = hasSteerCapability(caps);
+  const { caps, runId, text, steerable } = input && typeof input === "object" ? input : {};
+  const capability = hasSteerCapability(caps);
+  // 服务端显式 `steerable:false`（祖先/交接前旧会话的 run）⇒ 不可操作；缺字段（旧服务端）= undefined 保持旧行为。
+  const owned = steerable !== false;
+  const enabled = capability && owned;
   const run = typeof runId === "string" && runId.trim() !== "";
   const typed = typeof text === "string" && text.trim() !== "";
+  const disabledKey = capability && !owned ? "subagent.steer.notSteerable" : STEER_DISABLED_KEY;
   return {
     enabled,
     canSend: enabled && run && typed,
-    showReadOnlyNote: !enabled,
-    placeholder: t(enabled ? STEER_PLACEHOLDER_KEY : STEER_DISABLED_KEY),
+    showReadOnlyNote: !capability,
+    placeholder: t(enabled ? STEER_PLACEHOLDER_KEY : disabledKey),
     sendLabel: t(enabled ? "subagent.steer.send" : "subagent.steer.button"),
-    disabledText: t(STEER_DISABLED_KEY),
+    disabledText: t(disabledKey),
   };
 }
 
@@ -169,6 +187,7 @@ export function steerUiState(input) {
 const STEER_RESULT_KEY_TABLE = {
   202: "subagent.steer.sent",
   "409 not_alive": "subagent.steer.notAlive",
+  "409 not_steerable": "subagent.steer.notSteerable",
   "409 server_no_steer": STEER_DISABLED_KEY,
   "400 invalid_text": "subagent.steer.invalidText",
   "404 unknown_run": "subagent.steer.unknownRun",
@@ -176,7 +195,7 @@ const STEER_RESULT_KEY_TABLE = {
 
 /**
  * 发送结果的呈现口径（纯函数）：202 ⇒ 提示并把输入框清空；`409 server_no_steer` ⇒ 退回 disabled；
- * 其余四码给各自的定文案；表外的（含 `409 steer_rejected`、网络失败）给带状态码的通用失败。
+ * 其余五码给各自的定文案；表外的（含 `409 steer_rejected`、网络失败）给带状态码的通用失败。
  * @param {unknown} status HTTP 状态码（网络失败传 0）
  * @param {unknown} body 服务端响应体（错误形状 `{error:{code}}`）
  * @returns {{ok:boolean, clear:boolean, disable:boolean, code:string, text:string}}
@@ -485,6 +504,7 @@ function renderSteerUi() {
     caps: view?.caps,
     runId: view?.selectedRunId,
     text: typeof input?.value === "string" ? input.value : "",
+    steerable: selectedSteerable(),
   });
   if (input) {
     input.disabled = !ui.enabled;
@@ -546,6 +566,7 @@ export async function sendSteer() {
     runId: view.selectedRunId,
     session: view.parentSessionId,
     text: input?.value,
+    steerable: selectedSteerable(),
   });
   if (!plan.ok) {
     // 前置检查失败（按钮本该已禁用）：不发明第六套文案，给理由码本身
@@ -791,7 +812,7 @@ export function subagentViewStats() {
     rows: view?.rows.length ?? 0,
     childSessionId: view?.token?.childSessionId ?? "",
     pollPending: pollTimer ? 1 : 0,
-    steerEnabled: steerUiState({ caps: view?.caps, runId: view?.selectedRunId, text: "" }).enabled,
+    steerEnabled: steerUiState({ caps: view?.caps, runId: view?.selectedRunId, text: "", steerable: selectedSteerable() }).enabled,
     steerCaps: Array.isArray(view?.caps) ? view.caps.length : 0,
     steerBusy: Boolean(view?.steer.busy),
     steerResult: view?.steer.result?.text ?? "",

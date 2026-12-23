@@ -271,6 +271,7 @@ export const EN = {
   "subagent.steer.button": "steer · server not wired",
   "subagent.steer.sent": "Sent (accepted by server)",
   "subagent.steer.notAlive": "This subagent has finished (cannot steer)",
+  "subagent.steer.notSteerable": "This subagent belongs to a handed-off old session; this session cannot steer it",
   "subagent.steer.invalidText": "Text cannot be empty",
   "subagent.steer.unknownRun": "Subagent run not found",
   "subagent.steer.network": "Send failed (network error)",

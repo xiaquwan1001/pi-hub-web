@@ -271,6 +271,7 @@ export const ZH_CN = {
   "subagent.steer.button": "steer · 服务端未接线",
   "subagent.steer.sent": "已发送（服务端已接受）",
   "subagent.steer.notAlive": "这个子代理已经结束了（不能插话）",
+  "subagent.steer.notSteerable": "该子代理属于已交接的旧会话，当前会话不能继续指挥",
   "subagent.steer.invalidText": "内容不能为空",
   "subagent.steer.unknownRun": "找不到这个子代理 run",
   "subagent.steer.network": "发送失败（网络错误）",

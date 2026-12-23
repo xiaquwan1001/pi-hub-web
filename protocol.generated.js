@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 06255c92c7c2b4da09faa24b418e29398593a0c496c8f6f14eff4355563a4588）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 69ec8c56456bd78bbf0459fe3369a2368149d7cc6f0ce6dbfba02ec957f15a31）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -127,6 +127,7 @@ export const ERROR_CODES = Object.freeze([
   "not_a_file",
   "not_alive",
   "not_live",
+  "not_steerable",
   "nothing_to_export",
   "old_busy",
   "pair_code_exhausted",
@@ -905,6 +906,8 @@ export const ENDPOINT_FIELDS = Object.freeze({
             Object.freeze({ name: "lastActivityAt", type: "string", required: true, nullable: true }),
             Object.freeze({ name: "failureReason", type: "string", required: true, nullable: true }),
             Object.freeze({ name: "alive", type: "boolean", required: true, nullable: false }),
+            Object.freeze({ name: "steerable", type: "boolean", required: false, nullable: false }),
+            Object.freeze({ name: "ownerSessionId", type: "string", required: false, nullable: true }),
             Object.freeze({ name: "childSessionId", type: "string", required: true, nullable: true }),
           ]) }) }),
       Object.freeze({ name: "truncated", type: "boolean", required: false, nullable: false }),
