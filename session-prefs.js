@@ -3,9 +3,11 @@
 import { state, store, STORE_KEYS } from "./state.js";
 import { toast } from "./net.js";
 import { NEW_BADGE_MS, newRowBadge, nextWorkspaceSortMode, workspaceSortLabel, workspaceSortModeOf } from "./model.js";
-import { parsePinned } from "./pins.js";
-import { WORKSPACE_PAGE_SIZE } from "./workspaces.js";
+import { commitRecentActivity, reconcileWorkspaceIndex, refreshWorkspaceSortState } from "./model-status.js";
+import { parsePinned, serializePinned } from "./pins.js";
+import { WORKSPACE_PAGE_SIZE, normalizeWorkspacePath, parsePathList, serializePathList } from "./workspaces.js";
 import { parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
+import { SETTINGS_STORE_KEYS } from "./model-settings.js";
 import { applyWorkspaceSortButton, renderDrawer } from "./drawer.js";
 
 /**
@@ -55,6 +57,91 @@ export function loadMoreWorkspaces() {
   const base = Number(state.workspaceLimit) > 0 ? Number(state.workspaceLimit) : WORKSPACE_PAGE_SIZE;
   state.workspaceLimit = base + WORKSPACE_PAGE_SIZE;
   renderDrawer();
+}
+
+/** 当前活跃工作区路径（用于刷新对账时保留它，不因为首屏还没会话被误删）。 */
+function currentActiveWorkspacePath() {
+  const row = state.sessions.find((item) => item.id === state.sessionId);
+  return normalizeWorkspacePath(row?.cwd ?? state.session?.cwd ?? store(STORE_KEYS.cwd) ?? "");
+}
+
+/**
+ * 刷新按钮的目录索引对账（副作用）：服务端工作区表 + 当前会话 cwd + 当前工作区之外的全部本地目录索引
+ * （local/hidden/pinned/collapsed/recent/groups）立刻剔除；坏值不崩。
+ */
+export function pruneWorkspaceIndexes(serverRows, sessions) {
+  const groups = Array.isArray(state.workspaceGroups) ? state.workspaceGroups : [];
+  const rec = reconcileWorkspaceIndex({
+    serverRows,
+    sessions,
+    activePath: currentActiveWorkspacePath(),
+    localPaths: parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)),
+    hiddenPaths: parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)),
+    pinnedPaths: state.pinnedWorkspaces,
+    collapsedPaths: state.collapsedGroups,
+    recentPaths: state.recentWorkspaces,
+    groupPaths: groups.flatMap((g) => (Array.isArray(g?.paths) ? g.paths : [])),
+  });
+  store(SETTINGS_STORE_KEYS.localWorkspaces, serializePathList(rec.localPaths));
+  store(SETTINGS_STORE_KEYS.hiddenWorkspaces, serializePathList(rec.hiddenPaths));
+  state.pinnedWorkspaces = rec.pinnedPaths;
+  store(STORE_KEYS.pinnedWorkspaces, serializePinned(rec.pinnedPaths));
+  state.collapsedGroups = rec.collapsedPaths;
+  store(STORE_KEYS.collapsedGroups, JSON.stringify(rec.collapsedPaths));
+  state.recentWorkspaces = rec.recentPaths;
+  const kept = new Set(rec.groupPaths);
+  const nextGroups = groups
+    .map((g) => ({ ...g, paths: (Array.isArray(g?.paths) ? g.paths : []).map(normalizeWorkspacePath).filter((p) => p && kept.has(p)) }))
+    .filter((g) => g.paths.length > 0);
+  state.workspaceGroups = nextGroups;
+  store(STORE_KEYS.workspaceGroups, serializeWorkspaceGroups(nextGroups));
+  state.activeWorkspaceGroupTab = resolveGroupTab(nextGroups, state.activeWorkspaceGroupTab);
+}
+
+/** 刷新按钮：按当前排序档执行一次状态更新（剔除已消失路径，recent 档保冻结 rank 等下次 render 重排）。 */
+export function refreshWorkspaceSortStateForCurrentMode() {
+  const paths = new Set();
+  for (const w of state.workspaces ?? []) {
+    const p = normalizeWorkspacePath(w?.path);
+    if (p) paths.add(p);
+  }
+  for (const s of state.sessions ?? []) {
+    const p = normalizeWorkspacePath(s?.cwd);
+    if (p) paths.add(p);
+  }
+  const ctx = {
+    mode: state.workspaceSortMode,
+    activePath: currentActiveWorkspacePath(),
+    recentWorkspaces: state.recentWorkspaces,
+    previousOrder: state.workspaceOrder,
+    recentWorkspaceRanks: state.recentActivity?.workspaceRanks ?? {},
+  };
+  const next = refreshWorkspaceSortState(state.workspaceSortMode, ctx, [...paths]);
+  state.recentWorkspaces = next.recentWorkspaces;
+  state.workspaceOrder = next.previousOrder;
+  if (workspaceSortModeOf(state.workspaceSortMode) === "recent") {
+    const prev = state.recentActivity ?? {};
+    state.recentActivity = {
+      ...prev,
+      order: Array.isArray(prev.order) ? prev.order.filter((id) => state.sessions.some((s) => s?.id === id)) : [],
+      workspaceOrder: (Array.isArray(prev.workspaceOrder) ? prev.workspaceOrder : []).filter((p) => paths.has(normalizeWorkspacePath(p))),
+      workspaceRanks: next.recentWorkspaceRanks ?? {},
+    };
+  }
+}
+
+/** live 帧后检查是否出现新的绿色正式汇报：有提升才整表重画一次，否则只保留增量 patch。 */
+export function syncRecentActivityAfterLive() {
+  const commit = commitRecentActivity(state.recentActivity, state.sessions, {
+    readAtMs: state.readAt,
+    currentId: state.sessionId,
+  });
+  state.recentActivity = commit.state;
+  if (commit.promotedIds.length > 0) {
+    renderDrawer();
+    return true;
+  }
+  return false;
 }
 
 /**

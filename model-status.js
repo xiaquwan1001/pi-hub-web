@@ -6,6 +6,7 @@
 "use strict";
 
 import { onLocaleChange, t } from "./i18n.js";
+import { normalizeWorkspacePath, workspaceSortModeOf } from "./workspaces.js";
 
 // ---------- peek：会话能不能实时（owner 指针语义；文案与 model.js#peekState 同源） ----------
 
@@ -168,6 +169,136 @@ export function newestUnreadIdsByWorkspace(groups, { readAtMs = {}, currentId = 
 }
 
 /**
+ * 正式汇报绿色标记的会话 id 集合（复用 [newestUnreadIdsByWorkspace] 同一条绿点判据）。
+ * 输入是扁平 sessions 数组，内部分组后走同一状态源；坏入参返回空集合。
+ */
+export function greenReportIds(sessions, { readAtMs = {}, currentId = null } = {}) {
+  const groups = new Map();
+  for (const row of Array.isArray(sessions) ? sessions : []) {
+    if (!row || typeof row !== "object" || !row.id) continue;
+    const path = normalizeWorkspacePath(row.cwd);
+    if (!groups.has(path)) groups.set(path, { rows: [] });
+    groups.get(path).rows.push(row);
+  }
+  return newestUnreadIdsByWorkspace([...groups.values()], { readAtMs, currentId });
+}
+
+/** 最近活跃（recent）排序的提交式状态：只有绿色正式汇报出现/更新才改变顺序。 */
+export function createRecentActivityState() {
+  return { order: [], ranks: {}, workspaceOrder: [], workspaceRanks: {}, seenReports: {}, initialized: false };
+}
+
+/** 把未知/坏值 prev 归一成合法状态结构（不改入参）。 */
+function normalizeRecentActivity(prev) {
+  const base = createRecentActivityState();
+  if (!prev || typeof prev !== "object") return base;
+  return {
+    order: Array.isArray(prev.order) ? prev.order.filter((id) => typeof id === "string" && id) : [],
+    ranks: prev.ranks && typeof prev.ranks === "object" ? { ...prev.ranks } : {},
+    workspaceOrder: Array.isArray(prev.workspaceOrder) ? prev.workspaceOrder.filter((p) => typeof p === "string") : [],
+    workspaceRanks: prev.workspaceRanks && typeof prev.workspaceRanks === "object" ? { ...prev.workspaceRanks } : {},
+    seenReports: prev.seenReports && typeof prev.seenReports === "object" ? { ...prev.seenReports } : {},
+    initialized: prev.initialized === true,
+  };
+}
+
+/** 已解析毫秒时间；坏值返回 null。 */
+function msOf(row) {
+  const ms = Date.parse(row?.updatedAt ?? "");
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** 把一个新 id 按冻结 rank 插到已有顺序里（只插不挪其他已有项）。 */
+function insertSessionByRank(order, ranks, id, rankMs) {
+  let at = order.length;
+  for (let i = 0; i < order.length; i += 1) {
+    const other = ranks[order[i]];
+    if (Number.isFinite(other) && other < rankMs) { at = i; break; }
+  }
+  order.splice(at, 0, id);
+}
+
+/**
+ * 提交一次最近活跃排序状态（纯函数，不改入参）。
+ * - 首次调用按当前 `updatedAt` 建基线（之后工作会话的 updatedAt 再变也不移动位置）；
+ * - 只有「绿色正式汇报标记」出现/更新（`greenReportIds` 命中且 updatedAt 变化）才把该会话
+ *   及其工作区提到最前；工具调用/流式/中间输出/完成但无绿点都不改顺序；
+ * - 返回 `{state, changed, promotedIds, promotedWorkspaces}`；幂等。
+ */
+export function commitRecentActivity(prev, sessions, { readAtMs = {}, currentId = null } = {}) {
+  const next = normalizeRecentActivity(prev);
+  const rows = Array.isArray(sessions) ? sessions.filter((r) => r && typeof r === "object" && r.id) : [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const baseline = rows
+    .map((r) => ({ id: r.id, ms: msOf(r) ?? 0, path: normalizeWorkspacePath(r.cwd) }))
+    .sort((a, b) => (b.ms - a.ms) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let changed = false;
+  if (!next.initialized) {
+    next.initialized = true;
+    next.order = baseline.map((r) => r.id);
+    next.ranks = Object.fromEntries(baseline.map((r) => [r.id, r.ms]));
+    const wsRank = new Map();
+    for (const r of baseline) {
+      if (!r.path) continue;
+      wsRank.set(r.path, Math.max(wsRank.get(r.path) ?? -Infinity, r.ms));
+    }
+    next.workspaceOrder = [...wsRank.keys()].sort((a, b) => (wsRank.get(b) - wsRank.get(a)) || (a < b ? -1 : a > b ? 1 : 0));
+    next.workspaceRanks = Object.fromEntries(next.workspaceOrder.map((p) => [p, wsRank.get(p)]));
+    changed = rows.length > 0;
+  }
+  const present = new Set(rows.map((r) => r.id));
+  const beforeOrder = next.order.join("|");
+  next.order = next.order.filter((id) => present.has(id));
+  for (const id of Object.keys(next.ranks)) if (!present.has(id)) delete next.ranks[id];
+  for (const id of Object.keys(next.seenReports)) if (!present.has(id)) delete next.seenReports[id];
+  const known = new Set(next.order);
+  for (const r of baseline) {
+    if (known.has(r.id)) continue;
+    next.ranks[r.id] = r.ms;
+    insertSessionByRank(next.order, next.ranks, r.id, r.ms);
+    known.add(r.id);
+    changed = true;
+  }
+  if (next.order.join("|") !== beforeOrder) changed = true;
+  const presentPaths = new Set();
+  for (const r of baseline) if (r.path) presentPaths.add(r.path);
+  next.workspaceOrder = next.workspaceOrder.filter((p) => presentPaths.has(p));
+  for (const p of Object.keys(next.workspaceRanks)) if (!presentPaths.has(p)) delete next.workspaceRanks[p];
+  for (const p of presentPaths) {
+    if (Object.prototype.hasOwnProperty.call(next.workspaceRanks, p)) continue;
+    const maxMs = baseline.filter((r) => r.path === p).reduce((m, r) => Math.max(m, r.ms), 0);
+    next.workspaceRanks[p] = maxMs;
+    if (!next.workspaceOrder.includes(p)) next.workspaceOrder.push(p);
+    changed = true;
+  }
+  const greenIds = greenReportIds(rows, { readAtMs, currentId });
+  const promotions = [];
+  for (const id of greenIds) {
+    const row = byId.get(id);
+    const rank = msOf(row);
+    if (rank === null) continue;
+    if (next.seenReports[id] === rank) continue;
+    promotions.push({ id, rank, path: normalizeWorkspacePath(row.cwd) });
+  }
+  promotions.sort((a, b) => (a.rank - b.rank) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const promotedIds = [];
+  const promotedWorkspaces = [];
+  for (const p of promotions) {
+    next.order = [p.id, ...next.order.filter((id) => id !== p.id)];
+    next.ranks[p.id] = Math.max(next.ranks[p.id] ?? -Infinity, p.rank);
+    next.seenReports[p.id] = p.rank;
+    promotedIds.push(p.id);
+    if (p.path) {
+      next.workspaceOrder = [p.path, ...next.workspaceOrder.filter((path) => path !== p.path)];
+      next.workspaceRanks[p.path] = Math.max(next.workspaceRanks[p.path] ?? -Infinity, p.rank);
+      if (!promotedWorkspaces.includes(p.path)) promotedWorkspaces.push(p.path);
+    }
+  }
+  if (promotions.length) changed = true;
+  return { state: next, changed, promotedIds, promotedWorkspaces };
+}
+
+/**
  * 一键已读的时间戳表（platform-intent-r1 B-9，纯函数）：与安卓 `Api.kt#withAllReadAt` 同口径。
  * 对每条会话写入 `max(nowMs, 该会话 updatedMs, 旧已读时间)`（旧值不倒退）；空 id 忽略；
  * 列表之外的旧条目原样保留。`updatedMs` 缺失/非法按 0 处理 ⇒ 结果回落到 nowMs（或旧值）。
@@ -219,6 +350,102 @@ export function allReadAt(map, sessions, nowMs) {
     const prevRaw = Number(next[key]);
     const prev = Number.isFinite(prevRaw) ? prevRaw : 0;
     next[key] = Math.max(now, updatedOf(row), prev);
+  }
+  return next;
+}
+
+/**
+ * 抽屉组内会话行排序：`recent` 档走提交式最近活跃状态（`recentSessionOrder`/`recentSessionRanks`），
+ * 其余档保持原样（`updatedAt` 降序）；未在状态里的新行按冻结 rank / updatedAt 兜底。
+ */
+export function sortGroupRows(rows, ctx = {}) {
+  const list = Array.isArray(rows) ? rows.slice() : [];
+  const mode = workspaceSortModeOf(ctx?.mode);
+  if (mode !== "recent") {
+    return list.sort((a, b) => (Date.parse(b?.updatedAt ?? "") || 0) - (Date.parse(a?.updatedAt ?? "") || 0));
+  }
+  const order = Array.isArray(ctx?.recentSessionOrder) ? ctx.recentSessionOrder : [];
+  const ranks = ctx?.recentSessionRanks && typeof ctx.recentSessionRanks === "object" ? ctx.recentSessionRanks : {};
+  const index = new Map(order.map((id, i) => [id, i]));
+  const pos = (row) => (index.has(row?.id) ? index.get(row.id) : Number.POSITIVE_INFINITY);
+  const rank = (row) => {
+    const frozen = Number(ranks[row?.id]);
+    if (Number.isFinite(frozen)) return frozen;
+    const ms = Date.parse(row?.updatedAt ?? "");
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  return list.sort((a, b) => (pos(a) - pos(b)) || (rank(b) - rank(a)) || (String(a?.id ?? "") < String(b?.id ?? "") ? -1 : 1));
+}
+
+/**
+ * 刷新时的工作区目录索引对账（纯函数）：只保留「当前主机/服务端工作区表 + 当前会话 cwd + active」
+ * 里仍存在的路径；不存在的目录与其他主机的旧索引一律剔除（local/hidden/pinned/collapsed/recent/groups）。
+ */
+export function reconcileWorkspaceIndex({
+  serverRows = [], sessions = [], activePath = "", localPaths = [], hiddenPaths = [], pinnedPaths = [], collapsedPaths = [], recentPaths = [], groupPaths = [],
+} = {}) {
+  const known = new Set();
+  const add = (raw) => { const p = normalizeWorkspacePath(raw); if (p) known.add(p); };
+  for (const row of Array.isArray(serverRows) ? serverRows : []) add(row?.path);
+  for (const row of Array.isArray(sessions) ? sessions : []) add(row?.cwd);
+  add(activePath);
+  const filter = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const raw of Array.isArray(list) ? list : []) {
+      const p = normalizeWorkspacePath(raw);
+      if (!p || seen.has(p) || !known.has(p)) continue;
+      seen.add(p);
+      out.push(p);
+    }
+    return out;
+  };
+  return {
+    knownPaths: [...known],
+    localPaths: filter(localPaths),
+    hiddenPaths: filter(hiddenPaths),
+    pinnedPaths: filter(pinnedPaths),
+    collapsedPaths: filter(collapsedPaths),
+    recentPaths: filter(recentPaths),
+    groupPaths: filter(groupPaths),
+  };
+}
+
+/**
+ * 刷新按钮：按当前排序档执行一次状态更新（纯函数）。
+ * - 所有档位都剔除已不存在的路径（recentWorkspaces / previousOrder / recentWorkspaceRanks）；
+ * - interaction 档保留仍存在的 LRU 顺序；size 档由调用方用新服务端计数重算；recent 档保留冻结 rank，
+ *   下一次 render 只对「新出现的绿色汇报」提升（工作会话不因时间戳变化而跳）。
+ */
+export function refreshWorkspaceSortState(mode, ctx = {}, workspacePaths = []) {
+  const present = new Set((Array.isArray(workspacePaths) ? workspacePaths : []).map(normalizeWorkspacePath).filter(Boolean));
+  const keep = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const raw of Array.isArray(list) ? list : []) {
+      const p = normalizeWorkspacePath(raw);
+      if (!p || seen.has(p) || !present.has(p)) continue;
+      seen.add(p);
+      out.push(p);
+    }
+    return out;
+  };
+  const modeId = workspaceSortModeOf(mode);
+  const next = {
+    ...ctx,
+    mode: modeId,
+    previousOrder: keep(ctx?.previousOrder),
+    recentWorkspaces: keep(ctx?.recentWorkspaces),
+  };
+  if (modeId === "recent") {
+    const ranks = {};
+    const raw = ctx?.recentWorkspaceRanks;
+    const entries = raw instanceof Map ? [...raw.entries()] : raw && typeof raw === "object" ? Object.entries(raw) : [];
+    for (const [rawPath, value] of entries) {
+      const p = normalizeWorkspacePath(rawPath);
+      if (p && present.has(p)) ranks[p] = Number(value) || 0;
+    }
+    next.recentWorkspaceRanks = ranks;
   }
   return next;
 }

@@ -17,28 +17,10 @@ import { t } from "./i18n.js";
 import { clearFoldMemory } from "./fold-memory.js";
 import { endpointPath } from "./protocol-path.js";
 import {
-  FIRST_PAGE_LIMIT,
-  hasOlderSessions,
-  historyPageQuery,
-  historyToItems,
-  lastSessionCursor,
-  mergeNewestPage,
-  mergeSessionPages,
-  modelValueCandidates,
-  NEW_BADGE_MS,
-  newRowBadge,
-  normalizeWorkspacePath,
-  olderSessionsQuery,
-  oldestEntryId,
-  peekState,
-  pickSessionModel,
-  processFoldLabel,
-  sessionTitle,
-  setProcessFolded,
-  touchRecentWorkspace,
-  workspaceSortLabel,
-  workspaceSortModeOf,
-  nextWorkspaceSortMode,
+  FIRST_PAGE_LIMIT, hasOlderSessions, historyPageQuery, historyToItems, lastSessionCursor, mergeNewestPage,
+  mergeSessionPages, modelValueCandidates, NEW_BADGE_MS, newRowBadge, normalizeWorkspacePath, olderSessionsQuery,
+  oldestEntryId, peekState, pickSessionModel, processFoldLabel, sessionTitle, setProcessFolded, touchRecentWorkspace,
+  workspaceSortLabel, workspaceSortModeOf, nextWorkspaceSortMode,
 } from "./model.js";
 import { groupPageOf, historyTsFloor, setGroupPage } from "./model-view.js";
 import { allReadAt, pruneReadAt } from "./model-status.js";
@@ -64,22 +46,12 @@ import {
 } from "./drawer.js";
 
 import {
-  cycleWorkspaceSortMode,
-  loadPinnedPrefsImpl,
-  loadMoreWorkspaces,
-  loadWorkspaceGroupPrefs,
-  loadWorkspaceSortMode,
-  markNewRow,
-  saveWorkspaceGroups,
+  cycleWorkspaceSortMode, loadPinnedPrefsImpl, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceSortMode,
+  markNewRow, pruneWorkspaceIndexes, refreshWorkspaceSortStateForCurrentMode, saveWorkspaceGroups, syncRecentActivityAfterLive,
 } from "./session-prefs.js";
 // 偏好/小件实现的转出（actions/dialogs/app 仍从 sessions.js 取同名导出）。
 export {
-  cycleWorkspaceSortMode,
-  loadMoreWorkspaces,
-  loadWorkspaceGroupPrefs,
-  loadWorkspaceSortMode,
-  markNewRow,
-  saveWorkspaceGroups,
+  cycleWorkspaceSortMode, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceSortMode, markNewRow, saveWorkspaceGroups,
 };
 
 // actions.js / dialogs.js / composer.js 仍按老路径从本模块取这三个（跨域不改 import）；
@@ -113,6 +85,7 @@ export function applyLiveFrame(ev) {
   if (!ev || typeof ev !== "object") return;
   const res = applyLiveEvent(state, ev);
   if (res.changed) patchDrawerLive(res);
+  syncRecentActivityAfterLive();
   const now = Date.now();
   for (const path of res.unknownPaths ?? []) {
     const until = unknownLivePaths.get(path) ?? 0;
@@ -129,6 +102,7 @@ export function applyLiveFrame(ev) {
 export function applyLiveSessionsSnapshot(sessions) {
   const res = applyLiveSnapshot(state, sessions);
   if (res.changed) patchDrawerLive(res);
+  syncRecentActivityAfterLive();
 }
 /*** 活跃工作区 SSE 增量总入口（app.js 的 session_live/live_sessions 分支）：按 type 分发。 */
 export function applyLiveStreamFrame(ev) {
@@ -140,6 +114,7 @@ export function applyLiveStreamFrame(ev) {
 export function applyLocalLiveStatus(ev) {
   const res = applyLocalSessionStatus(state, ev);
   if (res.changed) patchDrawerLive(res);
+  syncRecentActivityAfterLive();
 }
 
 /**
@@ -223,7 +198,10 @@ export function loadPinnedPrefs() { return loadPinnedPrefsImpl(); }
  * 工作区汇总（W2）与首屏会话**同一个 Promise.all**：两请求共享服务端 3s 扫描缓存，
  * 增量 < 2 ms（WEB-AUDIT 5-W6）；拉不到就 `.catch(() => null)` 降级，不挡聊天。
  */
+let pruneIndexRequested = false;
 export async function loadSessions({ older = false, cwd = "" } = {}) {
+  const pruneIndex = !older && pruneIndexRequested;
+  if (pruneIndex) pruneIndexRequested = false;
   const cwdKey = normalizeWorkspacePath(cwd);
   const page = cwdKey ? groupPageOf(state.groupPages, cwdKey) : null;
   if (older && cwdKey && page.loading) return;
@@ -259,6 +237,7 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
     if (!older) {
       // dispatch-r11 W2：非翻页刷新用 upsert 合并 —— 已载入的更早窗口整块保留，同 id 取新值。
       state.sessions = mergeSessionPages(state.sessions, incoming, { preferIncoming: true });
+      if (pruneIndex) pruneWorkspaceIndexes(Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [], state.sessions);
       state.workspaces = mergeWorkspaceList(Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [], parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)), parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)));
       if (Number.isFinite(Number(workspaceData?.total))) state.workspaceTotal = Number(workspaceData.total);
       if (typeof workspaceData?.truncated === "boolean") state.workspaceTruncated = workspaceData.truncated;
@@ -290,6 +269,7 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
       if (res.changed && older) patchDrawerLive(res);
     }
     if (!older) lastLiveRelistAt = Date.now();
+    if (!older && pruneIndex) refreshWorkspaceSortStateForCurrentMode();
     // 非翻页（首屏/刷新）在这里重画；翻页的重画与复位在 finally 里同批做，见下。
     if (!older) renderDrawer();
   } finally {
@@ -353,6 +333,7 @@ export async function refreshSessionList() {
   btn.disabled = true;
   btn.classList.add("spinning");
   try {
+    pruneIndexRequested = true;
     await loadSessions();
     // renderDrawer 按 state.search 重建了列表：滚动位置在这里贴回去（镜头被顶到顶部 = 刷新不可用）
     if (list) list.scrollTop = scrollTop;

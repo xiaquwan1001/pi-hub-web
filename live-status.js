@@ -107,6 +107,11 @@ function patchRowLive(row, norm) {
     row.liveness = nextLiveness;
     changed = true;
   }
+  // 完成轮次的时间戳要传回抽屉行：绿色正式汇报标记（newestUnreadIdsByWorkspace）按 updatedAt 判读。
+  if (norm.updatedAt && String(norm.updatedAt) > String(row.updatedAt ?? "")) {
+    row.updatedAt = norm.updatedAt;
+    changed = true;
+  }
   return changed;
 }
 

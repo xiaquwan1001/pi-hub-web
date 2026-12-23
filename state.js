@@ -205,6 +205,8 @@ export const state = {
   recentWorkspaces: [],
   /** 上一次抽屉渲染的组序（path 列表）：作为三档的「上一版相对位置」平手兜底（新组不插队）。 */
   workspaceOrder: [],
+  /** 最近活跃（recent）提交式排序状态：只有绿色正式汇报出现/更新才改顺序（见 model-status.js#commitRecentActivity）。 */
+  recentActivity: { order: [], ranks: {}, workspaceOrder: [], workspaceRanks: {}, seenReports: {}, initialized: false },
   /**
    * 固定会话 / 固定工作区（dispatch-r14 W-PIN，本地 prefs 语义）：有序列表，抽屉按它稳定置顶。
    * 启动时由 sessions.js#loadPinnedPrefs 从 localStorage 的 [STORE_KEYS.pinnedSessions] /

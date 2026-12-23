@@ -343,7 +343,7 @@ function indexOfOrder(list, path) {
 
 /**
  * 按模式比较两个工作区分组（PLAN ui-r18 §1）。
- * - `recent`：`lastUsedAt` 降序；
+ * - `recent`：`lastUsedAt` 降序；若 ctx 提供提交式 `recentWorkspaceRanks` 则优先用它（未列出的才回落 lastUsedAt）；
  * - `interaction`：交互顺序（activePath → recentWorkspaces）升序；
  * - `size`：组会话数降序 → `lastUsedAt` 降序；
  * 平手一律「上一版相对位置 → path 升序」（确定性，新组不插队）。未分类固定最后。
@@ -356,7 +356,15 @@ export function compareWorkspaceGroupsBy(mode, a, b, ctx = {}) {
   const bUncategorized = !bp;
   if (aUncategorized !== bUncategorized) return aUncategorized ? 1 : -1;
   if (id === "recent") {
-    const used = groupLastUsedMs(b) - groupLastUsedMs(a);
+    const frozen = ctx?.recentWorkspaceRanks;
+    const rankOf = (rawPath, group) => {
+      if (frozen instanceof Map && frozen.has(rawPath)) return Number(frozen.get(rawPath)) || 0;
+      if (frozen && typeof frozen === "object" && Object.prototype.hasOwnProperty.call(frozen, rawPath)) {
+        return Number(frozen[rawPath]) || 0;
+      }
+      return groupLastUsedMs(group);
+    };
+    const used = rankOf(bp, b) - rankOf(ap, a);
     if (used !== 0) return used;
   } else if (id === "interaction") {
     const order = interactionOrderOf(ctx);

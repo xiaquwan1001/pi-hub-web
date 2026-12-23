@@ -4,28 +4,10 @@
 
 import { $, STORE_KEYS, state, store } from "./state.js";
 import {
-  DEFAULT_WORKSPACE_SORT,
-  groupCollapsedText,
-  guessHome,
-  hasOlderSessions,
-  LINEAGE_CHILD_SHOW_MAX,
-  lineageBadge,
-  lineageChildRestText,
-  lineageCrumbs,
-  newRowBadge,
-  normalizeWorkspacePath,
-  newestUnreadIdsByWorkspace,
-  notifyTagOf,
-  sessionBadgeText,
-  sessionIndicator,
-  shortSessionId,
-  sortWorkspaceGroups,
-  toggleCollapsedGroup,
-  touchRecentWorkspace,
-  workspaceHeader,
-  workspacePreviewLimit,
-  workspaceSortLabel,
-  workspaceSortModeOf,
+  DEFAULT_WORKSPACE_SORT, groupCollapsedText, guessHome, hasOlderSessions, LINEAGE_CHILD_SHOW_MAX, lineageBadge,
+  lineageChildRestText, lineageCrumbs, newRowBadge, normalizeWorkspacePath, newestUnreadIdsByWorkspace, commitRecentActivity,
+  sortGroupRows, notifyTagOf, sessionBadgeText, sessionIndicator, shortSessionId, sortWorkspaceGroups, toggleCollapsedGroup,
+  touchRecentWorkspace, workspaceHeader, workspacePreviewLimit, workspaceSortLabel, workspaceSortModeOf,
 } from "./model.js";
 import {
   hasOlderWorkspaces,
@@ -147,7 +129,9 @@ function groupSessions(sessions, workspaces = [], ctx = {}) {
       path,
       // 组头/新建会话用的 cwd：未分类组是空串，`workspaceHeader("")` 会给占位文案
       cwd: path,
-      rows: pinnedFirst(rows.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), state.pinnedSessions, (row) => row.id),
+      rows: (ctx.mode ?? "") === "recent"
+        ? pinnedFirst(sortGroupRows(rows, ctx), state.pinnedSessions, (row) => row.id)
+        : pinnedFirst(rows.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), state.pinnedSessions, (row) => row.id),
       sessions: stat && Number.isFinite(Number(stat.sessions)) ? Number(stat.sessions) : null,
       live: stat && Number.isFinite(Number(stat.live)) ? Number(stat.live) : null,
       lastUsedAt: stat?.lastUsedAt ?? (newest ? new Date(newest).toISOString() : null),
@@ -424,12 +408,15 @@ export function renderDrawer() {
   const activePath = activeWorkspacePath();
   // workspace-groups-r1：搜索态忽略/隐藏分组 tab（搜索跨全部分组，G4）；非搜索态把选中 tab 归一化。
   const groupTab = searching ? ALL_GROUP_TAB : resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
-  // ui-r18 T3（X7）：三档排序都走纯函数；上一版组序作为平手兜底（新组不插队）。
+  // 最近活跃：只在绿色正式汇报出现/更新时提升（工作/工具调用不跳）；其余两档不入此状态。
+  const recent = commitRecentActivity(state.recentActivity, state.sessions, { readAtMs: state.readAt, currentId: state.sessionId });
+  state.recentActivity = recent.state;
   const sortCtx = {
-    mode: state.workspaceSortMode,
-    activePath,
+    mode: state.workspaceSortMode, activePath,
     recentWorkspaces: state.recentWorkspaces,
     previousOrder: state.workspaceOrder,
+    recentSessionOrder: recent.state.order, recentSessionRanks: recent.state.ranks,
+    recentWorkspaceRanks: recent.state.workspaceRanks,
   };
   applyWorkspaceSortButton();
   renderGroupTabs({ searching, activePath });
