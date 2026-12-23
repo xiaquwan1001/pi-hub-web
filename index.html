@@ -441,6 +441,9 @@
       <!-- dispatch-r14 W-PIN：固定会话（本地 prefs 有序列表，文案按 state.pinnedSessions 切
            「固定会话 / 取消固定会话」）；id 不叫 btn-session-*：web-crossalign 按该前缀扫既有项顺序。 -->
       <button id="btn-pin-session" type="button" data-i18n="pins.pinSession"></button>
+      <!-- 复制会话索引信息（该行会话，非当前会话也能复制）：复用顶栏 ⋯ 的拷贝文本口径
+           （resume 命令 + 会话文件/标题/消息数/年龄）。id 不叫 btn-session-*：同上有序断言只扫该前缀。 -->
+      <button id="btn-row-copy-session-info" type="button" data-i18n="menu.copySessionInfo"></button>
     </div>
 
     <!-- 工作区文件夹选择器（`#new-cwd` 右侧「选择文件夹」按钮打开）：逐级浏览服务端一级目录，确认写回输入框。

@@ -677,7 +677,7 @@ export function togglePinSession(id = state.sessionId) {
 
 /** 会话动作：新建表单提交、顶栏直达条、会话行 ⋮ 菜单项、删除会话（由 app.js#wire 调用）。 */
 /**
- * 复制当前会话的索引信息（顶栏 ⋯）：原版 TUI 的 resume 命令 + resume 面板行信息。
+ * 复制会话的索引信息（顶栏 ⋯ 对当前会话；会话行 ⋮ 对该行 id）：原版 TUI 的 resume 命令 + resume 面板行信息。
  * 现拉 `/state`（非 live 会话也带 sessionFile）与 `/stats`（消息数），失败退回页面已有快照。
  */
 export async function copySessionInfo(id = state.sessionId) {
@@ -703,7 +703,9 @@ export async function copySessionInfo(id = state.sessionId) {
     file: snap?.sessionFile ?? "",
     messages,
     model: snap?.model ?? row?.model ?? "",
-    updatedAt: snap?.lastActivity ?? row?.updatedAt ?? "",
+    // 年龄权威 = 文件 mtime（列表行 row.updatedAt），与 pi TUI 会话列表同口径；
+    // live 的 snap.lastActivity 是进程活动时间，只在行缺失时回落（非 live 两者相同）。
+    updatedAt: row?.updatedAt ?? snap?.lastActivity ?? "",
   });
   try {
     await navigator.clipboard.writeText(text);
@@ -768,6 +770,12 @@ export function bindSessionActions() {
     const id = sessionMenuTarget();
     closeAnchoredMenu();
     togglePinSession(id);
+  });
+  // 会话行 ⋮「复制会话索引信息」：作用于该行会话（非当前会话也可复制），复用顶栏同一份 copySessionInfo(id)。
+  $("btn-row-copy-session-info").addEventListener("click", async () => {
+    const id = sessionMenuTarget();
+    closeAnchoredMenu();
+    await copySessionInfo(id);
   });
   // 压缩前历史（U2 移入会话内入口）：只读当前会话。
   $("btn-open-entries").addEventListener("click", () => {
