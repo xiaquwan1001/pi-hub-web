@@ -69,9 +69,10 @@ function currentActiveWorkspacePath() {
  * 刷新按钮的目录索引对账（副作用）：服务端工作区表 + 当前会话 cwd + 当前工作区之外的全部本地目录索引
  * （local/hidden/pinned/collapsed/recent/groups）立刻剔除；坏值不崩。
  */
-export function pruneWorkspaceIndexes(serverRows, sessions) {
+export function pruneWorkspaceIndexes(serverRows, sessions, trusted = true) {
   const groups = Array.isArray(state.workspaceGroups) ? state.workspaceGroups : [];
   const rec = reconcileWorkspaceIndex({
+    trusted,
     serverRows,
     sessions,
     activePath: currentActiveWorkspacePath(),

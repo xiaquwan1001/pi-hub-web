@@ -129,7 +129,7 @@ function groupSessions(sessions, workspaces = [], ctx = {}) {
       path,
       // 组头/新建会话用的 cwd：未分类组是空串，`workspaceHeader("")` 会给占位文案
       cwd: path,
-      rows: (ctx.mode ?? "") === "recent"
+      rows: workspaceSortModeOf(ctx.mode) === "recent"
         ? pinnedFirst(sortGroupRows(rows, ctx), state.pinnedSessions, (row) => row.id)
         : pinnedFirst(rows.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), state.pinnedSessions, (row) => row.id),
       sessions: stat && Number.isFinite(Number(stat.sessions)) ? Number(stat.sessions) : null,

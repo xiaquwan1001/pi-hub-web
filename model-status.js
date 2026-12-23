@@ -380,9 +380,11 @@ export function sortGroupRows(rows, ctx = {}) {
 /**
  * 刷新时的工作区目录索引对账（纯函数）：只保留「当前主机/服务端工作区表 + 当前会话 cwd + active」
  * 里仍存在的路径；不存在的目录与其他主机的旧索引一律剔除（local/hidden/pinned/collapsed/recent/groups）。
+ * `trusted=false`（服务端工作区表没拿到 / 旧服务端 `supported:false`）时跳过破坏性裁剪：
+ * 只归一化去重，一条索引都不删（否则一次断网/旧服务端会永久抹掉用户的置顶/分组/本地目录）。
  */
 export function reconcileWorkspaceIndex({
-  serverRows = [], sessions = [], activePath = "", localPaths = [], hiddenPaths = [], pinnedPaths = [], collapsedPaths = [], recentPaths = [], groupPaths = [],
+  serverRows = [], sessions = [], activePath = "", localPaths = [], hiddenPaths = [], pinnedPaths = [], collapsedPaths = [], recentPaths = [], groupPaths = [], trusted = true,
 } = {}) {
   const known = new Set();
   const add = (raw) => { const p = normalizeWorkspacePath(raw); if (p) known.add(p); };
@@ -394,7 +396,8 @@ export function reconcileWorkspaceIndex({
     const out = [];
     for (const raw of Array.isArray(list) ? list : []) {
       const p = normalizeWorkspacePath(raw);
-      if (!p || seen.has(p) || !known.has(p)) continue;
+      if (!p || seen.has(p)) continue;
+      if (trusted && !known.has(p)) continue;
       seen.add(p);
       out.push(p);
     }

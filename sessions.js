@@ -237,7 +237,10 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
     if (!older) {
       // dispatch-r11 W2：非翻页刷新用 upsert 合并 —— 已载入的更早窗口整块保留，同 id 取新值。
       state.sessions = mergeSessionPages(state.sessions, incoming, { preferIncoming: true });
-      if (pruneIndex) pruneWorkspaceIndexes(Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [], state.sessions);
+      // 服务端工作区表不可信（请求失败 workspaceData===null，或旧服务端 supported===false）时
+      // 不做破坏性索引裁剪：只保留下面 refreshWorkspaceSortStateForCurrentMode 的非破坏性状态更新。
+      const workspacesTrusted = workspaceData !== null && workspaceData.supported !== false;
+      if (pruneIndex && workspacesTrusted) pruneWorkspaceIndexes(Array.isArray(workspaceData.workspaces) ? workspaceData.workspaces : [], state.sessions, true);
       state.workspaces = mergeWorkspaceList(Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [], parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)), parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)));
       if (Number.isFinite(Number(workspaceData?.total))) state.workspaceTotal = Number(workspaceData.total);
       if (typeof workspaceData?.truncated === "boolean") state.workspaceTruncated = workspaceData.truncated;
