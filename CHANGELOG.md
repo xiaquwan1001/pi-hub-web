@@ -1,5 +1,14 @@
 # 变更记录（pi-hub-web）
 
+## v0.77.0 — 2026-12-23（最近活跃排序仅按绿色正式汇报提升 + 刷新索引对账；设置页插件管理与模型网关分类）
+
+> 契约锁升级 `pi-hub-protocol@1.17.0`（additive，protocolVersion 仍 1）；`dist/` 已按干净 HEAD 重建。
+
+- **最近活跃排序提交式提升**：仅当 agent 完成一轮并出现侧边栏绿色正式汇报标记时，才刷新排序并把会话/所属工作区提到前面；工具调用、流式中间进度、完成但无绿点（已读/error/aborted/非最新/当前会话）不触发重排；`interaction`/`size` 两种排序不变。
+- **刷新按钮索引对账**：刷新时按当前排序方式重算工作区，并结合主机隔离剔除已不存在/属于其他主机的目录索引；增加服务端工作区表可信守卫（请求失败或旧服务端 `supported:false` 时一条索引都不删，仅做非破坏性排序状态更新）。
+- **设置分类插件管理面板**：新增设置页主机插件搜索/安装/删除面板（`plugin-admin.js` / `model-plugins.js` 与双表 i18n）及模型网关分类入口。
+- **测试/门**：`web-recent-activity`（28 条，含正/阴控）、`web-model`、`web-ui`、`web-live-status`、`web-attachments-cross`、`web-group-menu`、`build --check`、`check-i18n`、cross-platform spec 全绿。
+
 ## v0.76.0 — 2026-12-22（新建会话 cwd 标签栏布局 + 联想去重/相对展示 + 焦点移出折叠）
 
 > 契约锁不变（protocol 1.16.0）；`dist/` 已重建。
