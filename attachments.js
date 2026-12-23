@@ -306,17 +306,107 @@ export function syncUserAttachments(item) {
 // ---------- DOM：右侧预览面板 / 全屏图片查看器 ----------
 
 let uiBound = false;
+let previewToken = 0;
+let previewPath = null;
+let previewText = null;
 
-/** 关闭按钮 / 背景 / Esc 只接一次（第一次打开预览时懒接，避免模块级碰 DOM）。 */
+async function copyWithFeedback(btn, text, { okKey, failKey, baseKey }) {
+  try {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) throw new Error("no clipboard");
+    await navigator.clipboard.writeText(String(text ?? ""));
+    btn.textContent = t(okKey);
+  } catch {
+    btn.textContent = t(failKey);
+  }
+  setTimeout(() => {
+    btn.textContent = t(baseKey);
+  }, 1600);
+}
+
+/** 预览面板头部的路径/保存动作与路径行：无路径时全部收起（老 📎 只有文件名）。 */
+function syncPreviewActions(path, name, { canDownload = true } = {}) {
+  const pathEl = $("attach-preview-path");
+  if (pathEl) {
+    pathEl.hidden = !path;
+    pathEl.textContent = path || "";
+    pathEl.title = path || "";
+    pathEl.setAttribute("aria-label", t("attachment.pathLabel"));
+  }
+  const copyPath = $("attach-preview-copy-path");
+  if (copyPath) {
+    copyPath.hidden = !path;
+    copyPath.disabled = !path;
+    copyPath.textContent = t("attachment.copyPath");
+  }
+  const copyContent = $("attach-preview-copy-content");
+  if (copyContent) {
+    copyContent.hidden = true;
+    copyContent.disabled = true;
+    copyContent.textContent = t("attachment.copyContent");
+  }
+  const download = $("attach-preview-download");
+  if (download) {
+    download.hidden = !path || !canDownload;
+    const href = path ? fileUrl(path, { download: true }) : "#";
+    download.href = href;
+    download.setAttribute("href", href);
+    if (path) download.setAttribute("download", name || basenameOf(path));
+    else download.removeAttribute("download");
+    download.textContent = t("attachment.saveLocal");
+  }
+}
+
+/** 关闭按钮 / 背景 / Esc / 面板内 Ctrl+A 只接一次（第一次打开预览时懒接，避免模块级碰 DOM）。 */
 function bindUiOnce() {
   if (uiBound) return;
   uiBound = true;
   $("attach-preview-close").addEventListener("click", closeAttachmentPreview);
+  const copyPath = $("attach-preview-copy-path");
+  if (copyPath) {
+    copyPath.addEventListener("click", async () => {
+      if (!previewPath) return;
+      await copyWithFeedback(copyPath, previewPath, {
+        okKey: "attachment.copyPathDone",
+        failKey: "attachment.copyPathFailed",
+        baseKey: "attachment.copyPath",
+      });
+    });
+  }
+  const copyContent = $("attach-preview-copy-content");
+  if (copyContent) {
+    copyContent.addEventListener("click", async () => {
+      if (previewText == null) return;
+      await copyWithFeedback(copyContent, previewText, {
+        okKey: "attachment.copyContentDone",
+        failKey: "attachment.copyContentFailed",
+        baseKey: "attachment.copyContent",
+      });
+    });
+  }
   $("image-viewer-close").addEventListener("click", closeImageViewer);
   $("image-viewer").addEventListener("click", (event) => {
     if (event.target === $("image-viewer")) closeImageViewer();
   });
   document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && String(event.key ?? "").toLowerCase() === "a") {
+      const panel = $("attach-preview");
+      if (!panel || panel.hidden || typeof panel.contains !== "function") return;
+      const active = document.activeElement;
+      const selection = typeof window !== "undefined" && typeof window.getSelection === "function" ? window.getSelection() : null;
+      const inPanel =
+        panel.contains(event.target) ||
+        Boolean(active && panel.contains(active)) ||
+        Boolean(selection?.anchorNode && panel.contains(selection.anchorNode));
+      if (!inPanel) return;
+      event.preventDefault();
+      const body = $("attach-preview-body");
+      if (!body || !selection || typeof document.createRange !== "function") return;
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return;
+    }
     if (event.key !== "Escape") return;
     if (!$("image-viewer").hidden) closeImageViewer();
     else if (!$("attach-preview").hidden) closeAttachmentPreview();
@@ -325,10 +415,14 @@ function bindUiOnce() {
 
 /** 关掉预览面板（也清掉面板里的内容，图片/长文本不留在 DOM 里）。 */
 export function closeAttachmentPreview() {
+  previewToken += 1;
+  previewPath = null;
+  previewText = null;
   const panel = $("attach-preview");
   panel.hidden = true;
   $("attach-preview-body").textContent = "";
   $("attach-preview-title").textContent = "";
+  syncPreviewActions(null, "", { canDownload: false });
 }
 
 /** 关掉全屏图片查看器。 */
@@ -407,13 +501,26 @@ function downloadLink(path, name) {
  */
 export async function openAttachmentPreview(att) {
   bindUiOnce();
+  const token = ++previewToken;
   const panel = $("attach-preview");
   const body = $("attach-preview-body");
   const title = $("attach-preview-title");
-  title.textContent = att.name || t("attachment.defaultName");
+  const pathName = att.name || basenameOf(att.path) || t("attachment.defaultName");
+  previewPath = att.path ?? null;
+  previewText = null;
+  title.textContent = pathName;
   title.title = att.path ?? att.name ?? "";
   body.textContent = "";
   panel.hidden = false;
+  syncPreviewActions(previewPath, pathName);
+  if (typeof panel.focus === "function") {
+    try {
+      panel.focus({ preventScroll: true });
+    } catch {
+      panel.focus();
+    }
+  }
+  const stale = () => token !== previewToken || panel.hidden;
   if (!att.path) {
     body.append(noteEl(t("attachment.noPath")));
     return;
@@ -434,14 +541,16 @@ export async function openAttachmentPreview(att) {
   } catch {
     status = 0;
   }
+  if (stale()) return;
   body.textContent = "";
   if (status === 401 || status === 403) {
     // 服务端边界：operator（含本机回环默认）可读受控普通文件；非 operator cookie 只可用 `UPLOAD_DIR`
     // 与 handoff briefs 窄口；CONFIG_DIR/AGENT 凭据文件恒受保护（src/files.mjs）。下载走同一条路由、
     // 同一道身份边界 ⇒ 401/403 不仅不能预览，**也下载不了**（按 error.code 给准确原因与授权指引）。
+    syncPreviewActions(previewPath, pathName, { canDownload: false });
     const code = status === 403 ? await forbiddenErrorCode(url) : "";
+    if (stale()) return;
     body.append(noteEl(t(code === "path_not_allowed" ? "attachment.protectedPath" : "attachment.needToken")));
-    body.append(noteEl(att.path, "attach-preview-path"));
     return;
   }
   if (!ok) {
@@ -465,16 +574,26 @@ export async function openAttachmentPreview(att) {
   }
   try {
     const res = await fetch(url, { credentials: "same-origin" });
+    if (stale()) return;
     if (!res.ok) {
       body.append(noteEl(t("attachment.readFailedHttp", { status: res.status })));
       return;
     }
     const text = await res.text();
+    if (stale()) return;
+    previewText = text;
+    const copyContent = $("attach-preview-copy-content");
+    if (copyContent) {
+      copyContent.hidden = false;
+      copyContent.disabled = false;
+      copyContent.textContent = t("attachment.copyContent");
+    }
     const pre = document.createElement("pre");
     pre.className = "attach-preview-text";
     pre.textContent = text;
     body.append(pre);
   } catch {
+    if (stale()) return;
     body.append(noteEl(t("attachment.readFailedNetwork")));
   }
 }

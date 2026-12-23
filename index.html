@@ -868,11 +868,17 @@
     <!-- 附件预览面板（PLAN web-attachments-r1 §1-4）：点非图片的附件卡片后在右侧展开。
          `aria-modal="false"`：它是可并存的侧栏，不是挡住正文的模态层（`Esc` / 右上 × 关）。
          宽度由 CSS 定 `min(520px, 42vw)`；文本类内容一律 `textContent` 写入，不渲染 HTML。 -->
-    <aside id="attach-preview" class="attach-preview" role="dialog" aria-modal="false" aria-labelledby="attach-preview-title" hidden>
+    <aside id="attach-preview" class="attach-preview" role="dialog" aria-modal="false" aria-labelledby="attach-preview-title" tabindex="-1" hidden>
       <header class="attach-preview-head">
         <span id="attach-preview-title" class="attach-preview-title"></span>
-        <button id="attach-preview-close" class="icon-btn" type="button" data-i18n-attr="aria-label:attachPreview.closeAria;title:attachPreview.closeTitle">×</button>
+        <div class="attach-preview-actions">
+          <button id="attach-preview-copy-path" class="btn attach-preview-action" type="button" data-i18n="attachment.copyPath" hidden></button>
+          <button id="attach-preview-copy-content" class="btn attach-preview-action" type="button" data-i18n="attachment.copyContent" hidden></button>
+          <a id="attach-preview-download" class="btn attach-preview-action" href="#" download hidden data-i18n="attachment.saveLocal"></a>
+          <button id="attach-preview-close" class="icon-btn" type="button" data-i18n-attr="aria-label:attachPreview.closeAria;title:attachPreview.closeTitle">×</button>
+        </div>
       </header>
+      <div id="attach-preview-path" class="attach-preview-path" hidden></div>
       <div id="attach-preview-body" class="attach-preview-body"></div>
     </aside>
 

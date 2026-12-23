@@ -296,7 +296,7 @@ export const EN = {
   "attachment.viewAria": "View attachment {name}",
   "attachment.removeTitle": "Remove attachment",
   "attachment.removeAria": "Remove attachment {name}",
-  "attachment.download": "Download",
+  "attachment.download": "Download", "attachment.copyPath": "Copy path", "attachment.copyPathDone": "Path copied", "attachment.copyPathFailed": "Copy failed (browser blocked it)", "attachment.copyContent": "Copy content", "attachment.copyContentDone": "Copied", "attachment.copyContentFailed": "Copy failed (browser blocked it)", "attachment.saveLocal": "Save locally", "attachment.pathLabel": "File path",
   "attachment.noPath": "This attachment only has a file name; there is no path to preview or download.",
   "attachment.needToken": "This path requires operator authorization: run `pi-hub web` on the host and reopen the browser to authorize (local loopback is authorized by default).",
   "attachment.protectedPath": "This protected path (config/credential directory) can't be previewed or downloaded from the web; to view other attachments, run `pi-hub web` on the host and reopen the browser to authorize (local loopback is authorized by default).",

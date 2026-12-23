@@ -29,6 +29,7 @@ import { drawerSearchState } from "./model-search.js";
 import { sessionActionIds } from "./model-actions.js";
 import { WORKSPACE_PAGE_SIZE, mergeWorkspaceList, parsePathList, workspaceIsInactive } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
+import { closeAttachmentPreview, closeImageViewer } from "./attachments.js";
 import { parsePinned } from "./pins.js";
 import { parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
 import { applyLiveEvent, applyLiveSnapshot, applyLocalSessionStatus, patchDrawerLive } from "./live-status.js";
@@ -481,6 +482,12 @@ export function applyPeek(peek) {
   kickLiveSnapshot();
 }
 
+/** 关掉附件预览侧栏与图片查看器（切换/复位会话时自动收起）。 */
+export function closeAttachmentOverlays() {
+  closeAttachmentPreview();
+  closeImageViewer();
+}
+
 /** 发送时被服务端认领（响应 `claimed:true`）：本端从现在起能收实时，接上流并收掉只读提示。
  *  幂等：已经实时（已有 SSE 控制器）时不会重连，只把提示行收掉。 */
 export function becomeLive() {
@@ -553,6 +560,7 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
   $("messages").textContent = "";
   renderHistoryMore();
   refreshRunFoldRow();
+  closeAttachmentOverlays();
   closeDrawer();
   store(STORE_KEYS.session, id);
   // 打开即已读（对齐安卓）：抽屉里这条的蓝点立刻消失

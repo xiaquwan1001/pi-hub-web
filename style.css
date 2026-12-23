@@ -4199,6 +4199,19 @@ body.creating-session .group-new {
   font-size: 13px;
 }
 
+.attach-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.attach-preview-action {
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .attach-preview-body {
   flex: 1;
   min-height: 0;
@@ -4214,6 +4227,11 @@ body.creating-session .group-new {
 }
 
 .attach-preview-path {
+  flex: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
 }

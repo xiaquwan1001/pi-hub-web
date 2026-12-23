@@ -2,7 +2,7 @@
 
 import { $, HISTORY_PAGE_SIZE, isWideScreen, state, store, STORE_KEYS, unstore } from "./state.js";
 import { api, showError, stopLease, stopStream, toast } from "./net.js";
-import { applyPeek, loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
+import { applyPeek, closeAttachmentOverlays, loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
 import { autosize, dropDraftAttachments, hideSlash, saveDraft, setStreamingUi, switchDraft } from "./composer.js";
 import { clearAgentBadge, reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
 import { draftCwdOfKey, draftKeyOf, draftStorageKey } from "./compose.js";
@@ -604,7 +604,7 @@ function pruneSessionRow(id) {
 export async function resetSessionView() {
   stopStream();
   stopLease();
-  state.sessionId = null;
+  state.sessionId = null; closeAttachmentOverlays();
   $("session-actions").hidden = sessionActionIds(false).length === 0;
   state.session = null;
   state.items = [];
