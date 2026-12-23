@@ -71,6 +71,15 @@ function knownPathsOf(st) {
 }
 
 function patchRowLive(row, norm) {
+  // 行时间戳（updatedAt）的接受条件要在覆盖状态字段之前取旧态：
+  // 只接受「真实轮次推进」的帧 —— 本轮在跑（running / streaming / compacting）或从非 done 收口到 done；
+  // 其余（idle/done 的同态帧，比如被只读 RPC response / lease 刷过 lastActivity 的旧服务端或对账帧）
+  // 即使帧里 updatedAt 更大也不写回 —— 否则刚点过已读的会话会被推成未读绿点（2026-12-23 回归）。
+  // 真正的 settled（running → done）仍然推进 updatedAt，新一轮完成照常点亮绿点。
+  const prevLastStatus = row.lastStatus ?? null;
+  const wasBusy = prevLastStatus === "running" || row.isStreaming === true || row.isCompacting === true || isBusy(row.status);
+  const nextBusy = norm.lastStatus === "running" || norm.isStreaming === true || norm.isCompacting === true || isBusy(norm.status);
+  const settledToDone = (prevLastStatus ?? "") !== (norm.lastStatus ?? "") && norm.lastStatus === "done";
   let changed = false;
   const nextLive = norm.live === true;
   if (Boolean(row.live) !== nextLive) {
@@ -108,7 +117,8 @@ function patchRowLive(row, norm) {
     changed = true;
   }
   // 完成轮次的时间戳要传回抽屉行：绿色正式汇报标记（newestUnreadIdsByWorkspace）按 updatedAt 判读。
-  if (norm.updatedAt && String(norm.updatedAt) > String(row.updatedAt ?? "")) {
+  // 只接受真实轮次推进（见函数头）：同态 idle/done 帧不把行推成未读。
+  if (norm.updatedAt && String(norm.updatedAt) > String(row.updatedAt ?? "") && (wasBusy || nextBusy || settledToDone)) {
     row.updatedAt = norm.updatedAt;
     changed = true;
   }
@@ -168,7 +178,8 @@ function applyDelta(st, ev) {
   if (path) {
     const before = (st.workspaces ?? []).find((w) => normalizeWorkspacePath(w?.path) === path);
     const prevLive = before ? Number(before.live ?? 0) : null;
-    const stat = syncWorkspaceStat(st, path, norm.live ? norm.updatedAt : null);
+    // 工作区 lastUsedAt 只用行上被接受的内容时间（同态只读帧不推 updatedAt ⇒ 也不推工作区排序）。
+    const stat = syncWorkspaceStat(st, path, norm.live ? row?.updatedAt ?? norm.updatedAt : null);
     if (stat.changed) result.changed = true;
     if (prevLive !== null && prevLive > 0 && stat.liveNow === 0) result.liveZeroPaths.push(path);
     if (norm.cwd) {
@@ -242,7 +253,8 @@ export function applyLiveSnapshot(st, sessions) {
   for (const norm of next) {
     const path = normalizeWorkspacePath(norm.cwd);
     if (!path) continue;
-    syncWorkspaceStat(st, path, norm.updatedAt);
+    const row = (st.sessions ?? []).find((r) => r?.id === norm.id);
+    syncWorkspaceStat(st, path, row?.updatedAt ?? norm.updatedAt);
   }
   return result;
 }

@@ -369,10 +369,16 @@ function saveReadAt() {
   }
 }
 
-/** 标记一条会话为已读（打开会话、或它当前可见时链路有新事件）。 */
+/**
+ * 标记一条会话为已读（打开会话、或它当前可见时链路有新事件）。
+ * 时间戳取 `max(now, 该行 updatedAt, 旧已读时间)`（纯函数 `model-status.js#allReadAt`，与安卓
+ * `Api.kt#withAllReadAt` / `markSessionRead` 同口径）：客户端时钟比服务端慢几秒时，只用 `Date.now()`
+ * 会让刚读完的行仍然 `updatedAt > readAt` 一直挂绿点。
+ */
 function markRead(id) {
   if (!id) return;
-  state.readAt[id] = Date.now();
+  const row = (state.sessions ?? []).find((r) => r?.id === id);
+  state.readAt = allReadAt(state.readAt, [{ id, updatedAt: row?.updatedAt }], Date.now());
   saveReadAt();
 }
 
