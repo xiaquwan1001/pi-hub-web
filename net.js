@@ -443,7 +443,7 @@ export function stopGlobalStream() {
  * 控制器已把游标置为 `live.since`；这里按 openSession 的口径重拉最新一页并重画，
  * 只碰历史数据，不动会话切换与流本身（否则会把正在重连的控制器关掉）。
  */
-async function reloadAfterGap(id) {
+export async function reloadAfterGap(id) {
   if (state.sessionId !== id) return;
   try {
     const hist = await api(historyPageQuery(id, null, HISTORY_PAGE_SIZE));

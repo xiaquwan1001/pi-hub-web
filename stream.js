@@ -74,6 +74,10 @@ export function createStream({
   let liveEpoch = epoch ?? null;
   /** 首连（since=0）时 `live` 之前的帧都是 /history 画过的历史：只推进游标。 */
   let awaitLive = cursor === 0;
+  /** 本控制器是否已经见过一次 `live` 边界（跨重连保持）：没见过之前，任何重连拿到的 pre-live 帧仍是回放段。 */
+  let boundarySeen = false;
+  /** 初始游标是否就是 0（首连语义）；创建时显式传 since>0 的调用方不走「回放段缓冲」语义。 */
+  const initialSinceZero = cursor === 0;
   /** gap 帧记录：等 `live` 到达后再置游标 + 重拉历史（gap 帧本身不带边界）。 */
   let pendingGap = null;
   /** 连续失败次数（收到 `live` 归零）。 */
@@ -111,6 +115,7 @@ export function createStream({
 
   /** 边界帧：epoch 变 ⇒ 游标归零；`live.since` 是服务端最新 seq；有 pendingGap ⇒ 重拉一次历史。 */
   function enterLive(ev) {
+    boundarySeen = true;
     const next = ev.epoch ?? null;
     if (next !== liveEpoch) {
       liveEpoch = next;
@@ -175,7 +180,10 @@ export function createStream({
     clearReconnect();
     if (closed) return;
     // since=0 时 live 之前的都是历史；since>0 的回放是断线期间的新事件，必须交付。
-    awaitLive = cursor === 0;
+    // 例外：首连（initialSinceZero）在回放段中途断线、游标已被回放帧推进到 >0，但还没见过 `live` 边界 ⇒
+    // 重连拿到的仍是回放段剩余帧，必须继续走 onReplay（否则前段被缓冲、后段直接 onEvent 落地，
+    // `live` 到达时再消费旧缓冲就会乱序/重放）。
+    awaitLive = cursor === 0 || (initialSinceZero && !boundarySeen);
     onState("connecting");
     // 不用 EventSource 的内置重连：它把 URL 里的 `since` 原样重发，游标只能自己管。
     const es = new EventSourceImpl(sinceQuery ? `${url}?since=${cursor}` : url);

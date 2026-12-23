@@ -177,9 +177,41 @@ function lastKindIndex(blocks, kind) {
 }
 
 /**
+ * 事件里的显式块下标：`blockIndex` 优先、旧帧的 `index` 兜底。
+ * `null` / `""` / 非有限数一律算「没给」——`Number(null) === 0` 会把缺字段当成第 0 块，
+ * 在历史正文块位于 `content[]` 非 0 下标（如 thinking 之后的 `text:1`）时会造出第二块重复正文。
+ * @param {any} ev 事件帧
+ * @returns {number|null}
+ */
+function explicitBlockIndex(ev) {
+  for (const raw of [ev?.blockIndex, ev?.index]) {
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+    if (typeof raw === "string" && raw.trim() !== "") {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return null;
+}
+
+/**
+ * 一条内容事件 → 目标块下标：显式下标优先，缺了按同 kind 末块归位（live/replay 共用同一判据）。
+ * @param {any} ev 事件帧
+ * @param {Array<any>} blocks 条目当前块表
+ * @param {"text"|"thinking"} kind 块类型
+ * @returns {number}
+ */
+export function blockIndexFromEvent(ev, blocks, kind) {
+  const explicit = explicitBlockIndex(ev);
+  return explicit !== null ? explicit : lastKindIndex(blocks, kind);
+}
+
+/**
  * 一条消息的重放帧（thinking_delta/thinking_end/text_delta/text_end）→ 要写进历史块的文本编辑清单。
  * 只做纯计算（不碰 DOM/状态）：`replayText` 按块累加重放增量（相对于消息起点），再与历史块现有文本
  * 按 `mergeStreamText` 合并；`*_end` 是整段权威文本，优先于增量累加。
+ * 缺 `blockIndex`（含 `null` / 旧帧只有 `index`）时：有 `index` 用它；都没有则按「一个 `*_end` 收一段」
+ * 的顺序归位到同 kind 的第 k 块（单块消息就是那一块；多 text 块消息按内容顺序各归各块，不重复正文）。
  * @param {Array<any>} blocks 历史项的 `blocks`
  * @param {Array<any>} events 该消息身份键下的重放帧
  * @returns {Array<{key:string, kind:"thinking"|"text", index:number, text:string, create:boolean}>}
@@ -188,18 +220,59 @@ export function planReplayText(blocks, events) {
   const list = Array.isArray(blocks) ? blocks : [];
   const acc = new Map();
   const full = new Map();
+  /** 缺下标事件的按段累加：`kind → { ordinal, text }`；`nextOrdinal` 记下一段序号。 */
+  const openSeg = new Map();
+  const nextOrdinal = new Map();
+  const segments = [];
+  const kindOf = (ev) =>
+    ev?.type === "thinking_delta" || ev?.type === "thinking_end"
+      ? "thinking"
+      : ev?.type === "text_delta" || ev?.type === "text_end"
+        ? "text"
+        : null;
+  const ordinalOf = (kind) => nextOrdinal.get(kind) ?? 0;
   for (const ev of events ?? []) {
-    const kind = ev?.type === "thinking_delta" || ev?.type === "thinking_end" ? "thinking" : ev?.type === "text_delta" || ev?.type === "text_end" ? "text" : null;
+    const kind = kindOf(ev);
     if (!kind) continue;
-    const index = Number.isFinite(Number(ev.blockIndex)) ? Number(ev.blockIndex) : lastKindIndex(list, kind);
-    const key = `${kind}:${index}`;
-    if (ev.type.endsWith("_end")) {
-      if (!full.has(key)) full.set(key, { kind, index, text: String(ev.text ?? "") });
+    const isEnd = ev.type.endsWith("_end");
+    const explicit = explicitBlockIndex(ev);
+    if (explicit === null) {
+      if (isEnd) {
+        const cur = openSeg.get(kind) ?? { ordinal: ordinalOf(kind), text: "" };
+        openSeg.delete(kind);
+        const text = String(ev.text ?? "") || cur.text;
+        segments.push({ kind, ordinal: cur.ordinal, text });
+        nextOrdinal.set(kind, Math.max(ordinalOf(kind), cur.ordinal + 1));
+        continue;
+      }
+      const cur = openSeg.get(kind) ?? { ordinal: ordinalOf(kind), text: "" };
+      cur.text += String(ev.delta ?? "");
+      openSeg.set(kind, cur);
+      continue;
+    }
+    const key = `${kind}:${explicit}`;
+    if (isEnd) {
+      if (!full.has(key)) full.set(key, { kind, index: explicit, text: String(ev.text ?? "") });
       continue;
     }
     if (full.has(key)) continue;
     const prev = acc.get(key);
-    acc.set(key, { kind, index, text: (prev?.text ?? "") + String(ev.delta ?? "") });
+    acc.set(key, { kind, index: explicit, text: (prev?.text ?? "") + String(ev.delta ?? "") });
+  }
+  for (const [kind, cur] of openSeg) if (cur.text) segments.push({ kind, ordinal: cur.ordinal, text: cur.text });
+  for (const segment of segments) {
+    const same = list
+      .filter((b) => b?.kind === segment.kind && Number.isFinite(Number(b.index)))
+      .slice()
+      .sort((a, b) => Number(a.index) - Number(b.index));
+    const hit = same[segment.ordinal];
+    const maxIndex = same.length ? Number(same[same.length - 1].index) : -1;
+    const index = hit ? Number(hit.index) : same.length ? maxIndex + (segment.ordinal - same.length + 1) : segment.ordinal;
+    const key = `${segment.kind}:${index}`;
+    if (full.has(key)) continue;
+    const prev = acc.get(key);
+    if (prev) prev.text = mergeStreamText(prev.text, segment.text);
+    else acc.set(key, { kind: segment.kind, index, text: segment.text });
   }
   const out = [];
   const keys = new Set([...acc.keys(), ...full.keys()]);

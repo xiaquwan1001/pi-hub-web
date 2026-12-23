@@ -129,9 +129,82 @@ export async function loadOlderHistory() {
   }
 }
 
+/**
+ * 历史已落下的消息 / live 追加项的身份签名（去重兜底用）：正文 + 思考 + 工具 id。
+ * 只在 live 项没有消息级 key/entryId（老服务端）时才拿来认领「这条历史里已经有了」。
+ */
+function itemContentSig(item) {
+  const blocks = Array.isArray(item?.blocks) ? item.blocks : [];
+  const text = blocks.filter((b) => b?.kind === "text").map((b) => String(b.text ?? "")).join("\n");
+  const thinking = blocks.filter((b) => b?.kind === "thinking").map((b) => String(b.text ?? "")).join("\n");
+  const toolIds = blocks.filter((b) => b?.kind === "toolCall").map((b) => b?.tool?.id ?? "").filter(Boolean).sort();
+  return `${item?.role ?? ""}\u0000${text.trim()}\u0000${thinking.trim()}\u0000${toolIds.join(",")}`;
+}
+
+/**
+ * live 项里挑出「历史已经覆盖」的冗余项（历史重拉幂等）：
+ * - 消息级 key 相同（`L<turn>:<msg>`）或 entryId 相同 ⇒ 历史那份是权威，live 副本丢弃；
+ * - live user 气泡还没补 entryId ⇒ 按文本出现次数对账（与回放 `user_message` 同口径）；
+ * - 老服务端缺三元组（无 key）的 live assistant 项 ⇒ 同内容签名（正文+思考+工具 id）认领；
+ * - 同一 key 的多个 live 项只留第一个。
+ * 否则重连 gap 重拉历史 / 跳检查点重画时，同一条已落盘的汇报会同时以「历史项 + live 项」出现两遍。
+ * @param {Array<any>} liveItems `state.items` 里的 live 项
+ * @param {Array<any>} historyItems 本次重画用的历史项
+ * @returns {Array<any>}
+ */
+export function dropLiveCoveredByHistory(liveItems, historyItems) {
+  const historyKeys = new Set();
+  const historyEntryIds = new Set();
+  const historyUserTexts = new Map();
+  const historySigs = new Map();
+  for (const it of historyItems ?? []) {
+    if (!it) continue;
+    if (it.key) historyKeys.add(it.key);
+    if (it.entryId) historyEntryIds.add(it.entryId);
+    if (it.role === "user") {
+      const text = String(it.text ?? "").trim();
+      historyUserTexts.set(text, (historyUserTexts.get(text) ?? 0) + 1);
+    }
+    if (it.role === "assistant") {
+      const sig = itemContentSig(it);
+      if (sig !== "assistant\u0000\u0000\u0000") historySigs.set(sig, (historySigs.get(sig) ?? 0) + 1);
+    }
+  }
+  const kept = [];
+  const seenLiveKeys = new Set();
+  for (const it of liveItems ?? []) {
+    if (!it) continue;
+    if (it.key) {
+      if (historyKeys.has(it.key) || seenLiveKeys.has(it.key)) continue;
+    }
+    if (it.entryId && historyEntryIds.has(it.entryId)) continue;
+    if (it.role === "user" && !it.entryId) {
+      const text = String(it.text ?? "").trim();
+      const left = historyUserTexts.get(text) ?? 0;
+      if (left > 0) {
+        historyUserTexts.set(text, left - 1);
+        continue;
+      }
+    }
+    if (!it.key && it.role === "assistant") {
+      const sig = itemContentSig(it);
+      const left = historySigs.get(sig) ?? 0;
+      if (left > 0) {
+        historySigs.set(sig, left - 1);
+        continue;
+      }
+    }
+    if (it.key) seenLiveKeys.add(it.key);
+    kept.push(it);
+  }
+  return kept;
+}
+
 /** 重画历史但保留流式/live 追加项（用户上翻时可能在生成），并可用 keepScroll 保住阅读位置；`keepLive=false`：回滚刷新时连 live 旧项一并丢弃。 */
 export function renderHistoryPreservingLive({ keepScroll = false, keepLive = true } = {}) {
-  state.items = historyToItems(state.historyRaw).concat(keepLive ? state.items.filter((it) => it.live) : []);
+  const historyItems = historyToItems(state.historyRaw);
+  const liveItems = keepLive ? state.items.filter((it) => it.live) : [];
+  state.items = historyItems.concat(dropLiveCoveredByHistory(liveItems, historyItems));
   renderMessages({ keepScroll });
 }
 

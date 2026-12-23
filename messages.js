@@ -11,6 +11,7 @@ import {
   turnModelLabel,
   turnUsageText,
   planReplayText,
+  blockIndexFromEvent,
 } from "./model.js";
 import { generatingLabel } from "./model-view.js";
 import { AUTO_READ_STORE_KEY, shouldAutoRead } from "./model-speech.js";
@@ -114,7 +115,9 @@ function upsertTextBlock(item, kind, blockIndex, text, { append = false } = {}) 
 /** 思考/正文类事件 → 条目 + 块的一次写入；`append=true` 是流式增量，否则整段覆盖。 */
 export function textEvent(ev, kind, value, append = false) {
   const item = ensureAssistant(ev);
-  upsertTextBlock(item, kind, ev.blockIndex, value ?? "", { append });
+  // 块身份与重放合并共用同一判据（blockIndex 优先、旧帧 index 兜底，缺字段才归位同 kind 末块）。
+  const index = blockIndexFromEvent(ev, item.blocks, kind);
+  upsertTextBlock(item, kind, index, value ?? "", { append });
   return item;
 }
 
