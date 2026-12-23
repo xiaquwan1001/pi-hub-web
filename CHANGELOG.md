@@ -1,5 +1,16 @@
 # 变更记录（pi-hub-web）
 
+## v0.78.0 — 2026-12-23（会话索引复制/子代理归属/绿点回归修复/附件预览侧栏；protocol 1.18.0）
+
+> 契约锁升级 `pi-hub-protocol@1.18.0`（additive，protocolVersion 仍 1）；`dist/` 已按干净 HEAD 重建。
+
+- **会话索引快捷复制**：顶栏 ⋯ 与会话行 ⋮ 均新增「复制会话索引信息」（resume 命令、实际 jsonl 路径、消息数、年龄、标题/cwd/model）；年龄优先文件 mtime（缺回落 lastActivity），对齐 pi TUI 列表口径。
+- **同轮恢复终止提示**：同轮中途 error 后又被接上时，终止提示收进过程组，不单独占行；历史/实时空正文 error 仍显示原文。
+- **继承子代理归属门**：`GET /v1/subagents` 消费 `steerable`/`ownerSessionId`，交接前旧会话 run 禁用 steer 并提示；`409 not_steerable` 本地化。
+- **绿点回归修复**：`patchRowLive` 仅忙态/收口时接受 live 帧 `updatedAt`，`markRead` 加时钟钳制；已读会话移开焦点后不再被只读 RPC/lease 刷新复亮。
+- **附件预览侧栏**：支持复制路径/内容、Ctrl+A、保存到本地，切会话自动收起。
+- **测试/门**：`web-model` / `web-ui` / `web-live-status` / `web-recent-activity` / `web-subagent` / `web-attachments-cross`、`build --check`、`check-i18n --web --strict-zero`、`cross-platform spec`、server `gate.sh --fast` 全绿。
+
 ## v0.77.0 — 2026-12-23（最近活跃排序仅按绿色正式汇报提升 + 刷新索引对账；设置页插件管理与模型网关分类）
 
 > 契约锁升级 `pi-hub-protocol@1.17.0`（additive，protocolVersion 仍 1）；`dist/` 已按干净 HEAD 重建。
