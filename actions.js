@@ -7,6 +7,7 @@ import { autosize, dropDraftAttachments, hideSlash, saveDraft, setStreamingUi, s
 import { clearAgentBadge, reclaimSessionSlot, refreshLiveSettings } from "./panels.js";
 import { draftCwdOfKey, draftKeyOf, draftStorageKey } from "./compose.js";
 import { historyPageQuery, oldestEntryId, sessionTitle } from "./model.js";
+import { sessionResumeInfoText } from "./model-format.js";
 import { planLiveEntryIds } from "./rewind-pending.js";
 import { historyTsFloor, workspaceHeader } from "./model-view.js";
 import { drawProgress, progressInvalidate, renderHistoryMore, renderHistoryPreservingLive, renderUsagePie, saveHistoryCache } from "./timeline.js";
@@ -675,6 +676,43 @@ export function togglePinSession(id = state.sessionId) {
 }
 
 /** 会话动作：新建表单提交、顶栏直达条、会话行 ⋮ 菜单项、删除会话（由 app.js#wire 调用）。 */
+/**
+ * 复制当前会话的索引信息（顶栏 ⋯）：原版 TUI 的 resume 命令 + resume 面板行信息。
+ * 现拉 `/state`（非 live 会话也带 sessionFile）与 `/stats`（消息数），失败退回页面已有快照。
+ */
+export async function copySessionInfo(id = state.sessionId) {
+  if (!id) {
+    toast(t("actions.copySessionInfoFailed"));
+    return;
+  }
+  const [stateData, statsData] = await Promise.all([
+    api(endpointPath("session-state", { id })).catch(() => null),
+    api(endpointPath("session-stats", { id })).catch(() => null),
+  ]);
+  const same = state.sessionId === id;
+  const snap = stateData?.state ?? (same ? state.session : null) ?? null;
+  const row = state.sessions.find((r) => r?.id === id) ?? null;
+  const title = [row?.name, row?.preview, snap?.name, snap?.firstUserText]
+    .find((v) => typeof v === "string" && v.trim()) ?? "";
+  const messages = statsData?.stats?.totalMessages
+    ?? (same && state.stats?.totalMessages !== undefined ? state.stats.totalMessages : same ? state.historyTotal : undefined);
+  const text = sessionResumeInfoText({
+    id,
+    title,
+    cwd: snap?.cwd ?? row?.cwd ?? "",
+    file: snap?.sessionFile ?? "",
+    messages,
+    model: snap?.model ?? row?.model ?? "",
+    updatedAt: snap?.lastActivity ?? row?.updatedAt ?? "",
+  });
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(t("actions.copySessionInfoDone"));
+  } catch {
+    toast(t("actions.copySessionInfoFailed"));
+  }
+}
+
 export function bindSessionActions() {
   bindNewSessionDismiss();
   $("new-session").addEventListener("submit", async (event) => {
@@ -747,6 +785,11 @@ export function bindSessionActions() {
   $("btn-export").addEventListener("click", async () => {
     closeAnchoredMenu();
     await shareSession();
+  });
+  // 顶栏 ⋯「复制会话索引信息」：原版 TUI 的 resume 命令 + resume 面板行信息（标题/路径/消息数/年龄）。
+  $("btn-copy-session-info").addEventListener("click", async () => {
+    closeAnchoredMenu();
+    await copySessionInfo();
   });
   $("btn-delete-session").addEventListener("click", async () => {
     closeAnchoredMenu();

@@ -32,6 +32,8 @@ export function orderBlocks(blocks) {
  * - 组 key 只由「哪一轮 + 轮内第几段」决定（安卓 `processGroupKey` 的 JS 字符串版）：
  *   组内新增/更早的块进来时 key **不变**，DOM 才复用、展开态与用户点击态不丢。
  * 一轮里可以有多个组：中间夹了正文就按段落再开一组（与安卓一致，不做视觉合并）。
+ * - 合成 `{ kind: "notice" }` 块（本轮随后被恢复的终止/错误提示，见 `isRecoveredTermination`）
+ *   并入当前过程段：它不占独立行、不另起组，计数也不把它算作思考/工具。
  * 入参 = 本轮所有 assistant 项的 `orderBlocks(blocks)` 拼接（块序由数据决定，这里不再排一次）；
  * `ownerOf` 把块映射回它属于哪个渲染项（DOM 落点要用，纯分组逻辑不关心）。
  * @param {Array<any>} ordered 本轮按时间序的块
@@ -44,7 +46,7 @@ export function groupProcessBlocks(ordered, { turnKey = "", ownerOf = null } = {
   let ordinal = 0;
   for (const block of ordered ?? []) {
     const item = ownerOf ? (ownerOf(block) ?? null) : null;
-    if (block && (block.kind === "thinking" || block.kind === "toolCall")) {
+    if (block && (block.kind === "thinking" || block.kind === "toolCall" || block.kind === "notice")) {
       if (!open) {
         open = { kind: "process", key: `grp:${turnKey}:${ordinal}`, blocks: [], items: [] };
         ordinal += 1;
@@ -353,6 +355,29 @@ export function terminationNotice(item) {
     return { kind: "error", text: detail ? t("termination.error", { message: detail }) : t("termination.errorNoMessage") };
   }
   return null;
+}
+
+/**
+ * 本轮随后被恢复的终态提示（用户 2026-12-23）：空正文 `error/aborted` 消息在**同一轮**后面还有
+ * assistant 项（重试/续写已接上）⇒ 它只是中途断流警告，不该一直独占一行造成「整轮失败」的误判。
+ * 判据只看同一轮（遇到下一条 `user` 即止）后面是否还有 assistant 项；轮末终态（没有被接上）
+ * 仍保持独立终止条（`terminationNotice` 可读）。坏入参/越界返回 false，不抛。
+ * @param {Array<any>} items 渲染项数组（通常传本轮切片）
+ * @param {any} item 候选 assistant 项
+ * @returns {boolean}
+ */
+export function isRecoveredTermination(items, item) {
+  if (!item || item.role !== "assistant" || !terminationNotice(item)) return false;
+  const list = Array.isArray(items) ? items : [];
+  const index = list.indexOf(item);
+  if (index < 0) return false;
+  for (let i = index + 1; i < list.length; i += 1) {
+    const next = list[i];
+    if (!next) continue;
+    if (next.role === "user") return false;
+    if (next.role === "assistant") return true;
+  }
+  return false;
 }
 
 /** `custom_message` 形状的 history 消息 → 正文（兼容 text / content 字符串 / content 块数组）。

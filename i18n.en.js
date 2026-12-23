@@ -354,6 +354,8 @@ export const EN = {
   "state.queueNotMovable": "This queued message cannot be reordered",
   "state.queueMoveFailed": "Failed to reorder the queue: {message}",
   // ---------- actions ----------
+  "actions.copySessionInfoDone": "Session index info copied",
+  "actions.copySessionInfoFailed": "Failed to copy session index info (browser blocked it or no active session)",
   "actions.noSession": "No session",
   "actions.forkNoUserMessage": "No user message before this reply; cannot fork",
   "actions.forkHistoryIncomplete": "History is not fully loaded; cannot locate the fork point (scroll up to the start of the conversation first)",
@@ -673,6 +675,7 @@ export const EN = {
   "topbar.agentSlot": "Subagents in this session (click for the list)",
   "topbar.disconnected": "Not connected",
   "menu.renameSession": "Rename session",
+  "menu.copySessionInfo": "Copy session index info",
   "menu.exportShare": "Export / share HTML",
   "menu.deleteSession": "Delete session",
   "menu.logout": "Log out",

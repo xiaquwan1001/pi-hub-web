@@ -9,6 +9,7 @@
 "use strict";
 
 import { groupProcessBlocks, orderBlocks, processGroupHeaderLabel } from "./model.js";
+import { isRecoveredTermination } from "./model-blocks.js";
 // process-group-fold-r1 P0：组自动开合判据的纯函数（本轮还在跑，而不是每条 message 的 streaming）。
 import { turnGroupAuto } from "./model-view.js";
 // web-fix-r2 P7b：折叠态记忆优先于 auto（显式「收起全部过程」仍最高），键 = group.dataset.key。
@@ -165,10 +166,27 @@ export function placeTurnProcess(item, hooks) {
   const placed = turn.items.filter((it) => it?.refs?.blocks);
   const ownerOf = new Map();
   const flat = [];
+  // 恢复过的终止条（同轮后面还有 assistant）不再单独占一行：合成一个 notice 块并入本轮过程段，
+  // DOM 复用 item.refs.term（见 blockEl/messages.js#patchBlock），轮末终态照旧独立显示。
+  const recovered = new Set();
+  for (const it of placed) {
+    if (it?.role === "assistant" && it.refs?.term && isRecoveredTermination(turn.items, it)) recovered.add(it);
+  }
+  // 之前被收进过程组、现在又不是恢复态的终态条：先搬回自己的消息壳（避免下面清理组体时误删）
+  for (const it of placed) {
+    const term = it?.refs?.term;
+    if (!term || recovered.has(it)) continue;
+    if (it.el && term.parentElement !== it.el) it.el.insertBefore(term, it.refs.meta ?? null);
+  }
   for (const it of placed) {
     for (const block of orderBlocks(it.blocks)) {
       ownerOf.set(block, it);
       flat.push(block);
+    }
+    if (recovered.has(it)) {
+      const noticeBlock = { kind: "notice", key: `notice:${it.key ?? it.entryId ?? ""}`, owner: it };
+      ownerOf.set(noticeBlock, it);
+      flat.push(noticeBlock);
     }
   }
   // 组元素仍按 key 记在宿主 item 的 `refs.processGroups` 上（同轮可能换宿主 ⇒ 先按轮合并再回写）
@@ -189,6 +207,7 @@ export function placeTurnProcess(item, hooks) {
     keep(host, el);
   };
   const blockEl = (block) => {
+    if (block.kind === "notice") return block.owner?.refs?.term ?? null;
     if (!block.el) {
       const made = createBlockEl(block);
       block.el = made.el;
@@ -233,6 +252,10 @@ export function placeTurnProcess(item, hooks) {
     }
     group.el.dataset.key = entry.key;
     place(host.refs.blocks, group.el);
+    let lastProcessIndex = -1;
+    for (let i = 0; i < entry.blocks.length; i += 1) {
+      if (entry.blocks[i]?.kind !== "notice") lastProcessIndex = i;
+    }
     for (let i = 0; i < entry.blocks.length; i += 1) {
       const block = entry.blocks[i];
       const wasLatest = block.processLatest === true;
@@ -240,9 +263,11 @@ export function placeTurnProcess(item, hooks) {
       // patchBlock 读这个标记决定 auto 开合；最新身份变化时（新块追加）要重画旧末块，
       // 否则上一块会停在被闩锁展开的状态（跨 item 的块本帧不会走自己的 patchItem）。
       block.processLatest = i === entry.blocks.length - 1;
+      if (block.kind === "notice") block.processLatest = false;
+      else if (i === lastProcessIndex) block.processLatest = true;
       place(group.refs.body, blockEl(block));
       const owner = entry.items[i] ?? item;
-      if (owner === item || wasLatest !== block.processLatest) patchBlock(owner, block);
+      if (owner === item || wasLatest !== block.processLatest || block.kind === "notice") patchBlock(owner, block);
     }
     const state = { entry, streaming, latest: entry.key === latestKey, foldedAll, runCollapsed, foldKeyPrefix: hooks?.foldKeyPrefix ?? "", setDetailsOpen, refs: group.refs };
     groupState.set(group.el, state);

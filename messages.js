@@ -419,8 +419,24 @@ export function flushPatch(item) {
   syncTurnActions();
 }
 
-/** 渲染一个块（思考 / 正文 / 工具卡）。只填空，不决定位置 —— 位置由 `patchItem` 按块序摆。 */
+/** R5：意外终止/错误收尾条（textContent 纯文本，禁止 innerHTML —— errorMessage 是上游原文，XSS 阴控）。 */
+function patchTermination(item) {
+  const term = item?.refs?.term;
+  if (!term) return;
+  const notice = terminationNotice(item);
+  term.hidden = !notice;
+  term.textContent = notice ? notice.text : "";
+  term.dataset.kind = notice ? notice.kind : "";
+  term.classList.toggle("is-error", Boolean(notice) && notice.kind !== "aborted");
+  term.classList.toggle("is-aborted", Boolean(notice) && notice.kind === "aborted");
+}
+
+/** 渲染一个块（思考 / 正文 / 工具卡 / 恢复态 notice）。只填空，不决定位置 —— 位置由 `patchItem` 按块序摆。 */
 function patchBlock(item, block) {
+  if (block.kind === "notice") {
+    patchTermination(item);
+    return;
+  }
   if (block.kind === "thinking") {
     // 思考块归属的 message entryId（跨 message 过程组搬运后仍指向原属消息；缺则空串不伪造）
     block.refs.thinking.dataset.rewindOwner = item?.entryId ?? "";
@@ -554,15 +570,7 @@ export function patchItem(item) {
   // 分组是**轮级**的（process-group.js#placeTurnProcess）：一轮所有思考/工具块进同一个组，正文与 usage 行在组外。
   placeTurnProcess(item, { createBlockEl, patchBlock, setDetailsOpen, foldedAll: foldedAllNow(), foldKeyPrefix: renderOverride?.foldKeyPrefix ?? "", items: renderOverride?.items ?? state.items, turnRunning: renderOverride ? Boolean(renderOverride.running) : Boolean(state.streaming) });
   // R5：意外终止/错误收尾条（textContent 纯文本，禁止 innerHTML —— errorMessage 是上游原文，XSS 阴控）。
-  const notice = terminationNotice(item);
-  const term = refs.term;
-  if (term) {
-    term.hidden = !notice;
-    term.textContent = notice ? notice.text : "";
-    term.dataset.kind = notice ? notice.kind : "";
-    term.classList.toggle("is-error", Boolean(notice) && notice.kind !== "aborted");
-    term.classList.toggle("is-aborted", Boolean(notice) && notice.kind === "aborted");
-  }
+  patchTermination(item);
   // 每轮一行（R4 用户口径）：`模型（仅变化时） · 耗时 · 缓存命中 · 本轮上下文 216.2k/1M · 速率 · 费用`。
   // meta 行不含 stopReason（`toolUse` 那种值只是个流式阶段的内部标记）；R5 终止/错误另走 `.msg-termination`。
   // 字段顺序与四舍五入都由 model.js#turnUsageText 定，这里只决定「模型名要不要出现」。

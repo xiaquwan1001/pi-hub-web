@@ -353,6 +353,8 @@ export const ZH_CN = {
   "state.queueNotMovable": "这条排队消息不可调整",
   "state.queueMoveFailed": "调整排队顺序失败：{message}",
   // ---------- actions（会话动作：分叉 / 回滚 / 导出 / 分享 / 新建 / 删除 / 改名 / 压缩 / 固定） ----------
+  "actions.copySessionInfoDone": "已复制会话索引信息",
+  "actions.copySessionInfoFailed": "复制会话索引信息失败（浏览器不允许或无当前会话）",
   "actions.noSession": "没有会话",
   "actions.forkNoUserMessage": "这条回答之前没有用户消息，无法分叉",
   "actions.forkHistoryIncomplete": "历史未完整加载，无法定位分叉点（请先向上翻到对话开头）",
@@ -672,6 +674,7 @@ export const ZH_CN = {
   "topbar.agentSlot": "本会话的子代理（点开看清单）",
   "topbar.disconnected": "未连接",
   "menu.renameSession": "重命名会话",
+  "menu.copySessionInfo": "复制会话索引信息",
   "menu.exportShare": "导出 / 分享 HTML",
   "menu.deleteSession": "删除会话",
   "menu.logout": "退出登录",
