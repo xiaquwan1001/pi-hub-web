@@ -56,6 +56,7 @@ import {
   nextSearchBackfill,
   recordSearchBackfillPage,
   searchRowMatches,
+  searchablePreview,
   SEARCH_BACKFILL_DEBOUNCE_MS,
   SEARCH_BACKFILL_MAX_PAGES,
   SEARCH_BACKFILL_MAX_ROWS,
@@ -67,6 +68,7 @@ export {
   nextSearchBackfill,
   recordSearchBackfillPage,
   searchRowMatches,
+  searchablePreview,
   SEARCH_BACKFILL_DEBOUNCE_MS,
   SEARCH_BACKFILL_MAX_PAGES,
   SEARCH_BACKFILL_MAX_ROWS,
@@ -397,7 +399,8 @@ export function renderDrawer() {
   list.textContent = "";
   const needle = state.search.trim().toLowerCase();
   // 命中判据只有一份（`searchRowMatches`）：补拉页的「新增命中」计数必须与这里同口径。
-  const filtered = needle ? state.sessions.filter((s) => searchRowMatches(s, needle)) : state.sessions;
+  // 非搜索态也把已移动/已删除工作区的旧会话行滤掉（服务端带 cwdExists=false）；旧服务端缺字段 = 不滤。
+  const filtered = needle ? state.sessions.filter((s) => searchRowMatches(s, needle)) : state.sessions.filter((s) => s?.cwdExists !== false);
 
   let groupIndex = 0;
   // home 从 cwd 里认（对齐安卓 guessHome）：网页拿不到服务端 home，认不出来就按原路径画

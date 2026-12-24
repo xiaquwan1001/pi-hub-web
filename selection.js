@@ -74,7 +74,9 @@ export function cancelSessionSelection() {
  */
 export function selectAllSessions() {
   const needle = String(state.search ?? "").trim().toLowerCase();
-  const rows = needle ? state.sessions.filter((row) => searchRowMatches(row, needle)) : state.sessions;
+  const rows = needle
+    ? state.sessions.filter((row) => searchRowMatches(row, needle))
+    : state.sessions.filter((row) => row?.cwdExists !== false);
   const ids = sessionIdsInGroup(rows, state.sessionSelectionCwd);
   if (!ids.length) {
     toast(t("selection.groupEmpty"));

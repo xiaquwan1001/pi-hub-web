@@ -3,6 +3,7 @@
 // 口径：连续两页对本次 query 零新增命中即停；「最多 5 页 / 400 条」任一先到即停；停了就不再自动补。
 
 import { lastSessionCursor } from "./model.js";
+import { t } from "./i18n.js";
 
 // ---------- 抽屉搜索：命中判据 + 有界补拉（dispatch-r2 lane W1） ----------
 //
@@ -27,17 +28,56 @@ export const SEARCH_BACKFILL_MAX_ROWS = 400;
 /** 连续几页零新增命中就停（2 = 只容忍一页「擦肩而过」）。 */
 export const SEARCH_BACKFILL_ZERO_STREAK_STOP = 2;
 
+const ATTACHMENT_PATH_PREFIX = t("attachment.tag");
+const ATTACHMENT_THUMB_PREFIX = "📎";
+
 /**
- * 一行的搜索命中判据（**唯一**一份）：名称 / 预览 / cwd 的大小写不敏感子串匹配。
+ * 搜索用的摘要文本：剥掉尾部 hub 附件尾注行（`[附件] <path>` / `📎 <name>` 及其前空行）。
+ * 与三天端同口径（server `attachments.mjs#stripAttachmentTail` / android `SessionOrder.kt#searchablePreview`）：
+ * 尾注路径落在 `UPLOAD_DIR`（如 `~/.cache/pi-hub/uploads/...`），是 hub 元数据不是用户聊过的内容；
+ * 不剥的话搜 `pi-hub` 会把毫不相干的会话（只是带了附件）全匹配出来。展示用 `preview` 不动。
+ * @param {unknown} preview
+ * @returns {string}
+ */
+export function searchablePreview(preview) {
+  if (typeof preview !== "string" || !preview) return "";
+  const lines = preview.split("\n");
+  let end = lines.length;
+  let stripped = false;
+  while (end > 0) {
+    const line = lines[end - 1].trim();
+    const isAttachment =
+      line === ATTACHMENT_PATH_PREFIX ||
+      line.startsWith(`${ATTACHMENT_PATH_PREFIX} `) ||
+      line === ATTACHMENT_THUMB_PREFIX ||
+      line.startsWith(`${ATTACHMENT_THUMB_PREFIX} `);
+    if (isAttachment) {
+      end -= 1;
+      stripped = true;
+      continue;
+    }
+    if (stripped && line === "") {
+      end -= 1;
+      continue;
+    }
+    break;
+  }
+  return lines.slice(0, end).join("\n");
+}
+
+/**
+ * 一行的搜索命中判据（**唯一**一份）：名称 / 预览（去附件尾注）/ cwd 的大小写不敏感子串匹配。
  * `renderDrawer` 的过滤与补拉页的「新增命中」计数都走它，否则两边口径一漂，
  * 就会出现「补拉说命中了、列表却不显示」（或反过来无限补拉）。
+ * `cwdExists === false`（已移动/已删除的旧工作区会话）不当作搜索命中；旧服务端缺字段 = 仍按原口径。
  * @param {any} row `/v1/sessions` 行
  * @param {string} needle 搜索词（首尾空白忽略）
  */
 export function searchRowMatches(row, needle) {
   const n = String(needle ?? "").trim().toLowerCase();
   if (!n) return false;
-  return [row?.name, row?.preview, row?.cwd].filter(Boolean).some((v) => String(v).toLowerCase().includes(n));
+  if (row?.cwdExists === false) return false;
+  return [row?.name, searchablePreview(row?.preview), row?.cwd].filter(Boolean).some((v) => String(v).toLowerCase().includes(n));
 }
 
 /**

@@ -96,6 +96,7 @@ export function workspaceHitGroups(workspaces, needle, existingPaths = []) {
   const seen = new Set((Array.isArray(existingPaths) ? existingPaths : []).map((p) => normalizeWorkspacePath(p)));
   const out = [];
   for (const w of Array.isArray(workspaces) ? workspaces : []) {
+    if (w?.exists === false) continue; // 已移动/已删除的旧工作区不当作搜索命中（旧服务端缺字段 = 不滤）
     const path = normalizeWorkspacePath(w?.path);
     if (!path || seen.has(path)) continue;
     const name = String(w?.name ?? "").toLowerCase();
@@ -258,7 +259,7 @@ export function workspaceOnlyGroups(workspaces, existingPaths = []) {
   const seen = new Set((Array.isArray(existingPaths) ? existingPaths : []).map((p) => normalizeWorkspacePath(p)));
   const out = [];
   for (const w of sortWorkspacesByLastUsed(workspaces)) {
-    if (w?.inactive === true) continue;
+    if (w?.inactive === true || w?.exists === false) continue;
     const path = normalizeWorkspacePath(w?.path);
     if (!path || seen.has(path)) continue;
     seen.add(path);
@@ -534,7 +535,7 @@ export function mergeWorkspaces(server = [], local = [], activeCwd = "") {
 export function mergeWorkspaceList(serverRows, localPaths = [], hiddenPaths = [], activeCwd = "") {
   const hidden = new Set(parsePathList(hiddenPaths));
   const server = (Array.isArray(serverRows) ? serverRows : []).filter(
-    (row) => row && typeof row.path === "string" && !hidden.has(normalizeWorkspacePath(row.path)),
+    (row) => row && typeof row.path === "string" && row.exists !== false && !hidden.has(normalizeWorkspacePath(row.path)),
   );
   const merged = mergeWorkspaces(server, parsePathList(localPaths).map((path) => ({ path })), activeCwd).rows;
   const serverByPath = new Map(server.map((row) => [normalizeWorkspacePath(row.path), row]));
@@ -551,7 +552,7 @@ export function inactiveWorkspaceGroups(workspaces, existingPaths = []) {
   const seen = new Set((Array.isArray(existingPaths) ? existingPaths : []).map((p) => normalizeWorkspacePath(p)));
   const out = [];
   for (const w of Array.isArray(workspaces) ? workspaces : []) {
-    if (w?.inactive !== true) continue;
+    if (w?.inactive !== true || w?.exists === false) continue;
     const path = normalizeWorkspacePath(w?.path);
     if (!path || seen.has(path)) continue;
     seen.add(path);
