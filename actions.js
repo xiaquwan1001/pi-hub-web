@@ -24,7 +24,7 @@ import { composerPanelItems } from "./model-composer-panel.js";
 import { SETTINGS_STORE_KEYS } from "./model-settings.js";
 import { mergeWorkspaceList, parsePathList, serializePathList } from "./workspaces.js";
 import { t } from "./i18n.js";
-
+import { copyText } from "./clipboard.js";
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
 let closeAnchoredMenu, sessionMenuTarget, setSidebarCollapsed, showDrawer, closeDrawer;
@@ -39,7 +39,6 @@ export function link(deps) {
   closeDrawer,
 } = deps);
 }
-
 /** B-11（U1=B）：输入区「＋」面板项表快照；web 本轮不补面板 UI，项表留作跨端契约（见 model-composer-panel.js）。 */
 export const COMPOSER_PANEL_ITEM_IDS = Object.freeze(composerPanelItems());
 
@@ -58,7 +57,6 @@ function userIndexFor(item) {
   }
   return index;
 }
-
 /**
  * 分叉锚点的 `item`：user 消息自带；assistant 项往前找最近一条 user（「从这一轮之后分叉」的语义不变）。
  * @param {any|null} item
@@ -73,7 +71,6 @@ function forkAnchorItemFor(item) {
   }
   return null;
 }
-
 /**
  * 分叉请求体：优先 `{entryId}`（会话内精确锚点）；没有 `entryId` 时**只在历史完整加载时**才发
  * `{userIndex}`，否则拒绝并说明——绝不发一个窗口内的假下标（服务端因此会落到错误的 user 消息上）。
@@ -707,12 +704,8 @@ export async function copySessionInfo(id = state.sessionId) {
     // live 的 snap.lastActivity 是进程活动时间，只在行缺失时回落（非 live 两者相同）。
     updatedAt: row?.updatedAt ?? snap?.lastActivity ?? "",
   });
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(t("actions.copySessionInfoDone"));
-  } catch {
-    toast(t("actions.copySessionInfoFailed"));
-  }
+  if (await copyText(text)) toast(t("actions.copySessionInfoDone"));
+  else toast(t("actions.copySessionInfoFailed"));
 }
 
 export function bindSessionActions() {

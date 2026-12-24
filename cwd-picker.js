@@ -6,18 +6,15 @@
 // 不把联想区打成报错（断言口径与安卓 mobile-r6 同源）。
 
 import { $, state } from "./state.js";
-import { api } from "./net.js";
-import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 import { cwdSuggestionLabel, mergeCwdSuggestions, normalizeWorkspacePath } from "./workspaces.js";
+import { dirChildren, ensureHome, joinDir, knownHome, listHostDir, parentDir, rememberHome, splitInput } from "./dir-browser.js";
 
 const KNOWN_LIMIT = 8;
 const SUGGEST_LIMIT = 40;
 const DEBOUNCE_MS = 120;
 const PICKER_WALK_UP_MAX = 8;
 
-let homeDir = null;
-let homeInflight = null;
 let sugSeq = 0;
 let sugTimer = null;
 let skipFocusSuggest = false;
@@ -30,48 +27,6 @@ let pickerHome = null;
 let pickerOnPick = null;
 /** 复用模式：打开前的焦点源（取消/Esc/选完还焦点，不在已隐藏的 modal 里丢焦）。 */
 let pickerOpener = null;
-
-function joinDir(dir, name) {
-  if (!dir) return name;
-  return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
-}
-
-function parentDir(dir) {
-  if (!dir || dir === "/") return "/";
-  const trimmed = dir.replace(/\/+$/, "");
-  const idx = trimmed.lastIndexOf("/");
-  if (idx <= 0) return "/";
-  return trimmed.slice(0, idx);
-}
-
-/**
- * 把输入框文本拆成「要列哪一级目录」+「当前正在补全的前缀」。
- * `/home/x/p` → dir=`/home/x/`, prefix=`p`；`/home/x/` → dir=`/home/x/`, prefix=``；
- * 相对路径 `p` → dir=home + "/", prefix=`p`。
- */
-function splitInput(raw, home) {
-  const value = String(raw ?? "");
-  if (!value) return { dir: "", prefix: "" };
-  if (value.endsWith("/")) return { dir: value, prefix: "" };
-  const idx = value.lastIndexOf("/");
-  if (idx < 0) return { dir: home ? (home.endsWith("/") ? home : `${home}/`) : "", prefix: value };
-  return { dir: idx === 0 ? "/" : value.slice(0, idx + 1), prefix: value.slice(idx + 1) };
-}
-
-async function ensureHome() {
-  if (homeDir) return homeDir;
-  if (homeInflight) return homeInflight;
-  homeInflight = api(`${endpointPath("workspace")}?path=${encodeURIComponent("/")}&list=1`)
-    .then((res) => {
-      homeDir = res?.home || res?.path || "/";
-      return homeDir;
-    })
-    .catch(() => "/")
-    .finally(() => {
-      homeInflight = null;
-    });
-  return homeInflight;
-}
 
 /** 归一化路径用于“自身候选”比较：去首尾空白与尾斜杠（保留根 `/`）。 */
 export function stripTrailingSlash(value) {
@@ -162,7 +117,7 @@ export async function loadCwdSuggestions() {
   let payload = null;
   if (dir) {
     try {
-      payload = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(dir)}&list=1`);
+      payload = await listHostDir(dir);
     } catch {
       payload = null;
     }
@@ -187,21 +142,15 @@ export async function loadCwdSuggestions() {
   // 2) 文件系统一级目录：与已有工作区按归一化路径去重归并（known 优先，保留「已有工作区」tag）。
   const dirItems = [];
   if (payload) {
-    const showHidden = prefix.startsWith(".");
     const resolvedDir = payload.path || dir;
     const dirHits = [];
-    for (const entry of Array.isArray(payload.entries) ? payload.entries : []) {
-      if (!entry?.isDir) continue;
-      const name = String(entry.name ?? "");
-      if (!name || name === "." || name === "..") continue;
-      if (name.startsWith(".") && !showHidden) continue;
-      if (prefix && !name.startsWith(prefix)) continue;
+    for (const item of dirChildren(payload.entries, { includeHidden: prefix.startsWith("."), prefix })) {
+      const name = item.name;
       const value = joinDir(resolvedDir, name);
       if (isSelfSuggestion(value, trimmed)) continue;
       const kind = knownSet.has(normalizeWorkspacePath(value)) ? "known" : "dir";
       dirHits.push({ kind, name, value, label: cwdSuggestionLabel(value, baseDir) || name });
     }
-    dirHits.sort((a, b) => a.name.localeCompare(b.name));
     dirItems.push(...dirHits.slice(0, SUGGEST_LIMIT));
   }
 
@@ -243,7 +192,7 @@ async function showPickerDir(dir) {
   const target = dir || "/";
   let payload = null;
   try {
-    payload = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(target)}&list=1`);
+    payload = await listHostDir(target);
   } catch (err) {
     if (seq !== listSeq) return false;
     setPickerError(t("cwdPicker.loadFailed", { message: err?.message ?? String(err) }));
@@ -256,16 +205,13 @@ async function showPickerDir(dir) {
   }
   if (payload.home) {
     pickerHome = payload.home;
-    if (!homeDir) homeDir = payload.home;
+    rememberHome(payload.home);
   }
   pickerCurrent = payload.path || target;
   $("cwd-picker-path").textContent = pickerCurrent;
   const list = $("cwd-picker-list");
   list.textContent = "";
-  const dirs = (Array.isArray(payload.entries) ? payload.entries : [])
-    .filter((entry) => entry?.isDir && entry.name && !String(entry.name).startsWith("."))
-    .map((entry) => ({ name: String(entry.name), isDir: true }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const dirs = dirChildren(payload.entries);
   if (!dirs.length) {
     const empty = document.createElement("div");
     empty.className = "cwd-picker-empty";
@@ -454,7 +400,7 @@ export function bindCwdPicker() {
     const up = $("cwd-picker-up");
     if (up) up.addEventListener("click", () => showPickerDir(parentDir(pickerCurrent)).catch(() => {}));
     const home = $("cwd-picker-home");
-    if (home) home.addEventListener("click", () => showPickerDir(pickerHome || homeDir || "/").catch(() => {}));
+    if (home) home.addEventListener("click", () => showPickerDir(pickerHome || knownHome() || "/").catch(() => {}));
     const cancel = $("cwd-picker-cancel");
     if (cancel) {
       cancel.addEventListener("click", () => {

@@ -188,9 +188,7 @@ export function link(deps) {
 }
 
 // ---------- markdown（渲染器在 web/markdown.js，node 可直接单测） ----------
-
 // ---------- 会话列表 ----------
-
 
 /** 固定会话/固定工作区回放（实现搬到 session-prefs.js；本文件保留同名导出入口）。 */
 export function loadPinnedPrefs() { return loadPinnedPrefsImpl(); }
@@ -800,4 +798,3 @@ export function syncSearchClear() {
   const view = drawerSearchState({ open: !($("drawer")?.hidden ?? true), query: search ? search.value : "" });
   if (btn) btn.hidden = !view.clearVisible;
 }
-

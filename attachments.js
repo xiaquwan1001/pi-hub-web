@@ -13,6 +13,7 @@ import { getLocale, t } from "./i18n.js";
 import { formatFileSize as formatFileSizeOf } from "./locale-format.js";
 // B-5：点击去向的唯一判据在模型层纯函数里（本文件是 DOM 渲染层，只按返回值分派）。
 import { attachmentTapAction, ATTACHMENT_TAP_ACTIONS } from "./model-attachments.js";
+import { copyText } from "./clipboard.js";
 
 /** 服务端回显里文档附件的尾注前缀（= 安卓 `ATTACHMENT_PATH_PREFIX`，线上协议标记不翻译）。 */
 const PATH_PREFIX = t("attachment.tag");
@@ -311,13 +312,7 @@ let previewPath = null;
 let previewText = null;
 
 async function copyWithFeedback(btn, text, { okKey, failKey, baseKey }) {
-  try {
-    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) throw new Error("no clipboard");
-    await navigator.clipboard.writeText(String(text ?? ""));
-    btn.textContent = t(okKey);
-  } catch {
-    btn.textContent = t(failKey);
-  }
+  btn.textContent = t((await copyText(text)) ? okKey : failKey);
   setTimeout(() => {
     btn.textContent = t(baseKey);
   }, 1600);

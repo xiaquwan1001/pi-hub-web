@@ -41,7 +41,6 @@ export const isWideScreen = () => window.matchMedia(WIDE_QUERY).matches;
  * 必须与 style.css 里的 `--sidebar-rail` 一致；主区靠 `left: var(--sidebar)` 自动跟着重排。
  */
 const SIDEBAR_RAIL = 56;
-
 export const STORE_KEYS = {
   session: "pihub.session",
   cwd: "pihub.cwd",
@@ -85,7 +84,6 @@ export const STORE_KEYS = {
 export const AUTHED_KEY = "pihub.authed";
 
 export const COMMAND_TTL_MS = 5 * 60 * 1000;
-
 export const IMAGE_MAX_EDGE = 1568;
 
 export const IMAGE_QUALITY = 0.82;
@@ -105,7 +103,6 @@ export const HISTORY_PAGE_SIZE = 60;
 
 // 上翻自动加载阈值（px）：单一真源在 model-view.js#AUTO_LOAD_TOP_PX（此处仅为兼容旧引用转出）。
 export const OLDER_SCROLL_THRESHOLD_PX = AUTO_LOAD_TOP_PX;
-
 export const HISTORY_CACHE_MAX = 300;
 
 export const HISTORY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;

@@ -28,21 +28,16 @@ import { copyText } from "./clipboard.js";
 
 /** 子会话历史一次拉多少条（子代理一轮对话通常远小于这个数）。 */
 const CHILD_HISTORY_LIMIT = 100;
-
 /** `alive` 为真时的轮询间隔（PLAN §2.4 冻结值 2 s；**不**为子会话开 SSE）。 */
 const CHILD_POLL_MS = 2000;
-
 /** 只读页自己的「算贴底」容差（px）：父会话那套 `isPinned` 算的是 `#messages`，不适用这里。 */
 const CHILD_BOTTOM_SLACK_PX = 32;
-
 /** 服务端能力位名：`GET /v1/subagents` 响应的 `caps[]` 含这位才说明 `POST /v1/subagents/:runId/steer` 已接线。 */
 export const SUBAGENT_STEER_CAPABILITY = "subagent-steer";
-
 /** 入口不可用时的 i18n 键（能力位未置位 / 旧服务端缺 `caps`；与 index.html 的静态默认一致）。 */
 const STEER_DISABLED_KEY = "subagent.steer.disabled";
 /** 可用时输入框的占位键（dispatch-r6 PLAN §2.3 冻结文案）。 */
 const STEER_PLACEHOLDER_KEY = "subagent.steer.placeholder";
-
 /** 子代理页底文字前缀：折叠记忆键 = 前缀 + 块/组自己的键（`child:<childSessionId>:`，与父会话隔开）。 */
 export function childFoldPrefix(childSessionId) {
   const id = typeof childSessionId === "string" ? childSessionId : "";
@@ -98,10 +93,8 @@ export function subagentCopyAllText(items) {
  * `caps` = 打开这一层时 `/v1/subagents` 响应里的能力位（缺字段 ⇒ 空数组 = 老服务端形状）。
  */
 let view = null;
-
 /** 唯一在跑的轮询定时器（任何时刻最多 1 个：换行/关层都必须先清）。 */
 let pollTimer = 0;
-
 /** 世代号：每次「换正文」「关层」都 +1。晚到的旧响应按 `token.gen` 丢弃，绝不会画进新行。 */
 let generation = 0;
 
@@ -286,7 +279,6 @@ function headerTitle(header) {
     state: header.state,
   });
 }
-
 /** 页头（标题 / meta / 失败原因）。失败原因只在 failed 时出现（model.js 已把其它状态滤成空串）。 */
 function renderHeader(header) {
   const title = $("subagent-view-title");
@@ -361,7 +353,6 @@ function renderList() {
     list.append(item);
   }
 }
-
 /** 「↓ 最新」回底键：不贴底才显示；层关着/没内容时隐藏。 */
 function syncJumpLatest(box = $("subagent-view-body")) {
   const btn = $("subagent-jump-latest");
@@ -370,7 +361,6 @@ function syncJumpLatest(box = $("subagent-view-body")) {
   if (btn.hidden !== !visible) btn.hidden = !visible;
   return visible;
 }
-
 /** 「↓ 最新」：滚回底并重新贴底跟随（只改子代理自己的容器，绝不碰 `#messages`）。 */
 function jumpChildToLatest() {
   const box = $("subagent-view-body");
@@ -378,7 +368,6 @@ function jumpChildToLatest() {
   box.scrollTop = box.scrollHeight;
   syncJumpLatest(box);
 }
-
 /** 正文：复用主聊天的渲染项 → DOM；贴底时跟着长，否则保持阅读位置不动。 */
 function renderBody(box, items, token) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight <= CHILD_BOTTOM_SLACK_PX;
@@ -411,7 +400,6 @@ function renderErrorBanner(err) {
       : t("subagent.child.loadFailed", { message: err?.message ?? t("subagent.child.unknownError") });
   banner.hidden = false;
 }
-
 /** 新一页/换行/关层时清掉错误横幅（旧错误不能飘到新内容上）。 */
 function clearErrorBanner() {
   const banner = $("subagent-error");
@@ -419,7 +407,6 @@ function clearErrorBanner() {
   banner.textContent = "";
   banner.hidden = true;
 }
-
 // ---------- 数据 / 轮询 ----------
 
 /** 清掉当前轮询（换行/关层的第一步：任何时刻最多一个定时器，不留双轮询）。 */
@@ -483,7 +470,6 @@ function innerOverlayOpen() {
   }
   return false;
 }
-
 /** Esc 关层（只在层开着时登记，关掉就摘掉监听）。 */
 function onKeydown(event) {
   if (event.key !== "Escape" || !view) return;
@@ -624,7 +610,6 @@ function bindSteer() {
     });
   }
 }
-
 /** 页头只读键（复制全文 + ↓ 最新）+ 正文容器共用交互绑定（与主会话同一条 `bindMessageInteractions`，
  * 折叠记忆键前缀 `child:<id>:`）；幂等用元素自己的 `data-ro-bound` 标记（同 `bindSteer` 的理由）。 */
 function bindChildInteractions() {

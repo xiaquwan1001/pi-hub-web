@@ -155,6 +155,10 @@ export function firstRunGuide(reach) {
 // 内置命令（source:"builtin"）与插件命令（source:"extension"）都由服务端
 // `/v1/sessions/:id/command` 执行，**不是**发给模型的普通消息；prompt 模板 / skill / 未知 `/xxx`
 // 仍返回 null（照旧走 `/prompt`，不误拦）。
+// **canonical 规则源**：android `pi-hub-android/.../NativeSlash.kt` 镜像本节的
+// `slashCommandName` / `slashNameMatches` / `parseNativeSlash` / `nativeSlashRoute` /
+// `slashCandidates` / `slashArgumentCandidates` / `slashCompletionAt`（同一输入同一结果，共享夹具
+// `.pi/plans/cross-platform/fixtures/intents/slash.json`）。改这里必须同步原生端。
 
 function slashCommandName(cmd) {
   return String(cmd?.name ?? "").replace(/^\/+/, "").toLowerCase();
@@ -191,12 +195,13 @@ export function nativeSlashRoute(text, commands = []) {
   return { kind: parsed.cmd.supported === false ? "unsupported" : "command", parsed };
 }
 
-/** 输入框候选过滤：只列可执行的命令（unsupported 的 builtin 不占候选位）。 */
+/** 输入框候选过滤：只列可执行的命令（unsupported 的 builtin 不占候选位）；子串匹配、缺 supported 视为可用。 */
 export function slashCandidates(commands = [], needle = "", limit = 8) {
   const q = String(needle ?? "").toLowerCase();
   return (commands ?? [])
-    .filter((c) => c && c.supported !== false)
-    .filter((c) => String(c.name ?? "").replace(/^\//, "").toLowerCase().includes(q))
+    .filter((c) => c && typeof c === "object")
+    .filter((c) => c.supported !== false)
+    .filter((c) => slashCommandName(c).includes(q))
     .slice(0, limit);
 }
 

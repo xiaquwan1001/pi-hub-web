@@ -5,11 +5,10 @@
 // 与 `cwd-picker.js` 的单目录回填输入框语义完全分开（不改它的行为/断言）：这里只维护自己的多选集合。
 // 目录是否存在/是否为目录由提交方逐条查 `/v1/workspace?path=`（本模块只负责浏览与暂存）。
 import { $ } from "./state.js";
-import { api } from "./net.js";
-import { endpointPath } from "./protocol-path.js";
 import { applyI18nDom, onLocaleChange, t } from "./i18n.js";
 import { displayPathLabel } from "./model-view.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
+import { dirChildren, ensureHome, joinDir, knownHome, listHostDir, parentDir, rememberHome } from "./dir-browser.js";
 
 const PICKER_ROOT_ID = "group-dir-picker";
 const BROWSER_ID = "group-dir-browser";
@@ -22,7 +21,6 @@ const ERROR_ID = "group-dir-error";
 let built = false;
 let bound = false;
 let expanded = false;
-let homeDir = "";
 let currentDir = "";
 let entries = [];
 let loadedDir = "";
@@ -33,26 +31,6 @@ let loadError = "";
 /** 已选目录（归一去重、保选择顺序）：提交时由 group-dialog.js 读取。 */
 export function selectedGroupDirPaths() {
   return selected.slice();
-}
-
-function joinDir(dir, name) {
-  if (!dir) return name;
-  return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
-}
-
-function parentDir(dir) {
-  if (!dir || dir === "/") return "/";
-  const trimmed = dir.replace(/\/+$/, "");
-  const idx = trimmed.lastIndexOf("/");
-  if (idx <= 0) return "/";
-  return trimmed.slice(0, idx);
-}
-
-function childrenOf(dir) {
-  return (Array.isArray(entries) ? entries : [])
-    .filter((entry) => entry?.isDir && entry.name && !String(entry.name).startsWith("."))
-    .map((entry) => ({ name: String(entry.name), isDir: true }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** 把 DOM 骨架搭进 `#group-dir-picker`（index.html 只留空容器：静态 `<button>` 会撞 A12 入口棘轮）。 */
@@ -167,7 +145,7 @@ function renderList() {
   const list = $(LIST_ID);
   if (!list) return;
   list.textContent = "";
-  const dirs = childrenOf(currentDir);
+  const dirs = dirChildren(entries);
   if (!dirs.length) {
     const empty = document.createElement("div");
     empty.className = "cwd-picker-empty";
@@ -209,7 +187,7 @@ function renderList() {
 function renderPath() {
   const pathRow = $(PATH_ID);
   if (!pathRow) return;
-  const shown = currentDir ? displayPathLabel(currentDir, homeDir) : "";
+  const shown = currentDir ? displayPathLabel(currentDir, knownHome()) : "";
   pathRow.textContent = shown || currentDir;
   pathRow.title = currentDir;
 }
@@ -256,7 +234,7 @@ export async function loadGroupDir(dir) {
   renderError();
   let payload = null;
   try {
-    payload = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(target)}&list=1`);
+    payload = await listHostDir(target);
   } catch (err) {
     if (seq !== listSeq) return false;
     loadError = t("drawer.groupPickLoadFailed", { message: err?.message ?? String(err) });
@@ -269,25 +247,12 @@ export async function loadGroupDir(dir) {
     renderError();
     return false;
   }
-  if (payload.home) homeDir = String(payload.home);
+  if (payload.home) rememberHome(payload.home);
   currentDir = normalizeWorkspacePath(payload.path || target);
   loadedDir = currentDir;
   entries = Array.isArray(payload.entries) ? payload.entries : [];
   renderBrowser();
   return true;
-}
-
-async function ensureHome() {
-  if (homeDir) return homeDir;
-  let payload = null;
-  try {
-    payload = await api(`${endpointPath("workspace")}?path=${encodeURIComponent("/")}&list=1`);
-  } catch {
-    payload = null;
-  }
-  if (payload?.home) homeDir = String(payload.home);
-  if (payload?.path) homeDir = homeDir || String(payload.path);
-  return homeDir || "/";
 }
 
 function addSelected(path) {

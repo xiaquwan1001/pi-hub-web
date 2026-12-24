@@ -78,7 +78,6 @@ export {
   SEARCH_BACKFILL_ZERO_STREAK_STOP,
 } from "./drawer-search.js";
 
-
 /** 会话行的更新时间：24h 内走相对时间分档（`locale-format.js#relativeTimeSlot`），更早走日期时刻模板。 */
 export function formatTime(iso) {
   const ts = Date.parse(iso);
