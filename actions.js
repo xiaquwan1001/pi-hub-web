@@ -1,6 +1,9 @@
 // 会话动作：新建 / 分叉 / 回滚（同会话原地换叶）/ 导出 / 分享 / 改名 / 删除 / 压缩，以及由此产生的视图复位。
-
-import { $, HISTORY_PAGE_SIZE, isWideScreen, state, store, STORE_KEYS, unstore } from "./state.js";
+import { $, HISTORY_PAGE_SIZE, state, store, STORE_KEYS, unstore } from "./state.js";
+import { isWideScreen } from "./platform-viewport.js";
+import { canShareFiles, shareFile } from "./platform-share.js";
+import { confirmDialog } from "./confirm-dialog.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 import { api, showError, stopLease, stopStream, toast } from "./net.js";
 import { applyPeek, closeAttachmentOverlays, loadSessions, openSession, renderDrawer, renderSessionCrumbs, setSubText } from "./sessions.js";
 import { autosize, dropDraftAttachments, hideSlash, saveDraft, setStreamingUi, switchDraft } from "./composer.js";
@@ -43,11 +46,9 @@ export function link(deps) {
 export const COMPOSER_PANEL_ITEM_IDS = Object.freeze(composerPanelItems());
 
 // ---------- 分叉 / 导出 ----------
-
 /**
  * 这条消息之前最后一个 user 消息的序号（0 基，即 fork 的 `userIndex`）。
- * **窗口内下标**：`state.items` 只是分页已载入的那一段（`historyRaw`/`historyTotal`），
- * 历史没翻全时会比会话内全局下标小 —— 所以只有 `forkAnchorFor` 在「历史完整」守卫之后才敢调它。
+ * **窗口内下标**：`state.items` 只是分页已载入的那一段（`historyRaw`/`historyTotal`），历史没翻全时会比会话内全局下标小；只有 `forkAnchorFor` 在历史完整守卫后才敢调它。
  */
 function userIndexFor(item) {
   let index = -1;
@@ -57,11 +58,7 @@ function userIndexFor(item) {
   }
   return index;
 }
-/**
- * 分叉锚点的 `item`：user 消息自带；assistant 项往前找最近一条 user（「从这一轮之后分叉」的语义不变）。
- * @param {any|null} item
- * @returns {any|null}
- */
+/** 分叉锚点的 `item`：user 自带；assistant 项往前找最近一条 user（「从这一轮之后分叉」语义不变）。 */
 function forkAnchorItemFor(item) {
   if (!item) return null;
   if (item.role === "user") return item;
@@ -72,9 +69,7 @@ function forkAnchorItemFor(item) {
   return null;
 }
 /**
- * 分叉请求体：优先 `{entryId}`（会话内精确锚点）；没有 `entryId` 时**只在历史完整加载时**才发
- * `{userIndex}`，否则拒绝并说明——绝不发一个窗口内的假下标（服务端因此会落到错误的 user 消息上）。
- * @param {any|null} item
+ * 分叉请求体：优先 `{entryId}`；无 `entryId` 只在历史完整时发 `{userIndex}`，否则 toast 拒绝（不发窗口内假下标）。
  * @returns {{entryId:string}|{userIndex:number}|null} null = 已 toast 拒绝，调用方直接 return
  */
 function forkAnchorFor(item) {
@@ -98,14 +93,8 @@ function forkAnchorFor(item) {
 }
 
 /**
- * 分叉会话。
- * @param {{id?:string, item?:any|null, clone?:boolean}} [opts]
- *   `id` 缺省 = 当前会话（顶栏 ⋯ 行为不变）；`item` 只能是当前会话里的消息
- *   （`userIndex` 只对本会话有意义）；`clone=false` 且没给 `item` 时无法定位分叉点。
- *   非 clone 的锚点由 `forkAnchorFor` 决定：优先 `entryId`，`userIndex` 只在历史完整加载时才发。
- * 服务端 `POST /v1/sessions/:id/fork` 走 `requireLive()`：对非当前/非 live 会话会 spawn pi 子进程。
+ * 分叉会话（`id` 缺省当前会话；`clone=true` 克隆；非 clone 锚点由 `forkAnchorFor` 定，历史不完整绝不发 `userIndex`）。
  * @returns {Promise<string|null>} 新会话 id（成功）；`null` = 取消/失败（失败已 `showError`）。
- *   显式分叉/克隆走这里；「回滚并编辑」走同会话的 `rewindSessionAt`（不再 fork）。
  */
 export async function forkSession({ id = state.sessionId, item = null, clone = false } = {}) {
   if (!id) return null;
@@ -149,11 +138,7 @@ export function notifyStreamSettled() {
   streamIdleWaiters = [];
   for (const wake of waiters) wake();
 }
-/**
- * 等待会话本轮离开流式态（`state.streaming !== true`）；超时返回 false（不永久挂起编辑/回退）。
- * @param {{id?:string|null, timeoutMs?:number}} [opts]
- * @returns {Promise<boolean>}
- */
+/** 等待会话本轮离开流式态（`state.streaming !== true`）；超时返回 false（不永久挂起编辑/回退）。 */
 export function waitForStreamIdle({ id = state.sessionId, timeoutMs = 5000 } = {}) {
   if (!id || state.sessionId !== id) return Promise.resolve(false);
   if (state.streaming !== true) return Promise.resolve(true);
@@ -172,13 +157,7 @@ export function waitForStreamIdle({ id = state.sessionId, timeoutMs = 5000 } = {
     streamIdleWaiters.push(wake);
   });
 }
-/**
- * D1：流式中用户点编辑/回退/提交时先 `POST /v1/sessions/:id/abort`，再等 `settled`/非 streaming；
- * 返回 true 时调用方立即继续 `/tree`/进入编辑（服务端 `/tree` 仍有 busy 守卫，客户端负责先 abort）。
- * abort 失败/等待超时返回 false（调用方提示 `REWIND_BUSY_HINT`，不静默继续）。
- * @param {{id?:string|null, timeoutMs?:number}} [opts]
- * @returns {Promise<boolean>}
- */
+/** D1：流式中先 `POST /v1/sessions/:id/abort` 再等 `settled`/非 streaming；abort 失败/超时返回 false（调用方提示 `REWIND_BUSY_HINT`）。 */
 export async function abortRunAndWait({ id = state.sessionId, timeoutMs = 5000 } = {}) {
   if (!id) return false;
   try {
@@ -193,12 +172,7 @@ export async function abortRunAndWait({ id = state.sessionId, timeoutMs = 5000 }
 }
 
 /**
- * 给 live 用户项补回 entryId（2026-12-19 N1）：实时 `user_message` 帧不带 entryId，
- * 本机发送/回显的气泡在刷新前没有 `/tree` 回滚锚点（✎/撤回本轮会报 no_entry）。
- * 拉最新一页 `/history`，由 `planLiveEntryIds` 把历史 user 消息的 entryId 按住配回无 id 的
- * live 项；只改内存项（DOM 不显示 entryId，不重画/不动滚动位置与 `historyRaw`）。
- * 失败/未命中静默返回 0（调用方仍可走「请先刷新会话」降级提示）。
- * @param {{id?: string}} [opts]
+ * 给 live 用户项补回 entryId（N1）：拉最新 `/history` 由 `planLiveEntryIds` 配回；只改内存项，失败/未命中静默返回 0。
  * @returns {Promise<number>} 本次补上的条目数
  */
 export async function reconcileLiveEntryIds({ id = state.sessionId } = {}) {
@@ -223,12 +197,8 @@ export function lastRewindError() {
 }
 
 /**
- * 同会话原地回滚到某条 user 提问之前（`POST /v1/sessions/:id/command {text:"/tree <entryId>"}`）。
- * 与 `forkSession` 的区别：**不新建会话**（session id / 文件 / 目录不变，不写血缘、不切走当前会话）；
- * 旧分支保留在会话树里，只是活动路叶移到该提问的 `parentId`。成功后刷新当前会话历史，
- * 让旧分支内容从视图消失；随后发送方（`composer.js#send`）继续在当前会话 `POST /prompt`。
- * @param {{id?:string, entryId?:string}} [opts]
- * @returns {Promise<string|null>} 成功 = 当前会话 id（仍是 `id`）；`null` = 失败（已 `showError`）。
+ * 同会话原地回滚到某条 user 提问之前（`POST /command {text:"/tree <entryId>"}`）：不新建会话、旧分支保留。
+ * @returns {Promise<string|null>} 成功 = 当前会话 id；`null` = 失败（已 `showError`）。
  */
 export async function rewindSessionAt({ id = state.sessionId, entryId = "" } = {}) {
   if (!id) return null;
@@ -257,13 +227,7 @@ export async function rewindSessionAt({ id = state.sessionId, entryId = "" } = {
   return id;
 }
 
-/**
- * 回滚后按活动路径重拉当前会话历史并重画（口径同 `openSession` / `net.js#reloadAfterGap`）：
- * 只换历史数据与视图，不换会话、不碰流。
- * `keepLive: false`：回滚前有流式守卫（`planRewindSend`），刷新时不可能有在飞流式，
- * 本页经 SSE 到达的 live 旧分支项也必须丢弃（REVIEW-SW P1-1），否则旧气泡留在屏幕上、新消息还会重复。
- * @param {string} id
- */
+/** 回滚后按活动路径重拉历史并重画（不换会话）；`keepLive: false` 丢弃本页 SSE 旧分支 live 项。 */
 async function refreshHistoryAfterRewind(id) {
   if (state.sessionId !== id) return;
   const hist = await api(historyPageQuery(id, null, HISTORY_PAGE_SIZE));
@@ -317,10 +281,7 @@ export async function exportSession(id = state.sessionId) {
   }
 }
 
-/**
- * 分享指定会话（缺省 = 当前会话）：对齐安卓 H2（导出 HTML → 系统分享；不支持 Web Share 就下载）。
- * 标题从会话列表里按 id 取（非当前会话没有 `state.session`）。
- */
+/** 分享指定会话（缺省当前会话）：导出 HTML → 系统分享（platform-share.js）；不支持 Web Share 就下载。 */
 export async function shareSession(id = state.sessionId) {
   if (!id) return;
   try {
@@ -328,8 +289,8 @@ export async function shareSession(id = state.sessionId) {
     const row = state.sessions.find((s) => s.id === id);
     const title = row?.name || sessionTitle(id === state.sessionId ? state.session : null, id);
     const file = new File([blob], name, { type: blob.type || "text/html" });
-    if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-      await navigator.share({ files: [file], title: t("actions.shareTitle", { title }) });
+    if (canShareFiles([file])) {
+      await shareFile(file, t("actions.shareTitle", { title }));
       return;
     }
     downloadBlob(blob, name);
@@ -341,11 +302,7 @@ export async function shareSession(id = state.sessionId) {
   }
 }
 
-/**
- * 抽屉底部「新建会话」表单默认收起（常驻展开会把历史列表挤掉一大截）。
- * @param {boolean} open
- * @param {string} [cwd] 预填的工作区（顶栏 ＋ 用当前会话 cwd，仓库分组 ＋ 用该组 cwd）
- */
+/** 抽屉底部「新建会话」表单默认收起（`open=false` 收起；`cwd` 预填工作区）。 */
 export function setNewSessionOpen(open, cwd) {
   const form = $("new-session");
   const toggle = $("btn-new-session-toggle");
@@ -387,10 +344,7 @@ function bindNewSessionDismiss() {
   }, true);
 }
 
-/**
- * 只把「指定工作区」表单露出来（窄屏先拉抽屉，宽屏折叠态先展开侧栏），不动草稿。
- * 失败回退走这里：当前会话还在眼前，输入框必须继续是这条会话的草稿。
- */
+/** 只把「指定工作区」表单露出来（窄屏先拉抽屉，宽屏折叠态先展开侧栏），不动草稿；失败回退走这里。 */
 function showNewSessionForm(cwd) {
   if (isWideScreen()) {
     if (state.sidebarCollapsed) setSidebarCollapsed(false);
@@ -410,13 +364,8 @@ function openNewSession(cwd) {
 let creatingSession = false;
 
 /**
- * 在飞态的可见面：＋ 进 pending（`disabled` + `aria-busy`），`<body>` 挂 `creating-session`
- * 让抽屉里每个分组 ＋ 一起变灰（它们是 renderDrawer 每次重画的，挂不了 disabled）。
- *
- * 为什么要它：`creatingSession` 守卫在请求期间会**静默**丢掉第二次点击 —— 首击到界面切换之间有
- * 0.7–2s 的零反馈空窗（用户报的「按一次没反应，必须按两次」）。加上可见的 pending 态后，
- * 第二击落在 disabled 按钮上时浏览器本就不派发 click，观感从「按了没动」变成「按钮灰着，正在建」。
- * 守卫一字未动：同一个开关、同一处拦截，仍然不会因为连点建出两个会话。
+ * 在飞态可见面：＋ 进 pending（`disabled` + `aria-busy`），`<body>` 挂 `creating-session` 让抽屉分组 ＋ 一起变灰
+ * （`creatingSession` 守卫仍静默丢第二击；这里补可见反馈，不改守卫语义）。
  */
 function setCreateBusy(on) {
   for (const id of ["btn-new", "btn-rail-new"]) {
@@ -430,10 +379,7 @@ function setCreateBusy(on) {
 }
 
 /**
- * 新建会话的目录校验（顶部/分组 ＋ 直达 与 抽屉表单提交 共用一份）。
- * **只**校验工作区目录（`GET /v1/workspace?path=`），**不** POST /v1/sessions：
- * 点 ＋ 就建会话会在服务端多出空的默认名会话（用户报告的回归），真正建会话推迟到首次发送。
- * 守卫放这里而不是各入口：组头＋ 在飞时表单里回车也不能再校验一次。
+ * 新建会话的目录校验（顶部/分组 ＋ 直达 与 抽屉表单提交 共用；只校验目录，不 POST /v1/sessions）。
  * @returns {Promise<string>} 校验通过的工作区路径
  */
 export async function prepareNewSession(cwd) {
@@ -456,12 +402,7 @@ export async function prepareNewSession(cwd) {
   }
 }
 
-/**
- * 把界面切到「该工作区的新会话草稿窗口」（本地草稿态，**不**建服务端会话）：
- * 当前会话视图清空到无会话态，草稿键切到 `n:<cwd>`（该工作区独立缓冲区，反复点 ＋ 不清空），
- * 关表单/抽屉、聚焦输入框、重画抽屉。首次发送由 `composer.js#ensureSession` 建会话。
- * @param {string} cwd 已经校验过的目录路径
- */
+/** 把界面切到「该工作区的新会话草稿窗口」（本地草稿态，不建服务端会话；首次发送由 `composer.js#ensureSession` 建会话）。 */
 export function resetNewDraft(cwd) {
   stopStream();
   stopLease();
@@ -554,7 +495,12 @@ export async function deleteSession(target = state.sessionId) {
   if (!target) return;
   const id = target;
   const label = state.sessions.find((s) => s.id === id)?.name || (id === state.sessionId ? state.session?.name : null) || id.slice(0, 8);
-  if (!window.confirm(t("actions.deleteConfirm", { label }))) return;
+  const ok = await confirmDialog({
+    message: t("actions.deleteConfirm", { label }),
+    confirmLabel: t("menu.deleteSession"),
+    danger: true,
+  });
+  if (!ok) return;
   let fileDeleted = true;
   try {
     const res = await api(`${endpointPath("session-delete", { id })}?delete=1`, { method: "DELETE", body: {} });
@@ -597,6 +543,60 @@ function pruneSessionRow(id) {
   renderDrawer();
 }
 
+/** 会话改名输入弹层（替掉 window.prompt）：走 modal-focus 单入口（openModal/closeModal/registerModalCloser），取消/空名返回 null。 */
+function promptDialog({ message, value = "" } = {}) {
+  const doc = typeof document !== "undefined" ? document : null;
+  const id = "prompt-dialog";
+  if (!doc || (typeof doc.getElementById === "function" && doc.getElementById(id))) return Promise.resolve(null);
+  const root = doc.createElement("section");
+  const card = doc.createElement("div");
+  const label = doc.createElement("label");
+  const form = doc.createElement("form");
+  const input = doc.createElement("input");
+  const ok = doc.createElement("button");
+  const cancel = doc.createElement("button");
+  root.className = "modal prompt-dialog";
+  root.id = id;
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", message);
+  card.className = "modal-card prompt-card";
+  label.className = "prompt-label";
+  label.textContent = message;
+  form.className = "settings-origin-form";
+  input.type = "text";
+  input.className = "prompt-input";
+  input.value = String(value ?? "");
+  input.setAttribute("aria-label", message);
+  ok.type = "submit";
+  ok.className = "btn primary";
+  ok.textContent = t("uiRequest.ok");
+  cancel.type = "reset";
+  cancel.className = "btn";
+  cancel.textContent = t("common.cancel");
+  form.append(input, ok, cancel);
+  card.append(label, form);
+  root.append(card);
+  doc.body?.append(root);
+  let finish = null;
+  const result = new Promise((resolve) => { finish = resolve; });
+  const settle = (name) => {
+    const done = finish;
+    finish = null;
+    if (!done) return;
+    closeModal(root);
+    root.remove?.();
+    done(name);
+  };
+  form.addEventListener("submit", (event) => { event.preventDefault?.(); settle(input.value.trim() || null); });
+  form.addEventListener("reset", (event) => { event.preventDefault?.(); settle(null); });
+  input.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault?.(); event.stopPropagation?.(); settle(null); } });
+  registerModalCloser(id, () => settle(null));
+  openModal(root, { opener: doc.activeElement ?? null });
+  input.focus?.();
+  input.select?.();
+  return result;
+}
 /** 当前会话已不存在（被删）时的视图复位：关流、清消息区，回到最新一条会话或空态。 */
 export async function resetSessionView() {
   stopStream();
@@ -631,7 +631,7 @@ export async function resetSessionView() {
 export async function renameSession(id = state.sessionId) {
   if (!id) return;
   const row = state.sessions.find((s) => s.id === id) ?? (id === state.sessionId ? state.session : null);
-  const name = window.prompt(t("actions.renamePrompt"), row?.name ?? "");
+  const name = await promptDialog({ message: t("actions.renamePrompt"), value: row?.name ?? "" });
   if (!name) return;
   try {
     await api(endpointPath("session-name", { id }), { method: "POST", body: { name } });

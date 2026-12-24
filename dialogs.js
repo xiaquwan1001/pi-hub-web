@@ -1,6 +1,7 @@
 // 交互动作与菜单：气泡长按菜单、锚定菜单定位器、抽屉与侧栏开合、工作区删除。
 
-import { $, isWideScreen, state, store, STORE_KEYS, unstore } from "./state.js";
+import { $, state, store, STORE_KEYS, unstore } from "./state.js";
+import { isWideScreen } from "./platform-viewport.js";
 import { api, showError, toast } from "./net.js";
 import { captureScrollAnchor, closeUsageStats, openUsageStats, restoreScrollAnchor } from "./timeline.js";
 import {

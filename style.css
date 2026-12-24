@@ -5159,3 +5159,55 @@ body.creating-session .group-new {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* sudo bridge 确认/掩码密码弹层（sudo-bridge-r1 Lane3）：复用 .modal/.modal-card，只补命令/原因排版 */
+.bridge-request-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bridge-request-head h2 {
+  margin: 0;
+}
+.bridge-request-countdown {
+  font-size: 12px;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.bridge-request-queued {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+.bridge-request-label {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+.bridge-request-command {
+  display: block;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bridge-request-reason {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bridge-request-actions {
+  align-items: center;
+}
+.bridge-request-password {
+  flex: 1 1 160px;
+  min-width: 0;
+}

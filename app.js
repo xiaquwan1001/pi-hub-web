@@ -9,6 +9,7 @@ import * as composer from "./composer.js";
 import * as panels from "./panels.js";
 import * as actions from "./actions.js";
 import * as dialogs from "./dialogs.js";
+import * as bridgeRequest from "./bridge-request.js";
 import { draftKeyOf } from "./compose.js";
 import { nextLiveUserKey, planUserEcho } from "./echo.js";
 import { handoffToastVisible, insertSessionRow, parseCollapsedGroups, parseProcessFolded } from "./model.js";
@@ -150,6 +151,8 @@ export function handleEvent(ev) {
       composer.renderUiRequest(ev);
       break;
     }
+    case "bridge_request": bridgeRequest.renderBridgeRequest(ev); break;
+    case "bridge_resolved": bridgeRequest.resolveBridgeRequest(ev); break;
     case "ui_notify": {
       if (ev.message || ev.text) net.toast(ev.message ?? ev.text);
       break;
@@ -205,7 +208,6 @@ export function handleEvent(ev) {
       break;
   }
 }
-
 export function showLogin(message) {
   $("boot")?.remove();
   $("app").hidden = true;
@@ -228,7 +230,6 @@ function showApp() {
   state.sidebarCollapsed = store(STORE_KEYS.sidebarCollapsed) === "1";
   dialogs.applySidebarCollapsed();
 }
-
 export async function start() {
   // 首屏三路并发：以前是 csrf → models → sessions 串行，实测 models 与 sessions 各 ~450 ms，
   // 串起来就是 1 s 多的「空态反复重排」，低端机/公网隧道路径下非常明显。
@@ -249,7 +250,6 @@ export async function start() {
     dialogs.showDrawer();
   }
 }
-
 async function logout() {
   // 即使 csrf 过期也要清本地状态
   await net.api(endpointPath("web-logout"), { method: "POST", body: {} }).catch(() => {});

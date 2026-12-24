@@ -1,6 +1,7 @@
 // pi hub 网页端的底座：跨模块共享的常量 / 可变状态 / localStorage 封装。
 // 这一层不 import 兄弟业务模块（其余模块都 import 它，反过来会成环）；
-// 例外叶子：只读生成物常量 `protocol.generated.js`/`protocol-path.js` 与只依赖两张纯数据键表的 `i18n.js`。
+// 例外叶子：只读生成物常量 `protocol.generated.js`/`protocol-path.js`、只依赖两张纯数据键表的 `i18n.js`
+// 与 L3 视口适配 `platform-viewport.js`（断点/形态判断的唯一出口）。
 
 import { endpointPath } from "./protocol-path.js";
 import { SHARED } from "./protocol.generated.js";
@@ -29,13 +30,10 @@ export { dequeuePlan, normalizeQueueFrame, queueCount, queueRows, stripQueuedAtt
 export const $ = (id) => document.getElementById(id);
 
 /**
- * 桌面断点：必须与 style.css 里 `.drawer` 常驻侧栏的 `@media (min-width: 900px)` 一致。
- * 宽屏时抽屉是布局的一部分（CSS 里没有折叠态时强制显示），Esc 不把它关掉；
- * 折叠/展开只由顶栏 ☰ 与侧栏内按钮切换（折叠态记在 localStorage）。
+ * 桌面断点/形态判断（宽屏 vs 窄屏抽屉）已收进 L3 `platform-viewport.js`（`layoutMode()`/`isWideScreen()`）：
+ * 断点与 style.css 的 `@media (min-width: 900px)` 一致；这里 re-export 保持既有调用方兼容。
  */
-const WIDE_QUERY = "(min-width: 900px)";
-
-export const isWideScreen = () => window.matchMedia(WIDE_QUERY).matches;
+export { isWideScreen, layoutMode } from "./platform-viewport.js";
 
 /**
  * 桌面折叠态=图标栏宽度（对齐 DSH 的 `SIDEBAR_COLLAPSED=56`）。

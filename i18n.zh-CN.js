@@ -565,7 +565,7 @@ export const ZH_CN = {
   "uiRequest.submit": "提交",
   "uiRequest.allow": "允许",
   "uiRequest.reject": "拒绝",
-  "uiRequest.queued": "还有 {count} 条请求排队",
+  "uiRequest.queued": "还有 {count} 条请求排队", "bridge.confirmTitle": "确认执行 sudo 命令", "bridge.passwordTitle": "输入 sudo 密码", "bridge.commandLabel": "命令", "bridge.reasonLabel": "原因", "bridge.passwordPlaceholder": "sudo 密码", "bridge.allow": "允许", "bridge.reject": "拒绝", "bridge.submit": "提交", "bridge.cancel": "取消", "bridge.queued": "还有 {count} 条 sudo 请求排队", "bridge.expired": "sudo 请求已超时", "bridge.answerFailed": "提交 sudo 回答失败：{message}",
   // ---------- net（连接态 / 登录 / 断档重载） ----------
   "net.gapReloading": "连接断档，正在重新加载历史",
   "net.connected": "已连接",
@@ -726,7 +726,7 @@ export const ZH_CN = {
   "error.session_locked": "会话被其它进程占用，先关闭它再删除",
   "error.bad_totp": "需要验证器 6 位码（TOTP）",
   "error.unknown_entry": "该检查点已不存在，正在刷新刻度",
-  "error.unknown_ui_request": "该请求已过期",
+  "error.unknown_ui_request": "该请求已过期", "error.unknown_bridge_request": "该 sudo 请求已过期或已处理", "error.invalid_bridge_answer": "sudo 回答格式无效", "error.insecure_bridge_transport": "当前连接不安全，不能提交 sudo 密码（需要 HTTPS 或本机直连）",
   "error.stale_history_cursor": "历史游标已失效，正在重新加载",
   "error.csrf": "登录状态已刷新，请重试",
   // ---------- 工作区自定义分组（workspace-groups-r1，X19） ----------

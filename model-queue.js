@@ -175,15 +175,15 @@ export function queueSupportsReorder(queue) {
   return Boolean(items && items.length && items.every((row) => !row.legacy && typeof row.id === "string" && row.id));
 }
 
-/** 把行数组套回队列快照（乐观更新用；保留 version 等既有字段）。 */
+/** 把行数组套回队列快照（乐观更新用；保留 version 等既有字段；行按 steering 在前/kind 内下标归一，对齐安卓 QueueOps.kt）。 */
 export function queueWithRows(queue, rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = rebuildQueueRows((Array.isArray(rows) ? rows : []).map((row) => ({ ...row })));
   const base = queue && typeof queue === "object" ? queue : {};
   return {
     ...base,
     steering: list.filter((row) => row.kind === "steering").map((row) => row.text),
     followUp: list.filter((row) => row.kind === "followUp").map((row) => row.text),
-    items: list.map((row) => ({ ...row })),
+    items: list,
   };
 }
 

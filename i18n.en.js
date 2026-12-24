@@ -565,7 +565,7 @@ export const EN = {
   "uiRequest.submit": "Submit",
   "uiRequest.allow": "Allow",
   "uiRequest.reject": "Reject",
-  "uiRequest.queued": "{count} more request(s) queued",
+  "uiRequest.queued": "{count} more request(s) queued", "bridge.confirmTitle": "Confirm sudo command", "bridge.passwordTitle": "Enter sudo password", "bridge.commandLabel": "Command", "bridge.reasonLabel": "Reason", "bridge.passwordPlaceholder": "sudo password", "bridge.allow": "Allow", "bridge.reject": "Reject", "bridge.submit": "Submit", "bridge.cancel": "Cancel", "bridge.queued": "{count} more sudo request(s) queued", "bridge.expired": "sudo request timed out", "bridge.answerFailed": "Sending the sudo answer failed: {message}",
   // ---------- net ----------
   "net.gapReloading": "Stream gap; reloading history",
   "net.connected": "Connected",
@@ -726,7 +726,7 @@ export const EN = {
   "error.session_locked": "Session is locked by another process; close it before deleting",
   "error.bad_totp": "Authenticator 6-digit code (TOTP) required",
   "error.unknown_entry": "That checkpoint no longer exists; refreshing marks",
-  "error.unknown_ui_request": "This request has expired",
+  "error.unknown_ui_request": "This request has expired", "error.unknown_bridge_request": "This sudo request has expired or was already handled", "error.invalid_bridge_answer": "Invalid sudo answer format", "error.insecure_bridge_transport": "Insecure connection: sudo password requires HTTPS or local access",
   "error.stale_history_cursor": "History cursor expired; reloading",
   "error.csrf": "Login state refreshed; please retry",
   // ---------- workspace groups (workspace-groups-r1, X19) ----------

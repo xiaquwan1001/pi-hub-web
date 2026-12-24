@@ -34,6 +34,7 @@ function numberFormat(locale, options) {
  * @param {string} [locale]
  */
 export function formatDecimal(value, digits = 0, locale = "zh-CN") {
+  if (value === null || value === undefined) return "";
   const n = Number(value);
   if (!Number.isFinite(n)) return "";
   const min = Math.max(0, Math.trunc(Number(digits) || 0));
@@ -47,6 +48,7 @@ export function formatDecimal(value, digits = 0, locale = "zh-CN") {
  * @param {string} [locale]
  */
 export function formatNumber(value, locale = "zh-CN") {
+  if (value === null || value === undefined) return "";
   const n = Number(value);
   if (!Number.isFinite(n)) return "";
   const fmt = numberFormat(locale, { maximumFractionDigits: 0 });
@@ -60,6 +62,7 @@ export function formatNumber(value, locale = "zh-CN") {
  * @param {string} [locale]
  */
 export function formatPercent(ratio, digits = 1, locale = "zh-CN") {
+  if (ratio === null || ratio === undefined) return "";
   const n = Number(ratio);
   if (!Number.isFinite(n)) return "";
   return `${formatDecimal(n * 100, digits, locale)}%`;
@@ -72,6 +75,7 @@ export function formatPercent(ratio, digits = 1, locale = "zh-CN") {
  * @param {string} [locale]
  */
 export function formatCost(amount, digits = 3, locale = "zh-CN") {
+  if (amount === null || amount === undefined) return "";
   const n = Number(amount);
   if (!Number.isFinite(n)) return "";
   return `$${formatDecimal(n, digits, locale)}`;
