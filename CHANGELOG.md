@@ -1,5 +1,19 @@
 # 变更记录（pi-hub-web）
 
+## v0.79.0 — 2026-12-24（审计批次 + 多端适配 + 回退保真；protocol 1.19.0）
+
+> 契约锁 protocol 1.19.0（additive，protocolVersion 仍 1）；`dist/` 已重建。
+
+- **回退保真**：`peekState` 新增 `attachReadOnly`（仅 `!live && viewer.alive && viewer.mode === "owner"`），回退选择器 `isReadOnly()` 改读 `attachReadOnly` 不再读 `peeking`；idle 与 viewer 会话允许回退，只有桌面 owner attach 预拦；默认补齐 `bashExecution`/`compaction`/`branchSummary`/`systemEntry` 点位与预览字段，新增「显示全部条目」开关（`includeAllEntries`）才列 `label`/`modelChange`/`thinkingLevelChange`/`contextEdit`/`custom`/`sessionInfo`；`usage` 与未知类型永不列；`custom_message` 文案改用 `rewind.pickerKindCustomMessage`（注入消息），`pickerKindCustom` 改绑 custom 条目，新增 11 键共 46 键。
+- **多端适配 r1**：开机名单复用共享目录选择器（原生 `datetime-local`、原生 checkbox、取消/Esc 还焦点）；剪贴板统一 `clipboard.js`；`modal-focus.js` 弹层聚焦/还焦点与 Esc 叠层先关上层；toast aria；设置 chip 不再重拉 update/health。
+- **汇报正文重复修复（P1-2）**：`blockIndex` 解析不再把 null 当 0 块，缺下标重放帧按 `*_end` 分段归位；历史重拉按 key/entryId/内容签名去重，首连回放断线重连走回放缓冲；修复同轮正文重复两遍。
+- **搜索/排序修复**：搜索与抽屉过滤已不存在工作区并剥附件尾注；持久化交互排序与旧键迁移，首屏不再退化成 path 序。
+- **弹层与平台底座**：14 弹层接入 modal 单入口与 pushState/popstate 返回栈；4 弹层迁原生 `dialog` + inert/focus trap；`anchored-popup` Popover 回退；扩展 UI 请求状态机（超时/去重/队首）；剪贴板/宿主目录浏览器底层复用；平台 locale/share/observe/sw 适配层。
+- **协议客户端与能力协商**：消费 `health.capabilities` 三态门控全局流并保留快照轮询兑底；capabilities/version 协商 + retryable 重试 + 幂等键 + digest 重拉；协议生成物/lock 同步 1.19.0。
+- **草稿与 sudo bridge**：编辑草稿本地持久化（message/rewind 编辑恢复）；sudo bridge 掩码审批 UI（密码框/去重/resolved/TTL）；`actions` 走 platform-share/confirmDialog/promptDialog。
+- **胶囊滚轮修复**：jump-row 行容器 wheel 委托转发滚轮到正文，支持 deltaMode 0/1/2，不破坏点击/焦点/显隐。
+- **测试/门**：`web-rewind`/`web-ui`/`web-model`/`web-render`（新增 RW7 场景与 D3′⑤ 滚轮场景）、`web-modules`、`web-protocol-client`、`web-draft-edits`、`web-platform-cleanup`、`web-modal-history`、`web-framework-adapt`、`build --check`、`check-i18n --web --strict-zero`、cross-platform spec/parity 全绿。
+
 ## v0.78.0 — 2026-12-23（会话索引复制/子代理归属/绿点回归修复/附件预览侧栏；protocol 1.18.0）
 
 > 契约锁升级 `pi-hub-protocol@1.18.0`（additive，protocolVersion 仍 1）；`dist/` 已按干净 HEAD 重建。
