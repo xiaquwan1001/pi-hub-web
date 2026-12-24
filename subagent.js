@@ -24,6 +24,25 @@ import { bindMessageInteractions } from "./message-bind.js";
 // 只读页自己的容器也关掉浏览器 scroll anchoring（`#messages` 那套锚/补偿通道不适用于这里）。
 import { bindReadAnchor } from "./scroll-anchor.js";
 import { t } from "./i18n.js";
+import {
+  SUBAGENT_STEER_CAPABILITY,
+  nextSubagentToken,
+  steerPlan,
+  steerResultText,
+  steerUiState,
+  subagentSwitchPlan,
+  subagentSwitchRows,
+} from "./model-subagent.js";
+// 保留子代理页公共导出面（测试/调用方仍从 subagent.js 取这些纯函数；定义在 L1 纯模块 model-subagent.js）。
+export {
+  SUBAGENT_STEER_CAPABILITY,
+  nextSubagentToken,
+  steerPlan,
+  steerResultText,
+  steerUiState,
+  subagentSwitchPlan,
+  subagentSwitchRows,
+} from "./model-subagent.js";
 import { copyText } from "./clipboard.js";
 
 /** 子会话历史一次拉多少条（子代理一轮对话通常远小于这个数）。 */
@@ -32,12 +51,6 @@ const CHILD_HISTORY_LIMIT = 100;
 const CHILD_POLL_MS = 2000;
 /** 只读页自己的「算贴底」容差（px）：父会话那套 `isPinned` 算的是 `#messages`，不适用这里。 */
 const CHILD_BOTTOM_SLACK_PX = 32;
-/** 服务端能力位名：`GET /v1/subagents` 响应的 `caps[]` 含这位才说明 `POST /v1/subagents/:runId/steer` 已接线。 */
-export const SUBAGENT_STEER_CAPABILITY = "subagent-steer";
-/** 入口不可用时的 i18n 键（能力位未置位 / 旧服务端缺 `caps`；与 index.html 的静态默认一致）。 */
-const STEER_DISABLED_KEY = "subagent.steer.disabled";
-/** 可用时输入框的占位键（dispatch-r6 PLAN §2.3 冻结文案）。 */
-const STEER_PLACEHOLDER_KEY = "subagent.steer.placeholder";
 /** 子代理页底文字前缀：折叠记忆键 = 前缀 + 块/组自己的键（`child:<childSessionId>:`，与父会话隔开）。 */
 export function childFoldPrefix(childSessionId) {
   const id = typeof childSessionId === "string" ? childSessionId : "";
@@ -100,10 +113,6 @@ let generation = 0;
 
 // ---------- 纯函数（不碰 DOM / 不发请求，test/web-subagent.mjs 直接单测） ----------
 
-/** 能力位里有没有 `subagent-steer`：缺字段/坏值/对象冒充一律当「没有」（旧服务端形状）。 */
-function hasSteerCapability(caps) {
-  return Array.isArray(caps) && caps.some((cap) => cap === SUBAGENT_STEER_CAPABILITY);
-}
 
 /**
  * 当前选中行的 `steerable`（服务端 `agents[]` 的 additive 字段）：只有显式 `false` 才判不可操作；
@@ -114,160 +123,6 @@ function selectedSteerable() {
   const row = view?.rows?.find((item) => item.runId === view.selectedRunId);
   const raw = row?.raw;
   return raw && typeof raw === "object" && typeof raw.steerable === "boolean" ? raw.steerable : undefined;
-}
-
-/**
- * steer 计划（dispatch-r4 §3 的客户端缝 + dispatch-r6 W2 真发送）：**只有**服务端在能力位里声明了
- * `subagent-steer` 才给出一条带 path 的请求计划；否则一律 `server_no_steer`。
- * body 就是 PLAN §2.1 的线格式 `{session, text}`（`session` = 子代理的父会话 id）。
- * 本函数只算计划，不发请求——`sendSteer` 照单只发一次。
- * @param {{capabilities?: unknown, runId?: unknown, session?: unknown, text?: unknown}} [input]
- * @returns {{ok:true, method:string, path:string, body:{session:string, text:string}}|{ok:false, reason:string}}
- */
-export function steerPlan(input) {
-  // 坏入参（null/字符串/…）当「什么都没声明」：能力位缺失 ⇒ server_no_steer，不抛
-  const { capabilities, runId, session, text, steerable } = input && typeof input === "object" ? input : {};
-  if (!hasSteerCapability(capabilities)) return { ok: false, reason: "server_no_steer" };
-  // 归属可操作门：服务端显式标 `steerable:false`（祖先/交接前旧会话的 run）就不发请求；
-  // 旧服务端缺这个字段（undefined）⇒ 保持旧行为，不靠客户端猜归属。
-  if (steerable === false) return { ok: false, reason: "not_steerable" };
-  const id = typeof runId === "string" ? runId.trim() : "";
-  if (!id) return { ok: false, reason: "unknown_run" };
-  const parent = typeof session === "string" ? session.trim() : "";
-  if (!parent) return { ok: false, reason: "invalid_session" };
-  const body = typeof text === "string" ? text.trim() : "";
-  if (!body) return { ok: false, reason: "empty_text" };
-  return {
-    ok: true,
-    method: "POST",
-    path: endpointPath("subagent-steer", { runId: id }),
-    body: { session: parent, text: body },
-  };
-}
-
-/**
- * steer 入口的可用性（纯函数，DOM 只照着开关）：`caps` 含位 ⇒ 输入框与「发送」可用，
- * 不含（或缺字段/坏值）⇒ 保持原来的 disabled 外观与「服务端未接线」。
- * `canSend` 另要求「有选中的 run」+「文本非空白」：发送按钮按下之前就得挡住空文本（服务端会 400）。
- * @param {{caps?: unknown, runId?: unknown, text?: unknown}} [input]
- * `showReadOnlyNote`：页头「只读（续跑请在主机上用 subagent_resume）」文案只在 steer 不可用时显示——
- * 与安卓 `SubagentPanel.kt:177`/`SubagentUi.kt:245` 同口径（caps 含 `subagent-steer` ⇒ 不挂只读提示）。
- * @returns {{enabled:boolean, canSend:boolean, showReadOnlyNote:boolean, placeholder:string, sendLabel:string, disabledText:string}}
- */
-export function steerUiState(input) {
-  const { caps, runId, text, steerable } = input && typeof input === "object" ? input : {};
-  const capability = hasSteerCapability(caps);
-  // 服务端显式 `steerable:false`（祖先/交接前旧会话的 run）⇒ 不可操作；缺字段（旧服务端）= undefined 保持旧行为。
-  const owned = steerable !== false;
-  const enabled = capability && owned;
-  const run = typeof runId === "string" && runId.trim() !== "";
-  const typed = typeof text === "string" && text.trim() !== "";
-  const disabledKey = capability && !owned ? "subagent.steer.notSteerable" : STEER_DISABLED_KEY;
-  return {
-    enabled,
-    canSend: enabled && run && typed,
-    showReadOnlyNote: !capability,
-    placeholder: t(enabled ? STEER_PLACEHOLDER_KEY : disabledKey),
-    sendLabel: t(enabled ? "subagent.steer.send" : "subagent.steer.button"),
-    disabledText: t(disabledKey),
-  };
-}
-
-/**
- * HTTP 状态 + 错误码 → 行内文案的**键表**（PLAN §2.3 的五条，一条不多）：键是 `<status> <code>`，
- * `clear`/`disable` 也由这条键决定，别在下面再写第二套判断。表外的一律走「带状态码的通用失败」。
- * 存键不存字：文案在取用时才过 `t()`（模块求值期不能就把文案定死，否则语言切换不了）。
- */
-const STEER_RESULT_KEY_TABLE = {
-  202: "subagent.steer.sent",
-  "409 not_alive": "subagent.steer.notAlive",
-  "409 not_steerable": "subagent.steer.notSteerable",
-  "409 server_no_steer": STEER_DISABLED_KEY,
-  "400 invalid_text": "subagent.steer.invalidText",
-  "404 unknown_run": "subagent.steer.unknownRun",
-};
-
-/**
- * 发送结果的呈现口径（纯函数）：202 ⇒ 提示并把输入框清空；`409 server_no_steer` ⇒ 退回 disabled；
- * 其余五码给各自的定文案；表外的（含 `409 steer_rejected`、网络失败）给带状态码的通用失败。
- * @param {unknown} status HTTP 状态码（网络失败传 0）
- * @param {unknown} body 服务端响应体（错误形状 `{error:{code}}`）
- * @returns {{ok:boolean, clear:boolean, disable:boolean, code:string, text:string}}
- */
-export function steerResultText(status, body) {
-  // 取服务端错误码：只认字符串（坏入参/缺字段当空串）。这里刻意先取到 `raw` 再判类型：
-  // 直接写「字段点 code 与字面量比较」的形状（注释里也算），会被 `scripts/check-protocol.mjs`
-  // 当成「消费了一个错误码」——`string` 就成了未声明的错误码分支。
-  const raw = body?.error?.code;
-  const code = typeof raw === "string" ? raw : "";
-  const key = code ? `${status} ${code}` : String(status);
-  const hitKey = STEER_RESULT_KEY_TABLE[key];
-  if (!hitKey) {
-    return {
-      ok: false,
-      clear: false,
-      disable: false,
-      code,
-      // 表外码的通用文案：带状态码，且有条件码就一并带上（与安卓 `SUBAGENT_STEER_NETWORK_TEXT` /
-      // `"发送失败（HTTP $status $code）"` 两条同拼写；dispatch-r6 复核 P2-3）。
-      text: status
-        ? t(code ? "subagent.steer.httpErrorCode" : "subagent.steer.httpError", { status, code })
-        : t("subagent.steer.network"),
-    };
-  }
-  return { ok: key === "202", clear: key === "202", disable: key === "409 server_no_steer", code, text: t(hitKey) };
-}
-
-/**
- * 列表栏的行模型（纯函数）：本会话 `agents[]` → 「能不能点 / 点了切哪一行」。
- * 行文案与面板行、页头同源（`subagentRow` / `subagentRunHeader`）：`label` + `状态 · agent · N 轮`。
- * `childSessionId` 只认非空字符串（服务端解析不到子会话文件就是 `null`）⇒ 该行置灰不可点。
- * @param {unknown} agents 服务端 `GET /v1/subagents?agents=1` 的 `agents[]`
- */
-export function subagentSwitchRows(agents) {
-  const list = Array.isArray(agents) ? agents : [];
-  return list.map((agent) => {
-    const header = subagentRunHeader(agent);
-    const row = subagentRow(agent ?? {});
-    return {
-      runId: row.runId,
-      label: header.title,
-      state: header.state,
-      agent: header.agent,
-      detail: [header.state, header.agent, row.turnsText].filter(Boolean).join(" · "),
-      alive: header.alive,
-      childSessionId: header.childSessionId,
-      openable: Boolean(header.childSessionId),
-    };
-  });
-}
-
-/**
- * 切换计划（纯函数）：点列表另一行时该做什么。返回的四个开关就是实现要执行的动作
- * （清轮询 / 世代号 +1 / 正文回顶 / 父会话不动），`switchChildSession` 照单执行，不另算一套。
- * 拒绝原因：`unknown_run`（不在本会话清单里）`already_open`（点的就是当前行）
- * `no_child_session`（该行没有子会话文件）`no_subagents`（清单为空）。
- * @param {{agents?: unknown, currentRunId?: string, runId?: string}} [input]
- * @returns {{ok:true, childRunId:string, childSessionId:string, cancelPoll:boolean,
- *            bumpGeneration:boolean, scrollTop:number, keepParentSession:boolean}|{ok:false, reason:string}}
- */
-export function subagentSwitchPlan({ agents, currentRunId, runId } = {}) {
-  if (!runId) return { ok: false, reason: "unknown_run" };
-  const rows = subagentSwitchRows(agents);
-  if (!rows.length) return { ok: false, reason: "no_subagents" };
-  const target = rows.find((row) => row.runId && row.runId === runId);
-  if (!target) return { ok: false, reason: "unknown_run" };
-  if (target.runId === currentRunId) return { ok: false, reason: "already_open" };
-  if (!target.openable) return { ok: false, reason: "no_child_session" };
-  return {
-    ok: true,
-    childRunId: target.runId,
-    childSessionId: target.childSessionId,
-    cancelPoll: true,
-    bumpGeneration: true,
-    scrollTop: 0,
-    keepParentSession: true,
-  };
 }
 
 // ---------- 渲染 ----------
@@ -668,7 +523,7 @@ function withRaw(pool) {
  */
 function applySelection(row, plan) {
   if (plan.cancelPoll) clearPoll();
-  if (plan.bumpGeneration) generation += 1;
+  if (plan.bumpGeneration) generation = nextSubagentToken(generation);
   const token = {
     gen: generation,
     childSessionId: row.childSessionId,
@@ -752,7 +607,7 @@ export function openChildSession(agent, agents = null, caps = null) {
 /** 关层：停轮询、世代号 +1（在飞的响应作废）、摘 Esc、清列表/正文/steer 区。 */
 export function closeChildSession() {
   clearPoll();
-  generation += 1;
+  generation = nextSubagentToken(generation);
   const wasOpen = Boolean(view);
   view = null;
   if (wasOpen) document.removeEventListener("keydown", onKeydown, true);

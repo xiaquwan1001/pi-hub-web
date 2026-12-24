@@ -8,6 +8,7 @@ import { t } from "./i18n.js";
 import { copyText } from "./clipboard.js";
 import { canShareFiles, shareFile } from "./platform-share.js";
 import { shareCardLayout, shareCardModel } from "./model-share-card.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 
 let shareCardBlob = null;
 let selectionOwner = null;
@@ -211,15 +212,15 @@ export function openShareCard(text) {
   if (!canvas) return;
   drawShareCardCanvas(canvas, model);
   shareCardBlob = null;
-  const modal = $("share-card");
-  if (modal) modal.hidden = false;
+  openModal("share-card");
 }
 
 export function closeShareCard() {
   shareCardBlob = null;
-  const modal = $("share-card");
-  if (modal) modal.hidden = true;
+  closeModal("share-card");
 }
+
+registerModalCloser("share-card", closeShareCard);
 
 async function saveShareCardImage() {
   const canvas = $("share-card-canvas");

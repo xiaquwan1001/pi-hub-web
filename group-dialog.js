@@ -32,6 +32,7 @@ import {
 import { renderDrawer, saveWorkspaceGroups } from "./sessions.js";
 import { closeGroupDirPicker, openGroupDirPicker, selectedGroupDirPaths } from "./group-dir-picker.js";
 import { ROW_MENU_LONG_PRESS_MS } from "./model-menu.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 
 /** 「移动到分组」弹层的目标 cwd。 */
 let moveGroupCwd = "";
@@ -47,16 +48,6 @@ let tabMenuBound = false;
 
 /** 提交在飞闸：目录校验是 async（逐个请求 `/v1/workspace?path=`），连点不许建出两个组。 */
 let creatingGroup = false;
-
-function openModal(id) {
-  const el = $(id);
-  if (el) el.hidden = false;
-}
-
-function closeModal(id) {
-  const el = $(id);
-  if (el) el.hidden = true;
-}
 
 function clearGroupManageError() {
   const el = $("group-manage-error");
@@ -80,6 +71,9 @@ export function closeGroupModals() {
   clearGroupManageError();
   closeGroupDirPicker();
 }
+
+registerModalCloser("move-group-modal", closeGroupModals);
+registerModalCloser("group-manage-modal", closeGroupModals);
 
 /** 打开「移动到分组」弹层：列出未分组 + 各自定义分组，当前归属项打勾/置灰标记。 */
 export function openMoveGroupDialog(cwd = "") {

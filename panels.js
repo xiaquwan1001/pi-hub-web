@@ -30,7 +30,7 @@ import { pruneReadAt } from "./model-status.js";
 import { parsePathList, serializePathList } from "./workspaces.js";
 import { updateDecision } from "./model-update.js";
 import { applyI18nDom, LOCALE_MODES, normalizeLocaleMode, setLocale, t, tError } from "./i18n.js";
-import { modalClosed, modalOpened } from "./modal-focus.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 // 子代理只读页（lane W）：panels 只判断这一行能不能点，打开/轮询/关闭在 subagent.js（单向防环）。
 import { closeChildSession, openChildSession, syncChildSession } from "./subagent.js";
 import {
@@ -576,14 +576,14 @@ export function openSettings() {
   renderServerInfo();
   refreshLiveSettings({ force: true });
   probeOpsOperator().then(() => applyMaxLiveOperatorGate());
-  $("settings").hidden = false;
-  modalOpened($("settings"));
+  openModal("settings");
 }
 
 export function closeSettings() {
-  $("settings").hidden = true;
-  modalClosed($("settings"));
+  closeModal("settings");
 }
+
+registerModalCloser("settings", closeSettings);
 
 export async function checkUpdate() {
   try {
@@ -685,18 +685,18 @@ export async function maybeShowFirstRun() {
       list.append(li);
     }
     $("first-run-tutorial").href = guide.tutorialUrl;
-    $("first-run").hidden = false;
-    modalOpened($("first-run"));
+    openModal("first-run");
   } catch {
     // 旧服务端没有 /v1/reach：安静降级到「看教程」（登录页本来就有链接）
   }
 }
 
 export function dismissFirstRun() {
-  $("first-run").hidden = true;
-  modalClosed($("first-run"));
+  closeModal("first-run");
   store(STORE_KEYS.firstRunSeen, "1");
 }
+
+registerModalCloser("first-run", dismissFirstRun);
 
 export function bindPanels() {
   bindBootPanel();

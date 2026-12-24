@@ -14,6 +14,7 @@ import { t } from "./i18n.js";
 import { entriesQuerySuffix, withStaleCursorRetry } from "./session-entries.js";
 import { REWIND_LANDING, rewindConfirmPlan, rewindLandingOfKind, rewindPoints } from "./rewind-points.js";
 import { lastRewindError, rewindSessionAt } from "./actions.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 
 /**
  * 弹层视图状态（模块局部持有：不进 `state.js`，避免给共享底座加字段）。
@@ -152,10 +153,10 @@ function renderPicker() {
   if (!modal) return;
   const view = pickerView;
   if (!view) {
-    modal.hidden = true;
+    closeModal("rewind-picker");
     return;
   }
-  modal.hidden = false;
+  openModal("rewind-picker");
   const err = $("rewind-picker-error");
   if (err) {
     err.hidden = !view.error;
@@ -428,8 +429,7 @@ export function confirmRewindEntry(entryId, { itemKind = null, landing = null } 
 /** 关闭选择器（Esc / 关闭键 / 点背景 / 成功后）：清状态与 DOM（不动会话/流/草稿）。 */
 export function closeRewindPicker() {
   pickerView = null;
-  const modal = $("rewind-picker");
-  if (modal) modal.hidden = true;
+  closeModal("rewind-picker");
   const list = $("rewind-picker-list");
   if (list) list.textContent = "";
   const confirmBox = $("rewind-picker-confirm");
@@ -442,6 +442,8 @@ export function closeRewindPicker() {
   const empty = $("rewind-picker-empty");
   if (empty) empty.hidden = true;
 }
+
+registerModalCloser("rewind-picker", closeRewindPicker);
 
 /** 选择器当前是否打开（测试/诊断用；返回副本）。 */
 export function currentRewindPicker() {

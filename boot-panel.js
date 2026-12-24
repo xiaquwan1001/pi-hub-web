@@ -17,6 +17,7 @@ import { endpointPath } from "./protocol-path.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
 import { openCwdPickerFor } from "./cwd-picker.js";
 import { t, tError, onLocaleChange } from "./i18n.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 
 let inboxCwd = null;
 let listLoaded = false;
@@ -468,13 +469,15 @@ async function submitBootList() {
 }
 
 export function openBootList() {
-  $("boot-list").hidden = false;
+  openModal("boot-list");
   loadBootList().catch(() => {});
 }
 
 export function closeBootList() {
-  $("boot-list").hidden = true;
+  closeModal("boot-list");
 }
+
+registerModalCloser("boot-list", closeBootList);
 
 // ---------- 开机指令（INBOX.md） ----------
 
@@ -581,7 +584,7 @@ export function openBootInbox(cwd = null) {
   }
   inboxCwd = target;
   inboxLoaded = false;
-  $("boot-inbox").hidden = false;
+  openModal("boot-inbox");
   $("boot-inbox-path").textContent = target;
   $("boot-inbox-status").textContent = t("bootInbox.loading");
   $("boot-inbox-text").value = "";
@@ -589,8 +592,10 @@ export function openBootInbox(cwd = null) {
 }
 
 export function closeBootInbox() {
-  $("boot-inbox").hidden = true;
+  closeModal("boot-inbox");
 }
+
+registerModalCloser("boot-inbox", closeBootInbox);
 
 /** panels.js#bindPanels 调用的接线入口（按钮 id 与 index.html 一一对应；菜单项接线在 dialogs.js）。 */
 export function bindBootPanel() {

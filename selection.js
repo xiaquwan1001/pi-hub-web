@@ -20,6 +20,7 @@ import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 import { bindShareCard } from "./share-card.js";
 import { copyText } from "./clipboard.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 import {
   buildSessionShareMarkdown,
   buildTurnShareMarkdown,
@@ -267,15 +268,15 @@ export function openSharePreview(text) {
   sharePreviewText = String(text ?? "");
   const pre = $("share-preview-text");
   if (pre) pre.textContent = sharePreviewText;
-  const modal = $("share-preview");
-  if (modal) modal.hidden = false;
+  openModal("share-preview");
 }
 
 export function closeSharePreview() {
   sharePreviewText = "";
-  const modal = $("share-preview");
-  if (modal) modal.hidden = true;
+  closeModal("share-preview");
 }
+
+registerModalCloser("share-preview", closeSharePreview);
 
 /** 下载分享 markdown（与安卓 `writeShareMarkdown` 的文件名口径一致）。 */
 export function downloadShareMarkdown() {

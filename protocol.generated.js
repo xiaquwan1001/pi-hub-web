@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 f758a7c5bb6f30578d82d91df6a60da8b81f1e6a0caa9d6b07b3b9208b821fec）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 8a2fee015108b89210cb22175a152bde7e2c1f361b0f188434f0a0ee75cb7764）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -320,6 +320,7 @@ export const EVENT_FIELDS = Object.freeze({
     Object.freeze({ name: "since", type: "integer", required: true, nullable: false }),
     Object.freeze({ name: "ts", type: "integer", required: true, nullable: false }),
     Object.freeze({ name: "epoch", type: "string", required: true, nullable: true }),
+    Object.freeze({ name: "sessionsDigest", type: "string", required: false, nullable: false }),
   ]),
   "queue": Object.freeze([
     Object.freeze({ name: "type", type: "string", required: true, nullable: false }),
@@ -669,6 +670,8 @@ export const ENDPOINT_FIELDS = Object.freeze({
     response: Object.freeze([
       Object.freeze({ name: "ok", type: "boolean", required: true, nullable: false }),
       Object.freeze({ name: "protocolVersion", type: "integer", required: true, nullable: false }),
+      Object.freeze({ name: "capabilities", type: "array", required: true, nullable: false,
+        items: Object.freeze({ type: "string", nullable: false }) }),
       Object.freeze({ name: "version", type: "string", required: true, nullable: false }),
       Object.freeze({ name: "installedVersion", type: "string", required: true, nullable: true }),
       Object.freeze({ name: "versionSkew", type: "boolean", required: true, nullable: false }),
@@ -851,7 +854,15 @@ export const ENDPOINT_FIELDS = Object.freeze({
     ])
   }),
   "sessions-create": Object.freeze({
-    request: Object.freeze([]),
+    request: Object.freeze([
+      Object.freeze({ name: "cwd", type: "string", required: true, nullable: false }),
+      Object.freeze({ name: "id", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "name", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "model", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "boot", type: "boolean", required: false, nullable: false }),
+      Object.freeze({ name: "clientRequestId", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "extensions", type: "string", required: false, nullable: false }),
+    ]),
     response: Object.freeze([
       Object.freeze({ name: "session", type: "object", required: true, nullable: false,
         fields: Object.freeze([
@@ -1269,6 +1280,7 @@ export const ENDPOINT_FIELDS = Object.freeze({
             Object.freeze({ name: "mimeType", type: "string", required: true, nullable: false }),
           ]) }) }),
       Object.freeze({ name: "streamingBehavior", type: "string", required: false, nullable: false }),
+      Object.freeze({ name: "clientMessageId", type: "string", required: false, nullable: false }),
     ]),
     response: Object.freeze([
       Object.freeze({ name: "disposition", type: "string", required: true, nullable: true }),

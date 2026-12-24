@@ -9,6 +9,7 @@ import { $, state } from "./state.js";
 import { t } from "./i18n.js";
 import { cwdSuggestionLabel, mergeCwdSuggestions, normalizeWorkspacePath } from "./workspaces.js";
 import { dirChildren, ensureHome, joinDir, knownHome, listHostDir, parentDir, rememberHome, splitInput } from "./dir-browser.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 
 const KNOWN_LIMIT = 8;
 const SUGGEST_LIMIT = 40;
@@ -248,7 +249,7 @@ export async function openCwdPickerFor({ initialPath = "", onPick = null, opener
   if (!modal) return false;
   pickerOnPick = typeof onPick === "function" ? onPick : null;
   pickerOpener = opener ?? (typeof document !== "undefined" ? document.activeElement ?? null : null);
-  modal.hidden = false;
+  openModal("cwd-picker-modal", { opener: pickerOpener });
   const home = await ensureHome();
   if (!pickerHome) pickerHome = home;
   setPickerError("");
@@ -281,15 +282,14 @@ export async function openCwdPickerFor({ initialPath = "", onPick = null, opener
 
 function closeCwdPicker() {
   const modal = $("cwd-picker-modal");
-  const reuse = pickerOnPick !== null;
-  const opener = pickerOpener;
   pickerOnPick = null;
   pickerOpener = null;
   if (!modal) return;
-  modal.hidden = true;
+  closeModal("cwd-picker-modal");
   listSeq += 1;
-  if (reuse && opener && opener.isConnected !== false && typeof opener.focus === "function") opener.focus();
 }
+
+registerModalCloser("cwd-picker-modal", closeCwdPicker);
 
 function pickCurrentDir() {
   if (!pickerCurrent) return;

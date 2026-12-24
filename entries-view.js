@@ -6,6 +6,7 @@ import { $, state } from "./state.js";
 import { api } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 import {
   entriesErrorText,
   entriesQuerySuffix,
@@ -79,11 +80,12 @@ export function loadMoreSessionEntries() {
 /** 关闭只读视图（Esc / 关闭键 / 点背景）：清掉视图状态与 DOM。 */
 export function closeSessionEntries() {
   state.sessionEntries = null;
-  const modal = $("session-entries");
-  if (modal) modal.hidden = true;
+  closeModal("session-entries");
   const list = $("session-entries-list");
   if (list) list.textContent = "";
 }
+
+registerModalCloser("session-entries", closeSessionEntries);
 
 function renderEntryRow(entry) {
   const row = document.createElement("div");
@@ -119,10 +121,10 @@ export function renderEntriesDialog() {
   if (!modal) return;
   const view = state.sessionEntries;
   if (!view) {
-    modal.hidden = true;
+    closeModal("session-entries");
     return;
   }
-  modal.hidden = false;
+  openModal("session-entries");
   const sub = $("session-entries-sub");
   if (sub) sub.textContent = t("entries.subtitle", { count: view.entries.length });
   const errorEl = $("session-entries-error");

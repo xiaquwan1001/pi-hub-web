@@ -46,6 +46,7 @@ import {
   openMoveGroupDialog,
 } from "./group-dialog.js";
 import { bindGroupDirPicker } from "./group-dir-picker.js";
+import { closeTopModal } from "./modal-focus.js";
 
 export { openGroupManageDialog, openMoveGroupDialog };
 import {
@@ -621,6 +622,9 @@ export function bindDialogs() {
   // 键盘：Esc 关「更多」菜单 / 窄屏抽屉；Ctrl(⌘)+K 直接跳到会话搜索
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      // 统一单入口（client-audit 02 R3 / 03 W3）：栈顶弹层由 modal-focus.js#closeTopModal 按 LIFO 分派
+      // （各模块注册 closer，关闭时同步回收 history 条目）；下面的旧 if 链只作栈外直接 hidden 的兼容兜底。
+      if (closeTopModal()) return;
       // 分组弹层开着时 Esc 先关弹层（D12 返回键语义）
       if (!$("move-group-modal").hidden || !$("group-manage-modal").hidden) {
         closeGroupModals();

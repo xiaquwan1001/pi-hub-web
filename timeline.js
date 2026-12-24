@@ -6,7 +6,7 @@ import { patchItem } from "./messages.js";
 import { isPinned } from "./compose.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
-import { modalClosed, modalOpened } from "./modal-focus.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 import { observeResize } from "./platform-observe.js";
 // R4 互斥（PLAN web-scroll-anchor-r1）：跳转 / prepend 恢复 / 进度轨手势期间 Restore 与折叠补偿都跳过；「↑ 最早 / ↓ 最新」行判据与 DOM 在 jump-row.js。
 import { anchorGate, followGateTransition, forgetReadAnchor, withoutAnchor } from "./scroll-anchor.js";
@@ -500,14 +500,14 @@ function renderUsageStats() {
 
 export function openUsageStats() {
   renderUsageStats();
-  $("usage-stats").hidden = false;
-  modalOpened($("usage-stats"));
+  openModal("usage-stats");
 }
 
 export function closeUsageStats() {
-  $("usage-stats").hidden = true;
-  modalClosed($("usage-stats"));
+  closeModal("usage-stats");
 }
+
+registerModalCloser("usage-stats", closeUsageStats);
 
 /** 自动翻页防抖（ms）：等惯性/拖拽停下来再拉页，不把 DOM 手术插在滚动中途。 */
 const AUTO_LOAD_DEBOUNCE_MS = 100;

@@ -8,7 +8,7 @@ import { api } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
 import { formatUptime, liveLivenessOf } from "./model.js";
-import { modalClosed, modalOpened } from "./modal-focus.js";
+import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 
 // Q7/P1-2 UI 降级：探测当前网页会话是否具备 operator 写能力（结果只用于置灰/引导，服务端仍每次强制 operator 门）。
 // 探针 = GET /v1/admin/diagnostics：operator → 200 且 operator:true；未授权/只读 cookie → 403；
@@ -223,14 +223,14 @@ export async function loadOpsPanel() {
 }
 
 export async function openOpsPanel() {
-  $("ops-panel").hidden = false;
-  modalOpened($("ops-panel"));
+  openModal("ops-panel");
   await loadOpsPanel();
 }
 
 export function closeOpsPanel() {
-  $("ops-panel").hidden = true;
-  modalClosed($("ops-panel"));
+  closeModal("ops-panel");
 }
+
+registerModalCloser("ops-panel", closeOpsPanel);
 
 /** 设置面 / 存活上限 / 子代理面板 / 更新横幅 / 首次运行 / 用量弹层关闭（由 app.js#wire 调用）。 */
