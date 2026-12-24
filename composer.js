@@ -25,6 +25,7 @@ import { planAttachmentAdds } from "./model-attachments.js";
 import { abortPlan } from "./model-queue.js";
 import { DRAFTS_INDEX_STORE_KEY, capDraftKeys } from "./model-drafts.js";
 import { endpointPath } from "./protocol-path.js";
+import { clearPromptMessageId, newIdempotencyKey, promptMessageId } from "./protocol-client.js";
 import { t, tError } from "./i18n.js";
 import { copyText } from "./clipboard.js";
 import {
@@ -48,13 +49,8 @@ let sendInFlight = false;
 let ensureSessionInFlight = null;
 /** 本次草稿建会话的幂等键（同 cwd+model 的失败重试复用；成功后清空）。 */
 let sessionCreateAttempt = null;
-
-/** 客户端幂等键：每次草稿建会话尝试生成一个，并发/重试复用（服务端按 auth+key 短窗口去重）。 */
-function newClientRequestId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
+/** 本次 prompt 的幂等键槽（client-audit 04 E9：同会话+正文+发送方式的失败重试复用；成功后清空）。 */
+const promptAttempt = { attempt: null };
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
   ({ loadThinking, downloadBlob, openDrawer } = deps);
@@ -322,7 +318,7 @@ export async function ensureSession() {
   // 幂等键（dup-session-send-r1）：同一次草稿建会话（同 cwd+model）的并发/失败重试复用同一个 key。
   const signature = `${cwd}\n${pending}`;
   if (!sessionCreateAttempt || sessionCreateAttempt.signature !== signature) {
-    sessionCreateAttempt = { signature, key: newClientRequestId() };
+    sessionCreateAttempt = { signature, key: newIdempotencyKey("web-create") };
   }
   body.clientRequestId = sessionCreateAttempt.key;
   const run = (async () => {
@@ -399,7 +395,11 @@ export async function send() {
         if (state.streamingSendMode === "followUp") body.streamingBehavior = "followUp";
         else body.streamingBehavior = "steer";
       }
+      // E9：每条新消息一个 clientMessageId；失败重试复用同 id，成功清除（服务端短窗幂等）。
+      const promptKey = promptMessageId(promptAttempt, `${id}\n${finalText}\n${body.streamingBehavior ?? ""}`);
+      body.clientMessageId = promptKey;
       const data = await api(endpointPath("session-prompt", { id }), { method: "POST", body });
+      clearPromptMessageId(promptAttempt, promptKey);
       // 真的发出去才清附件（失败路径要原样还回去）：写字时那个键 + 现在这个键都清，
       // 因为 ensureSession 新建会话时键会从 `n:<cwd>` 换成新会话 id（两边都不能残留）。
       state.attachmentsByKey = dropAttachmentsKey(state.attachmentsByKey, sentDraftKey);

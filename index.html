@@ -634,7 +634,7 @@
 
     <!-- Model & gateway config panel (client-pi-config-r1): operator-only GET/PUT via pi-model-config-* endpoints;
          OAuth/account row is informational only (no login button, no login endpoint call). All rendering uses textContent/value. -->
-    <section id="pi-config-panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="pi-config-title" hidden>
+    <dialog id="pi-config-panel" class="modal" aria-labelledby="pi-config-title">
       <div class="modal-card ops-card pi-config-card">
         <h2 id="pi-config-title" data-i18n="piConfig.title"></h2>
         <p id="pi-config-degrade" class="hint small ops-degrade" hidden></p>
@@ -691,7 +691,7 @@
           <button id="btn-pi-config-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
       </div>
-    </section>
+    </dialog>
 
     <!-- 开机名单（boot-GUI hub 侧 R3 / R5 框架优先）：编辑 CONFIG_DIR 固定文件 boot-list.txt / boot-aliases.tsv（可写），
          展示 boot-sessions.json（只读）；保存后校验只调 plugin `taskboard boot --validate --json`，
@@ -771,7 +771,7 @@
 
     <!-- 用量统计弹层（W4）：顶栏直达条 饼图 用量入口，字段全部来自 /v1/sessions/:id/stats（state.stats）。
          会话累计口径；每轮的数字在每条 assistant 消息末尾的 .turn-usage 行里。 -->
-    <section id="usage-stats" class="modal" role="dialog" aria-modal="true" aria-labelledby="usage-stats-title" hidden>
+    <dialog id="usage-stats" class="modal" aria-labelledby="usage-stats-title">
       <div class="modal-card">
         <h2 id="usage-stats-title" data-i18n="usageStats.title"></h2>
         <div id="usage-stats-grid" class="usage-stats-grid"></div>
@@ -779,11 +779,11 @@
           <button id="usage-stats-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
       </div>
-    </section>
+    </dialog>
 
     <!-- 分享内容预览（D11 批量分享 / 轮次分享，对齐安卓 SharePreviewDialog）：正文 textContent 写入，
          Esc / 点背景 / 关闭键关；「复制」写剪贴板，「下载 .md」落盘 pi-hub-<时间戳>.md。 -->
-    <section id="share-preview" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-preview-title" hidden>
+    <dialog id="share-preview" class="modal" aria-labelledby="share-preview-title">
       <div class="modal-card share-card">
         <h2 id="share-preview-title" data-i18n="sharePreview.title"></h2>
         <pre id="share-preview-text" class="share-preview-text"></pre>
@@ -793,7 +793,7 @@
           <button id="share-preview-close" class="btn" type="button" data-i18n="common.close"></button>
         </div>
       </div>
-    </section>
+    </dialog>
 
     <!-- 摘录图片分享卡片（B-37，对齐 DeepSeek 分享页）：会话内选中文本 → 浮条「分享」打开；
          Canvas 按 model-share-card.js 统一排版绘制预览，分享 / 保存 PNG（文件名 pi-hub-share-*.png）。 -->
@@ -822,7 +822,7 @@
     <!-- 「压缩前历史」只读视图（dispatch-r14 W-PIN；INTERACTION-AUDIT §1.2 #10，对齐安卓
          SessionEntriesDialog）：GET /v1/sessions/:id/entries 原始条目（含压缩前与被放弃分支），
          只读、不轮询；nextSince 续页、关闭/Esc/点背景关。全部 textContent 写入。 -->
-    <section id="session-entries" class="modal" role="dialog" aria-modal="true" aria-labelledby="session-entries-title" hidden>
+    <dialog id="session-entries" class="modal" aria-labelledby="session-entries-title">
       <div class="modal-card entries-card">
         <div class="entries-head">
           <div>
@@ -838,7 +838,7 @@
           <button id="btn-entries-more" class="btn primary" type="button" data-i18n="entries.loadMore" hidden></button>
         </div>
       </div>
-    </section>
+    </dialog>
 
     <!-- N6（rewind-any-point-r1）：「回退到任意点位」选择器弹层（GET /entries → rewindPoints → 二次确认 →
          POST /command {text:"/tree <entryId>"}）。列表/确认区由 rewind-picker.js 动态生成（textContent）。 -->

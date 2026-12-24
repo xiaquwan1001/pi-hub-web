@@ -280,6 +280,8 @@ export const state = {
   globalStream: null,
   /** 全局事件流是否活着：`live_sessions/session_live` 实时推送；不可用时由 10s 快照轮询兜底。 */
   globalStreamUp: false,
+  /** E4/E7：全局流摘要基线 + 协议协商状态（capabilities / 版本 / 不匹配提示；旧服务端保守缺省）。 */
+  globalSessionsDigest: null, capabilities: [], capabilitiesKnown: false, protocolStatus: "unknown", serverProtocolVersion: null, protocolNotice: null,
   /**
    * 当前会话是否「只读打开中」（peek-mode-r1：`detail` 说不能连 /events）。
    * 发送成功（服务端 `claimed:true`）时据此决定要不要弹「已接管」—— 已经实时/桌面 attach 时不弹。

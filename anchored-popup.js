@@ -7,15 +7,46 @@
 //   - bindLongPress(root, selector, onTrigger, { thresholdMs, movePx, enabled })：长按计时 + 位移取消，
 //     复用 model-menu.js#rowMenuTrigger 判据；仅 mouse pointer 不启动计时器（桌面误触防护，W11）。
 // 定位沿用 model.js#menuPlacement（与 web-model 的 menu-place 夹具同口径）；point 锚点按视口 clamp。
+// Popover 渐进增强（client-audit 02 F2）：支持 `showPopover/hidePopover` 的浏览器把浮层挂到 top-layer
+// （`popover="manual"` + showPopover）—— 外部 pointerdown/Esc/blur/scroll/resize 销毁仍由本模块统一接管；
+// 不支持时回退现有手动定位/hidden 开关，调用方 API（openAnchoredPopup/closeAnchoredPopup/bindLongPress）不变。
 import { menuPlacement } from "./model.js";
 import { ROW_MENU_LONG_PRESS_MS, rowMenuTrigger } from "./model-menu.js";
 
 /** 长按位移容差（px）：指针移动超过即取消长按计时。 */
 export const LONG_PRESS_MOVE_PX = 10;
 
-/** 当前唯一打开的浮层：{ el, anchor, onClose }。 */
+/** 当前唯一打开的浮层：{ el, anchor, onClose, usedPopover }。 */
 let active = null;
 let listenersBound = false;
+
+/** 浏览器支持 Popover API 时把元素放进 top-layer（manual：light dismiss 仍走本模块统一监听）。 */
+function popoverCapable(el) {
+  return Boolean(el) && typeof el.showPopover === "function" && typeof el.hidePopover === "function" && typeof el.setAttribute === "function";
+}
+
+function showPopupLayer(el) {
+  if (!popoverCapable(el)) return false;
+  try {
+    el.setAttribute("popover", "manual");
+    const alreadyOpen = typeof el.matches === "function" && el.matches(":popover-open");
+    if (!alreadyOpen) el.showPopover();
+    return true;
+  } catch {
+    if (typeof el.removeAttribute === "function") el.removeAttribute("popover");
+    return false;
+  }
+}
+
+function hidePopupLayer(el, usedPopover) {
+  if (!usedPopover || !el) return;
+  try {
+    if (typeof el.hidePopover === "function") el.hidePopover();
+  } catch {
+    // 已关闭/未连接：仍清属性，保持 DOM 回到旧形态。
+  }
+  if (typeof el.removeAttribute === "function") el.removeAttribute("popover");
+}
 
 function isPointAnchor(anchor) {
   return Boolean(anchor) && typeof anchor === "object" && typeof anchor.getBoundingClientRect !== "function";
@@ -97,11 +128,13 @@ function bindGlobalListeners() {
  */
 export function openAnchoredPopup(el, anchor, options = {}) {
   if (!el) return null;
+  const previous = active;
   if (active && active.el !== el) closeAnchoredPopup();
   bindGlobalListeners();
   el.hidden = false;
+  const usedPopover = previous && previous.el === el && previous.usedPopover ? true : showPopupLayer(el);
   positionPopup(el, anchor, options);
-  active = { el, anchor, onClose: typeof options.onClose === "function" ? options.onClose : null };
+  active = { el, anchor, onClose: typeof options.onClose === "function" ? options.onClose : null, usedPopover };
   return el;
 }
 
@@ -112,6 +145,7 @@ export function closeAnchoredPopup(el) {
   const current = active;
   active = null;
   if (current.el) {
+    hidePopupLayer(current.el, current.usedPopover);
     current.el.hidden = true;
     if (current.el.dataset) delete current.el.dataset.anchor;
   }

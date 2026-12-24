@@ -572,8 +572,8 @@ export const ZH_CN = {
   "net.disconnected": "连接断开，正在重连…",
   "net.connecting": "连接中",
   "net.historyReloadFailed": "历史重载失败：{message}",
-  "net.tooManyAttempts": "尝试太频繁，等一分钟再试",
-  "net.badToken": "令牌错误",
+  "net.tooManyAttempts": "尝试太频繁，等一分钟再试", "net.rateLimitedWait": "请求太频繁，请 {seconds} 秒后再试",
+  "net.protocolNewer": "服务端协议版本 {server} 比网页（{app}）新：请刷新或更新网页后再用新能力", "net.protocolOlder": "服务端协议版本 {server} 比网页（{app}）旧：部分能力可能不可用，请更新服务端", "net.badToken": "令牌错误",
   "net.loginFailed": "登录失败：{message}",
   // dual-client-align-r2 w1 B-22（w0 落键）：连接状态详情弹层（令牌只显示掩码/HttpOnly Cookie 说明）
   "net.detailStatus": "连接状态：{status}",

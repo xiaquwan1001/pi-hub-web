@@ -40,7 +40,7 @@ export const RECONNECT_MAX_MS = CONNECTION.reconnect.maxMs;
  * @param {object} [options.handlers]
  * @param {(payload: object, seq: number|null) => void} [options.handlers.onEvent] 实时段交付
  * @param {(payload: object, seq: number|null) => void} [options.handlers.onReplay] 首连回放段交付（`live` 之前）
- * @param {(info: {since: number, epoch: string|null}) => void} [options.handlers.onLive] 边界帧
+ * @param {(info: {since: number, epoch: string|null, payload: object}) => void} [options.handlers.onLive] 边界帧（payload = 原始 live 帧，含全局流 sessionsDigest）
  * @param {(gap: {oldestSeq: number|null, latestSeq: number|null, since: number|null}) => void} [options.handlers.onGap]
  * @param {() => void} [options.handlers.onReload] gap 之后：调用方全量重拉历史
  * @param {(state: "open"|"down"|"connecting") => void} [options.handlers.onState] 链路状态
@@ -124,7 +124,7 @@ export function createStream({
     const liveSince = Number(ev.since);
     if (Number.isFinite(liveSince)) cursor = Math.max(cursor, liveSince);
     fails = 0;
-    onLive({ since: cursor, epoch: liveEpoch });
+    onLive({ since: cursor, epoch: liveEpoch, payload: ev });
     if (pendingGap) {
       pendingGap = null;
       onReload();

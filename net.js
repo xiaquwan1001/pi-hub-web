@@ -5,12 +5,24 @@ import { historyPageQuery, liveMessageKey, oldestEntryId } from "./model.js";
 import { historyTsFloor } from "./model-view.js";
 import { createStream } from "./stream.js";
 import { endpointPath } from "./protocol-path.js";
+import { PROTOCOL_VERSION } from "./protocol.generated.js";
+import {
+  DEFAULT_RETRY_AFTER_MS,
+  capabilitiesOf,
+  errorEnvelopeOf,
+  negotiateProtocol,
+  parseRetryAfterHeaderMs,
+  planGlobalLiveSync,
+  planRetry,
+  retryAfterSeconds,
+  sessionsDigestOf,
+} from "./protocol-client.js";
 import { t } from "./i18n.js";
 import { serverStatusView } from "./model-status-view.js";
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
-let applyStats, renderHistoryPreservingLive, saveHistoryCache, handleEvent, applyReplay, showLogin, start;
+let applyStats, renderHistoryPreservingLive, saveHistoryCache, handleEvent, applyReplay, showLogin, start, reloadSessions;
 
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
@@ -22,11 +34,25 @@ export function link(deps) {
   applyReplay,
   showLogin,
   start,
+  reloadSessions,
 } = deps);
 }
 
+/** 响应头取值：兼容真 Headers 与测试里 Map/对象形态的假响应。 */
+function headerOf(headers, name) {
+  if (!headers) return null;
+  if (typeof headers.get === "function") return headers.get(name) ?? headers.get(name.toLowerCase()) ?? null;
+  if (typeof headers === "object") {
+    const lower = name.toLowerCase();
+    for (const [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower) return value;
+  }
+  return null;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 class ApiError extends Error {
-  constructor(status, code, message, hint, data) {
+  constructor(status, code, message, hint, data, { retryable = null, retryAfterMs = null } = {}) {
     super(message || `HTTP ${status}`);
     this.status = status;
     this.code = code;
@@ -34,10 +60,13 @@ class ApiError extends Error {
     this.hint = hint;
     // queue-reorder-r1 Stage 2：error.data（409 queue_conflict 的 current 快照）；缺省 null。
     this.data = data ?? null;
+    // client-audit 04 E8：通用错误封装 retryable/retryAfterMs（body 优先，Retry-After 头兜底）。
+    this.retryable = typeof retryable === "boolean" ? retryable : null;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
-async function request(path, { method = "GET", body, raw = false, contentType } = {}) {
+async function requestOnce(path, { method = "GET", body, raw = false, contentType } = {}) {
   const headers = {};
   const opts = { method, credentials: "same-origin", headers };
   if (body !== undefined && body !== null) {
@@ -61,15 +90,53 @@ async function request(path, { method = "GET", body, raw = false, contentType } 
     }
   }
   if (!res.ok) {
+    const meta = errorEnvelopeOf(payload);
+    const retryAfterMs = meta.retryAfterMs ?? parseRetryAfterHeaderMs(headerOf(res.headers, "retry-after"));
     throw new ApiError(
       res.status,
-      payload?.error?.code ?? null,
-      payload?.error?.message ?? `HTTP ${res.status}`,
-      payload?.error?.hint ?? null,
+      meta.code,
+      meta.message ?? `HTTP ${res.status}`,
+      meta.hint,
       payload?.error?.data ?? null,
+      { retryable: meta.retryable, retryAfterMs },
     );
   }
   return payload;
+}
+
+/** 429 统一提示：按 contract retryAfterMs/Retry-After 给等待秒数（调用方失败兜底显示 err.message）。 */
+function finalizeApiError(err) {
+  if (err instanceof ApiError && err.status === 429) {
+    const seconds = retryAfterSeconds(err.retryAfterMs ?? DEFAULT_RETRY_AFTER_MS);
+    err.message = t("net.rateLimitedWait", { seconds });
+  }
+  return err;
+}
+
+/**
+ * 一次请求（含 E8 安全方法重试）：GET/HEAD 遇到 retryable（或 429/5xx）按 retryAfterMs/Retry-After
+ * 等待后重试一次；POST/PUT 等非幂等写绝不重试（prompt 等防重复投递）。
+ */
+async function request(path, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  let attempt = 0;
+  while (true) {
+    try {
+      return await requestOnce(path, options);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      const plan = planRetry({
+        method,
+        status: err.status,
+        retryable: err.retryable,
+        retryAfterMs: err.retryAfterMs,
+        attempt,
+      });
+      if (!plan.retry) throw finalizeApiError(err);
+      attempt += 1;
+      if (plan.delayMs > 0) await sleep(plan.delayMs);
+    }
+  }
 }
 
 /** CSRF 过期/会话重建时刷新一次再重试（其余错误原样抛）。 */
@@ -82,6 +149,34 @@ export async function api(path, options = {}) {
       return await request(path, options);
     }
     throw err;
+  }
+}
+
+/**
+ * 启动/连接时的协议协商（E7）：读 `/v1/health` 的 `protocolVersion` 与 `capabilities`，
+ * 落 `state.capabilities`/`state.protocolStatus`，版本不匹配给可见但非阻断的 toast 提示。
+ * `api()` 自己处理 429/5xx 重试；健康检查失败不阻断启动。
+ */
+export async function checkProtocolNegotiation() {
+  try {
+    const health = await api(endpointPath("health"));
+    const caps = capabilitiesOf(health);
+    state.capabilities = caps.list;
+    state.capabilitiesKnown = caps.supported;
+    const negotiation = negotiateProtocol(health, { appVersion: PROTOCOL_VERSION });
+    state.protocolStatus = negotiation.status;
+    state.serverProtocolVersion = negotiation.serverVersion;
+    if (negotiation.compatible) {
+      state.protocolNotice = null;
+      return negotiation;
+    }
+    const key = negotiation.status === "newer" ? "net.protocolNewer" : "net.protocolOlder";
+    const notice = t(key, { server: negotiation.serverVersion, app: negotiation.appVersion });
+    state.protocolNotice = notice;
+    toast(notice, 8000);
+    return negotiation;
+  } catch {
+    return null;
   }
 }
 
@@ -410,6 +505,7 @@ export function connectStream() {
  */
 export function connectGlobalStream() {
   if (state.globalStream) return state.globalStream;
+  let boundaryCount = 0;
   state.globalStream = createStream({
     url: endpointPath("global-events"),
     since: 0,
@@ -418,6 +514,19 @@ export function connectGlobalStream() {
     EventSourceImpl: EventSource,
     handlers: {
       onEvent: (payload) => dispatchStreamFrame(payload, { globalOnly: true }),
+      // E4：全局流无 replay/seq，live 边界帧带 sessionsDigest；摘要变化或重连后重拉会话列表
+      // （外部 TUI 新建的会话不在推送集合里，靠这条自动补上，不用再等用户点刷新）。
+      onLive: (info) => {
+        const digest = sessionsDigestOf(info?.payload);
+        const plan = planGlobalLiveSync({
+          previousDigest: state.globalSessionsDigest,
+          nextDigest: digest,
+          reconnect: boundaryCount > 0,
+        });
+        boundaryCount += 1;
+        state.globalSessionsDigest = plan.nextDigest;
+        if (plan.reload) Promise.resolve(reloadSessions?.()).catch(() => {});
+      },
       onGap: () => {},
       onReload: () => {},
       onState: (phase) => {
@@ -436,6 +545,7 @@ export function stopGlobalStream() {
   state.globalStream?.close();
   state.globalStream = null;
   state.globalStreamUp = false;
+  state.globalSessionsDigest = null;
 }
 
 /**

@@ -1,7 +1,6 @@
 // pi hub 网页端入口（薄壳）：启动、SSE 事件分发、DOM 事件绑定、跨模块 link 装配。
 import { $, applyQueueFrame, linkQueue, STORE_KEYS, state, store } from "./state.js";
-import * as net from "./net.js";
-import * as messages from "./messages.js";
+import * as net from "./net.js"; import * as messages from "./messages.js";
 import * as timeline from "./timeline.js";
 import * as sessions from "./sessions.js";
 import * as drawer from "./drawer.js";
@@ -16,6 +15,7 @@ import { handoffToastVisible, insertSessionRow, parseCollapsedGroups, parseProce
 import { applySessionDeleted } from "./session-delete.js";
 import { bindCwdPicker } from "./cwd-picker.js";
 import { endpointPath } from "./protocol-path.js";
+import { resetNegotiationState } from "./protocol-client.js";
 import { t, tError } from "./i18n.js";
 
 export function handleEvent(ev) {
@@ -235,7 +235,7 @@ export async function start() {
   // 串起来就是 1 s 多的「空态反复重排」，低端机/公网隧道路径下非常明显。
   showApp();
   net.markAuthed(true); net.connectGlobalStream();
-  await Promise.all([net.loadCsrf(), composer.loadModels(), sessions.loadSessions()]);
+  await Promise.all([net.loadCsrf(), composer.loadModels(), sessions.loadSessions(), net.checkProtocolNegotiation()]);
   composer.loadCommands().catch(() => {});
   // 两件「新手友好」的事与主流程解耦：失败不挡聊天
   panels.maybeShowFirstRun();
@@ -254,11 +254,10 @@ async function logout() {
   // 即使 csrf 过期也要清本地状态
   await net.api(endpointPath("web-logout"), { method: "POST", body: {} }).catch(() => {});
   net.stopStream(); net.stopGlobalStream();
-  state.sessionId = null;
-  state.csrf = null;
+  state.sessionId = null; state.csrf = null;
+  resetNegotiationState(state);
   store(STORE_KEYS.session, "");
-  $("session-actions").hidden = true;
-  $("live-slot").hidden = true;
+  $("session-actions").hidden = true; $("live-slot").hidden = true;
   panels.clearAgentBadge();
   showLogin();
 }
@@ -343,6 +342,7 @@ function linkModules() {
     applyReplay: messages.applyReplayText,
     showLogin,
     start,
+    reloadSessions: sessions.loadSessions,
   });
   messages.link({
     drawProgress: timeline.drawProgress,

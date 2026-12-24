@@ -572,8 +572,8 @@ export const EN = {
   "net.disconnected": "Disconnected; reconnecting…",
   "net.connecting": "Connecting",
   "net.historyReloadFailed": "Reloading history failed: {message}",
-  "net.tooManyAttempts": "Too many attempts; wait a minute and retry",
-  "net.badToken": "Invalid token",
+  "net.tooManyAttempts": "Too many attempts; wait a minute and retry", "net.rateLimitedWait": "Too many requests; retry in {seconds}s",
+  "net.protocolNewer": "Server protocol version {server} is newer than this page ({app}): refresh or update the web UI to use the new capabilities", "net.protocolOlder": "Server protocol version {server} is older than this page ({app}): some capabilities may be unavailable; update the server", "net.badToken": "Invalid token",
   "net.loginFailed": "Login failed: {message}",
   // dual-client-align-r2 w1 B-22（w0 落键）：连接状态详情弹层（令牌只显示掩码/HttpOnly Cookie 说明）
   "net.detailStatus": "Connection: {status}",
