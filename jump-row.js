@@ -35,6 +35,32 @@ export function scheduleJumpRow() {
 }
 
 /**
+ * 胶囊上滚轮转发（R-E，web-scroll-top-jitter-r1 单列待办）：胶囊 `.jump` 是 `#messages` 的**兄弟**
+ * 浮层（pointer-events:auto），浏览器只滚命中目标的滚动祖先 ⇒ 滚轮落在胶囊上时正文被吞。
+ * 行容器上委托 `wheel`（passive:false）：只接管落在 `.jump` 上的事件，按 delta 写
+ * `#messages.scrollTop` 并 preventDefault，滚动照常走正文的 scroll 事件链（显隐/跟随/自动翻页
+ * 由原监听结算）；点击、焦点、显隐判据不变。deltaMode 1=行（16px）、2=页（正文可视高）。
+ */
+function wheelDeltaPx(event, box) {
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientHeight : 1;
+  return (Number(event.deltaY) || 0) * unit;
+}
+
+export function forwardCapsuleWheel(event, box = $("messages")) {
+  if (!box || !event?.target?.closest?.(".jump")) return false;
+  const delta = wheelDeltaPx(event, box);
+  if (!delta) return false;
+  event.preventDefault();
+  box.scrollTop += delta;
+  return true;
+}
+
+function bindCapsuleWheel(row) {
+  if (!row) return;
+  row.addEventListener("wheel", (event) => forwardCapsuleWheel(event), { passive: false });
+}
+
+/**
  * 浮起几何（P7）：行容器必须零高、绝对定位（相对 `.app` 内容列，**不是 fixed**）——
  * 上条贴消息区上沿（top = 消息区顶 + 8），下条贴 composer 上方（bottom = composer 高 + 8）。
  * 由 `bindJumpRow` 的 ResizeObserver / resize 重算，输入框长高或横幅出现都跟得上。
@@ -60,6 +86,8 @@ export function bindJumpRow() {
   positionJumpRow();
   observeResize([$("messages"), document.querySelector(".composer")], positionJumpRow);
   window.addEventListener("resize", positionJumpRow);
+  bindCapsuleWheel($("jump-oldest-row"));
+  bindCapsuleWheel($("jump-row"));
 }
 
 /**
