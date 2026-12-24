@@ -526,7 +526,7 @@ function patchUserItem(item) {
   if (item.editing === true) return;
   const rawTag = notifyTagOf(item.text);
   const custom = item.messageType === "custom_message";
-  const tag = rawTag ?? (custom ? { tag: item.customType || t("rewind.pickerKindCustom"), body: item.text } : null);
+  const tag = rawTag ?? (custom ? { tag: item.customType || t("rewind.pickerKindCustomMessage"), body: item.text } : null);
   if (!tag) {
     wrap?.classList.remove("tagged");
     if (refs.sysTag) refs.sysTag.hidden = true;

@@ -4,8 +4,10 @@
 //   - landing "before" = pi `resolveTreeNavigationTarget` 的 user / custom_message（leaf 移到 parentId）；
 //   - landing "at"     = 其它任何 entry（leaf 移到该 entry 自身）；
 //   - warning "dangling_tool_call" = 落点路径上有 assistant 的 toolCall 没被路径上的 toolResult 配对。
-// 过滤：只列 `message` / `custom_message`；记账/压缩条目（label/compaction/...）与 pi 内部
-// `role:"system"`（提示词/工具装载快照）不列为聊天回退点；排队消息没有 entry，天然不进本函数。
+// 过滤（rewind-fidelity-r1 PLAN §3）：默认列 `message` / `custom_message` / `compaction` /
+// `branch_summary`；`includeAllEntries` 时再列 `label` / `model_change` / `thinking_level_change` /
+// `context_edit` / `custom` / `session_info`；`type=="usage"` 与未知 type 永不列。
+// 排队消息没有 entry，天然不进本函数。
 "use strict";
 
 import { notifyTagOf } from "./model.js";
@@ -16,7 +18,7 @@ export const REWIND_LANDING = Object.freeze({ BEFORE: "before", AT: "at" });
 /** 悬挂 toolCall 的 warning 标识（与服务端 `warnings:["dangling_tool_call"]` 同值）。 */
 export const REWIND_WARNING_DANGLING = "dangling_tool_call";
 
-/** 可回退点类型（与 PLAN §S2 / android `RewindKind` 同名同值）。 */
+/** 可回退点类型（与 PLAN §3 / android `RewindKind` 同名同值）。 */
 export const REWIND_KINDS = Object.freeze({
   USER: "user",
   SYSTEM: "system",
@@ -24,6 +26,30 @@ export const REWIND_KINDS = Object.freeze({
   INTERRUPTED: "interrupted",
   TOOL_RESULT: "toolResult",
   CUSTOM_MESSAGE: "customMessage",
+  BASH_EXECUTION: "bashExecution",
+  COMPACTION: "compaction",
+  BRANCH_SUMMARY: "branchSummary",
+  SYSTEM_ENTRY: "systemEntry",
+  LABEL: "label",
+  MODEL_CHANGE: "modelChange",
+  THINKING_LEVEL_CHANGE: "thinkingLevelChange",
+  CONTEXT_EDIT: "contextEdit",
+  CUSTOM: "custom",
+  SESSION_INFO: "sessionInfo",
+});
+
+/** 默认就列的点位条目类型（`includeAllEntries=false`）。 */
+const DEFAULT_ENTRY_TYPES = new Set(["message", "custom_message", "compaction", "branch_summary"]);
+/** `includeAllEntries=true` 额外列的记账/设置条目类型（`usage` 与未知 type 永不列）。 */
+const SETTINGS_ENTRY_TYPES = new Set(["label", "model_change", "thinking_level_change", "context_edit", "custom", "session_info"]);
+const ALL_ENTRY_TYPES = new Set([...DEFAULT_ENTRY_TYPES, ...SETTINGS_ENTRY_TYPES]);
+const SETTINGS_KIND_BY_TYPE = Object.freeze({
+  label: REWIND_KINDS.LABEL,
+  model_change: REWIND_KINDS.MODEL_CHANGE,
+  thinking_level_change: REWIND_KINDS.THINKING_LEVEL_CHANGE,
+  context_edit: REWIND_KINDS.CONTEXT_EDIT,
+  custom: REWIND_KINDS.CUSTOM,
+  session_info: REWIND_KINDS.SESSION_INFO,
 });
 
 /**
@@ -39,7 +65,6 @@ export function rewindLandingOfKind(kindOrRole) {
     : REWIND_LANDING.AT;
 }
 
-const POINT_ENTRY_TYPES = new Set(["message", "custom_message"]);
 const TEXT_PREVIEW_MAX = 80;
 
 /** 正文开头的 hub/插件注入标签（`【pi:<source>[:<kind>]】`；复用 `model.js#notifyTagOf` 同一判据）。 */
@@ -168,15 +193,22 @@ function toolCallsOf(entry) {
   return out;
 }
 
-/** 一条目是哪种可回退点；不是聊天回退点返回 null（pi 内部 role=system / 记账条目 / custom 等）。 */
-function classifyEntry(entry) {
+/** 一条目是哪种可回退点；不是聊天回退点返回 null（usage / 未知 type / 未开 all 的设置条目）。 */
+function classifyEntry(entry, includeAllEntries) {
   const type = typeof entry?.type === "string" ? entry.type : "";
   if (type === "custom_message") {
     return { kind: REWIND_KINDS.CUSTOM_MESSAGE, role: "custom", landing: REWIND_LANDING.BEFORE };
   }
+  if (type === "compaction") return { kind: REWIND_KINDS.COMPACTION, role: "compaction", landing: REWIND_LANDING.AT };
+  if (type === "branch_summary") return { kind: REWIND_KINDS.BRANCH_SUMMARY, role: "branchSummary", landing: REWIND_LANDING.AT };
+  if (includeAllEntries && SETTINGS_KIND_BY_TYPE[type]) {
+    return { kind: SETTINGS_KIND_BY_TYPE[type], role: type, landing: REWIND_LANDING.AT };
+  }
   if (type !== "message") return null;
   const message = entry?.message && typeof entry.message === "object" ? entry.message : null;
   const role = typeof message?.role === "string" ? message.role : "";
+  if (role === "bashExecution") return { kind: REWIND_KINDS.BASH_EXECUTION, role, landing: REWIND_LANDING.AT };
+  if (role === "system") return { kind: REWIND_KINDS.SYSTEM_ENTRY, role, landing: REWIND_LANDING.AT };
   if (role === "user") {
     return isInjectedSystemText(textOfEntry(entry))
       ? { kind: REWIND_KINDS.SYSTEM, role, landing: REWIND_LANDING.BEFORE }
@@ -191,9 +223,35 @@ function classifyEntry(entry) {
   return null;
 }
 
-/** 单行预览（首行、≤TEXT_PREVIEW_MAX；系统条取标签后的正文，没有正文就显示标签本身）。 */
+/** 各种非聊天条目的 preview 字段（PLAN §3：compaction/branchSummary=summary；label=label；…）。 */
+const PREVIEW_FIELDS = Object.freeze({
+  [REWIND_KINDS.COMPACTION]: "summary",
+  [REWIND_KINDS.BRANCH_SUMMARY]: "summary",
+  [REWIND_KINDS.LABEL]: "label",
+  [REWIND_KINDS.MODEL_CHANGE]: "modelId",
+  [REWIND_KINDS.THINKING_LEVEL_CHANGE]: "thinkingLevel",
+  [REWIND_KINDS.CONTEXT_EDIT]: "targetId",
+  [REWIND_KINDS.CUSTOM]: "customType",
+  [REWIND_KINDS.SESSION_INFO]: "name",
+  [REWIND_KINDS.BASH_EXECUTION]: "command",
+});
+
+/** 取指定字段（entry 本体或 message 上均可；空串/坏值跳过）。 */
+function fieldTextOf(entry, field) {
+  for (const holder of [entry, entry?.message]) {
+    if (!holder || typeof holder !== "object") continue;
+    const value = holder[field];
+    if (typeof value === "string" && value.trim()) return value;
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return "";
+}
+
+/** 单行预览（首行、≤TEXT_PREVIEW_MAX；按 kind 取字段，缺则退正文；系统条取标签后的正文）。 */
 function previewOf(entry, kind) {
-  let text = textOfEntry(entry);
+  const field = PREVIEW_FIELDS[kind];
+  let text = field ? fieldTextOf(entry, field) : "";
+  if (!text) text = textOfEntry(entry);
   if (kind === REWIND_KINDS.SYSTEM) {
     const tag = notifyTagOf(text);
     text = tag ? tag.body || tag.tag : text;
@@ -238,15 +296,17 @@ function turnIndexFor(entries, entryId) {
 }
 
 /**
- * 可回退点列表。默认只列**活动路径**点（root→leaf 顺序）；`includeOffPath` 时把其余
- * `message`/`custom_message` 条目（旧分支）按 append 顺序追加在末尾（`onActivePath:false`）。
+ * 可回退点列表。默认只列**活动路径**点（root→leaf 顺序）；`includeOffPath` 时把其余可列入的条目
+ * （旧分支）按 append 顺序追加在末尾（`onActivePath:false`）；`includeAllEntries` 时额外列设置/记账条目。
  * @param {Array<any>} entriesOrMessages `/entries` 原始条目，或 `/history` messages（兜底变换）
  * @param {string|null} [leafId] 当前 leaf（`/entries` 的 `leafId`）
- * @param {{includeOffPath?:boolean}} [opts]
+ * @param {{includeOffPath?:boolean, includeAllEntries?:boolean}} [opts]
  * @returns {{points:Array<any>, activeLeafId:string|null}}
  */
 export function rewindPoints(entriesOrMessages, leafId, opts = {}) {
   const includeOffPath = opts?.includeOffPath === true;
+  const includeAllEntries = opts?.includeAllEntries === true;
+  const pointTypes = includeAllEntries ? ALL_ENTRY_TYPES : DEFAULT_ENTRY_TYPES;
   const { entries: list, fromMessages } = normalizeInput(entriesOrMessages);
   let leaf = typeof leafId === "string" && leafId ? leafId : null;
   // `/history` messages 没有 parent 链：整段就是活动路径 ⇒ leaf 缺省取最后一条。
@@ -258,8 +318,8 @@ export function rewindPoints(entriesOrMessages, leafId, opts = {}) {
   const seen = new Set();
   const addPoint = (entry, onActivePath) => {
     if (!entry || typeof entry.id !== "string" || !entry.id || seen.has(entry.id)) return;
-    if (!POINT_ENTRY_TYPES.has(entry.type)) return;
-    const classified = classifyEntry(entry);
+    if (!pointTypes.has(entry.type)) return;
+    const classified = classifyEntry(entry, includeAllEntries);
     if (!classified) return;
     seen.add(entry.id);
     const toolCalls = classified.role === "assistant" ? toolCallsOf(entry) : [];

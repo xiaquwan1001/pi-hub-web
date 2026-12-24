@@ -519,8 +519,12 @@ export function handoffToastVisible(evRow, observedCwd) {
  * `viewer` 是服务端**只增**字段，老服务端没有 ⇒ `viewer:null` 降级成「未运行」；`mode` 缺省按
  * `"owner"`（0.5.x 指针只有 pid）；缺字段/坏入参一律稳定降级，不抛。
  *
+ * `attachReadOnly` 是更窄的「桌面 owner attach 只读」判据（rewind 预拦）：只有非 live 且活着的
+ * `mode:"owner"` 写者才置真；idle（未运行，发送/回退会 spawn 接管）与 `mode:"viewer"` 都允许回退。
+ * 旧 `readOnly = !live` 语义保留给「未连实时流」的既有消费方。
+ *
  * @param {any} detail
- * @returns {{live:boolean, follow:boolean, viewer:{pid:number|null, alive:boolean, mode:"owner"|"viewer"}|null, readOnly:boolean, note:string}}
+ * @returns {{live:boolean, follow:boolean, viewer:{pid:number|null, alive:boolean, mode:"owner"|"viewer"}|null, readOnly:boolean, attachReadOnly:boolean, note:string}}
  */
 export function peekState(detail) {
   const live = detail?.live === true;
@@ -536,9 +540,10 @@ export function peekState(detail) {
   const desktopAttach = viewer?.alive === true && viewer.mode === "owner";
   const follow = live || desktopAttach;
   const readOnly = !live;
+  const attachReadOnly = !live && desktopAttach;
   // live 时不挂提示行（自己就是 owner，发送不是接管）；活指针分两档文案；否则「未运行」。
   const note = live ? "" : viewer?.alive ? (desktopAttach ? PEEK_NOTE_DESKTOP : PEEK_NOTE_VIEWER) : PEEK_NOTE_IDLE;
-  return { live, follow, viewer, readOnly, note };
+  return { live, follow, viewer, readOnly, attachReadOnly, note };
 }
 
 // ---------- 插件注入消息的标签（pi-plugins `notifyTag`，语法已冻结） ----------

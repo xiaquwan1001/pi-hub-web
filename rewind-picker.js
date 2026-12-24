@@ -21,7 +21,7 @@ import { startRewindEdit } from "./inline-edit.js";
 
 /**
  * 弹层视图状态（模块局部持有：不进 `state.js`，避免给共享底座加字段）。
- * @type {null | {sessionId:string, focusEntryId:string|null, includeOffPath:boolean, loading:boolean,
+ * @type {null | {sessionId:string, focusEntryId:string|null, includeOffPath:boolean, includeAll:boolean, loading:boolean,
  *   error:string|null, hint:string|null, entries:Array<any>, leafId:string|null, points:Array<any>,
  *   activeLeafId:string|null, confirm:{entryId:string, warning:string|null, warn:boolean, kind:string|null}|null,
  *   busy:boolean, direct:boolean}}
@@ -29,7 +29,8 @@ import { startRewindEdit } from "./inline-edit.js";
 let pickerView = null;
 let bound = false;
 
-const isReadOnly = () => state.peeking === true;
+// 只读预拦只看「桌面 owner attach」；idle/viewer 允许发 /tree（服务端 spawn/接管）。
+const isReadOnly = () => state.attachReadOnly === true;
 
 /** 会话是否 live（决定空列表说「没有点位」还是「未激活」）。 */
 function isLiveSession(id) {
@@ -51,7 +52,17 @@ const KIND_LABEL_KEYS = Object.freeze({
   system: "rewind.pickerKindSystem",
   interrupted: "rewind.pickerKindInterrupted",
   toolResult: "rewind.pickerKindToolResult",
-  customMessage: "rewind.pickerKindCustom",
+  customMessage: "rewind.pickerKindCustomMessage",
+  bashExecution: "rewind.pickerKindBashExecution",
+  compaction: "rewind.pickerKindCompaction",
+  branchSummary: "rewind.pickerKindBranchSummary",
+  systemEntry: "rewind.pickerKindSystemEntry",
+  label: "rewind.pickerKindLabel",
+  modelChange: "rewind.pickerKindModelChange",
+  thinkingLevelChange: "rewind.pickerKindThinkingLevelChange",
+  contextEdit: "rewind.pickerKindContextEdit",
+  custom: "rewind.pickerKindCustom",
+  sessionInfo: "rewind.pickerKindSessionInfo",
 });
 
 /** 点类型文案（§3 键表：toolResult/toolCall 带 {name}；只含 toolCall 的 assistant 点按工具调用显示）。 */
@@ -231,6 +242,11 @@ function renderPicker() {
     branches.checked = view.includeOffPath === true;
     branches.disabled = view.direct === true;
   }
+  const allEntries = $("rewind-picker-all");
+  if (allEntries) {
+    allEntries.checked = view.includeAll === true;
+    allEntries.disabled = view.direct === true;
+  }
   const list = $("rewind-picker-list");
   if (list) {
     list.textContent = "";
@@ -254,9 +270,12 @@ async function fetchEntriesRaw(id) {
   });
 }
 
-/** 用当前 entries + includeOffPath 重算点位（切「显示旧分支」不重新请求）。 */
+/** 用当前 entries + 开关重算点位（切「显示旧分支」/「显示全部条目」不重新请求）。 */
 function applyPoints(view) {
-  const result = rewindPoints(view.entries, view.leafId, { includeOffPath: view.includeOffPath === true });
+  const result = rewindPoints(view.entries, view.leafId, {
+    includeOffPath: view.includeOffPath === true,
+    includeAllEntries: view.includeAll === true,
+  });
   view.points = result.points;
   view.activeLeafId = result.activeLeafId;
 }
@@ -419,6 +438,16 @@ function onBranchesChange(event) {
   renderPicker();
 }
 
+function onAllEntriesChange(event) {
+  const view = pickerView;
+  if (!view) return;
+  view.includeAll = event?.target?.checked === true;
+  view.confirm = null;
+  view.hint = null;
+  if (view.entries.length) applyPoints(view);
+  renderPicker();
+}
+
 function onPickerKeydown(event) {
   if (event.key !== "Escape" || !pickerView) return;
   // 捕获阶段吃掉 Esc：不穿透到 dialogs.js 的菜单/抽屉关闭逻辑。
@@ -436,15 +465,16 @@ function ensureBound() {
   bound = true;
   $("rewind-picker")?.addEventListener("click", onPickerClick);
   $("rewind-picker-branches")?.addEventListener("change", onBranchesChange);
+  $("rewind-picker-all")?.addEventListener("change", onAllEntriesChange);
   document.addEventListener("keydown", onPickerKeydown, true);
 }
 
 /**
  * 打开「回退到任意点位」选择器：拉一次 `/entries`（不传 limit 全量）→ 列点 → 确认 → `/tree`。
- * @param {{sessionId?:string, focusEntryId?:string|null, includeOffPath?:boolean}} [opts]
+ * @param {{sessionId?:string, focusEntryId?:string|null, includeOffPath?:boolean, includeAll?:boolean}} [opts]
  * @returns {Promise<any>|null} 会话 id 缺省 ⇒ null（什么都没有可开）
  */
-export function openRewindPicker({ sessionId = state.sessionId, focusEntryId = null, includeOffPath = false } = {}) {
+export function openRewindPicker({ sessionId = state.sessionId, focusEntryId = null, includeOffPath = false, includeAll = false } = {}) {
   const id = typeof sessionId === "string" ? sessionId.trim() : "";
   if (!id) return null;
   ensureBound();
@@ -452,6 +482,7 @@ export function openRewindPicker({ sessionId = state.sessionId, focusEntryId = n
     sessionId: id,
     focusEntryId: typeof focusEntryId === "string" && focusEntryId ? focusEntryId : null,
     includeOffPath: includeOffPath === true,
+    includeAll: includeAll === true,
     loading: true,
     error: null,
     hint: null,
@@ -497,6 +528,7 @@ export function confirmRewindEntry(entryId, { itemKind = null, landing = null } 
     sessionId: state.sessionId,
     focusEntryId: anchor,
     includeOffPath: false,
+    includeAll: false,
     loading: false,
     error: null,
     hint: null,
