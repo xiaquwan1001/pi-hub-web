@@ -3533,9 +3533,23 @@ body.creating-session .group-new {
   cursor: pointer;
   touch-action: manipulation;
 }
+.group-dir-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
 .group-dir-check:hover,
-.group-dir-check:focus-visible {
+.group-dir-check:focus-within {
   background: var(--bg-soft);
+}
+.group-dir-input:focus-visible + .group-dir-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .group-dir-box {
   display: inline-flex;
@@ -3548,7 +3562,7 @@ body.creating-session .group-new {
   font-size: 12px;
   line-height: 1;
 }
-.group-dir-check[aria-checked="true"] .group-dir-box {
+.group-dir-input:checked + .group-dir-box {
   background: var(--accent-dim);
   border-color: var(--accent);
   color: var(--accent);
@@ -4026,6 +4040,31 @@ body.creating-session .group-new {
   background: var(--accent-dim);
   border-color: var(--accent);
   color: var(--accent);
+}
+.chip-row input.chip-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
+.chip-row input.chip-input:checked + .chip {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.chip-row input.chip-input:focus-visible + .chip {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.confirm-message {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  font-size: 14px;
 }
 .settings-origin-form {
   display: flex;

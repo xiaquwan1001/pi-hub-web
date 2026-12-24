@@ -47,11 +47,12 @@ import {
 } from "./group-dialog.js";
 import { bindGroupDirPicker } from "./group-dir-picker.js";
 import { closeTopModal } from "./modal-focus.js";
+import { openAnchoredPopup, closeAnchoredPopup } from "./anchored-popup.js";
+import { confirmDialog } from "./confirm-dialog.js";
 
 export { openGroupManageDialog, openMoveGroupDialog };
 import {
   inactiveMenuLabel,
-  menuPlacement,
   mergeSessionPages,
   normalizeWorkspacePath,
   olderSessionsQuery,
@@ -211,30 +212,24 @@ export const anchoredMenu = { el: null, anchor: null };
 
 /** @param {HTMLElement} menu @param {HTMLElement} anchor */
 export function openMenuAt(menu, anchor) {
-  if (anchoredMenu.el && anchoredMenu.el !== menu) anchoredMenu.el.hidden = true;
-  menu.hidden = false;
-  menu.style.position = "fixed";
-  menu.style.left = "-9999px";
-  menu.style.top = "0px";
-  const size = menu.getBoundingClientRect();
-  const pos = menuPlacement(anchor.getBoundingClientRect(), size, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
-  menu.style.left = `${Math.round(pos.left)}px`;
-  menu.style.top = `${Math.round(pos.top)}px`;
-  menu.dataset.placement = pos.placement;
-  menu.dataset.anchor = anchor.id;
+  if (anchoredMenu.el && anchoredMenu.el !== menu) closeAnchoredMenu();
   anchoredMenu.el = menu;
   anchoredMenu.anchor = anchor;
+  openAnchoredPopup(menu, anchor, {
+    onClose: () => {
+      if (anchoredMenu.el === menu) {
+        anchoredMenu.el = null;
+        anchoredMenu.anchor = null;
+      }
+    },
+  });
 }
 
 /** @returns {boolean} 这次调用是否真关掉了菜单（Escape 用它决定要不要继续往下处理） */
 export function closeAnchoredMenu() {
   const menu = anchoredMenu.el;
   if (!menu || menu.hidden) return false;
-  menu.hidden = true;
-  delete menu.dataset.anchor;
+  closeAnchoredPopup(menu);
   anchoredMenu.el = null;
   anchoredMenu.anchor = null;
   return true;
@@ -421,7 +416,11 @@ export async function deleteWorkspace() {
     return;
   }
   const ids = rows.filter((row) => normalizeWorkspacePath(row.cwd) === cwd).map((row) => row.id);
-  const ok = window.confirm(t("dialogs.deleteWorkspaceConfirm", { cwd, count: ids.length }));
+  const ok = await confirmDialog({
+    message: t("dialogs.deleteWorkspaceConfirm", { cwd, count: ids.length }),
+    confirmLabel: t("groupMenu.deleteWorkspace"),
+    danger: true,
+  });
   if (!ok) return;
   if (ids.length) toast(t("dialogs.deletingSessions", { count: ids.length }));
   const deletedIds = new Set();
@@ -509,23 +508,11 @@ export function toggleGroupCollapsed() {
 
 // 工作区自定义分组弹层（移动到分组 / 分组管理 / 新建分组 + N4 目录多选）搬到 group-dialog.js：
 // dialogs.js 798 行撞 800 行模块门（test/web-modules.mjs S2）。这里只转出入口、保留事件接线。
-/** 销毁路径：外部点击 / 失焦 / 任何滚动（fixed 菜单不跟滚）/ resize（窗口变了就得重算）。 */
+/** 菜单内容区 pointerdown 隔离（外部销毁由 anchored-popup.js 统一：pointerdown/blur/scroll/resize/Esc）。 */
 export function bindAnchoredMenu() {
   for (const menu of [$("menu"), $("group-menu"), $("session-menu"), $("live-menu"), $("agent-panel")]) {
     menu.addEventListener("pointerdown", (event) => event.stopPropagation());
   }
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!anchoredMenu.anchor) return;
-      if (anchoredMenu.el.contains(event.target) || anchoredMenu.anchor.contains(event.target)) return;
-      closeAnchoredMenu();
-    },
-    true,
-  );
-  window.addEventListener("blur", () => closeAnchoredMenu());
-  window.addEventListener("scroll", () => closeAnchoredMenu(), true);
-  window.addEventListener("resize", () => closeAnchoredMenu());
 }
 
 /** 只让抽屉可见（数据已经在 state 里），不重新拉列表。 */

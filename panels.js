@@ -126,9 +126,23 @@ function historyCacheStats() {
   return { count, bytes };
 }
 
-function buildChips(container, choices, current, onPick) {
+function buildChips(container, choices, current, onPick, name = "") {
   container.textContent = "";
-  for (const [value, label] of choices) {
+  if (name) container.setAttribute("role", "radiogroup");
+  choices.forEach(([value, label], index) => {
+    if (name) {
+      // 单选档位用原生 radio（W8）：方向键/焦点/checked 语义交浏览器；隐藏圆点 + label 上色（style.css）
+      const input = document.createElement("input");
+      input.type = "radio"; input.className = "chip-input"; input.name = name;
+      input.id = `chip-${name}-${index}`; input.value = value; input.dataset.value = value;
+      input.checked = value === current;
+      input.addEventListener("change", () => { if (input.checked) onPick(value); });
+      const chip = document.createElement("label");
+      chip.className = "chip" + (value === current ? " active" : ""); chip.setAttribute("for", input.id);
+      chip.dataset.value = value; chip.textContent = label;
+      container.append(input, chip);
+      return;
+    }
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "chip" + (value === current ? " active" : "");
@@ -137,7 +151,7 @@ function buildChips(container, choices, current, onPick) {
     chip.setAttribute("aria-pressed", value === current ? "true" : "false");
     chip.addEventListener("click", () => onPick(value));
     container.append(chip);
-  }
+  });
 }
 
 /** 设置面可选组容器（B-15/B-21）：标签 + chip-row（buildChips 的 click 监听已存在，不新增入口计数）。 */
@@ -162,7 +176,7 @@ function renderSettingsExtras() {
       if (row.id === "cacheEnabled" && next === "0") { const n = clearHistoryCaches(); toast(n ? t("settings.cacheCleared", { count: n }) : t("settings.cacheNothing")); }
       if (row.id === "unreadCleanupDays") { state.readAt = pruneReadAt(state.readAt, Date.now(), Number(next)); store(STORE_KEYS.readAt, JSON.stringify(state.readAt)); renderDrawer(); }
       renderSettings();
-    });
+    }, row.id);
   }
   const hidden = parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces));
   if (!hidden.length) return;
@@ -174,9 +188,9 @@ function renderSettingsExtras() {
 }
 
 export function renderSettings() {
-  buildChips($("font-scale-chips"), localizedChoices(FONT_SCALE_CHOICES, FONT_LABEL_KEYS), normalizeFontScale(store(STORE_KEYS.fontScale)), (value) => { store(STORE_KEYS.fontScale, value); applyFontScale(); renderSettings(); });
-  buildChips($("theme-chips"), localizedChoices(THEME_CHOICES, THEME_LABEL_KEYS), normalizeTheme(store(STORE_KEYS.theme)), (value) => { store(STORE_KEYS.theme, value); applyTheme(); renderSettings(); });
-  buildChips($("locale-chips"), localizedChoices(LOCALE_MODES.map((v) => [v]), LOCALE_LABEL_KEYS), normalizeLocaleMode(store(STORE_KEYS.locale)), (value) => { store(STORE_KEYS.locale, value); applyLocale(); rerenderLocaleSurfaces(); });
+  buildChips($("font-scale-chips"), localizedChoices(FONT_SCALE_CHOICES, FONT_LABEL_KEYS), normalizeFontScale(store(STORE_KEYS.fontScale)), (value) => { store(STORE_KEYS.fontScale, value); applyFontScale(); renderSettings(); }, "font-scale");
+  buildChips($("theme-chips"), localizedChoices(THEME_CHOICES, THEME_LABEL_KEYS), normalizeTheme(store(STORE_KEYS.theme)), (value) => { store(STORE_KEYS.theme, value); applyTheme(); renderSettings(); }, "theme");
+  buildChips($("locale-chips"), localizedChoices(LOCALE_MODES.map((v) => [v]), LOCALE_LABEL_KEYS), normalizeLocaleMode(store(STORE_KEYS.locale)), (value) => { store(STORE_KEYS.locale, value); applyLocale(); rerenderLocaleSurfaces(); }, "locale");
   $("settings-origin").textContent = t("settings.originCurrent", { origin: location.origin });
   const stats = historyCacheStats();
   $("settings-cache").textContent = stats.count ? t("settings.cacheStats", { count: stats.count, bytes: formatBytes(stats.bytes) }) : t("settings.cacheEmpty");

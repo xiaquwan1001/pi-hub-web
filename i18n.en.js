@@ -426,7 +426,7 @@ export const EN = {
   "inline.ariaLabel": "Edit message",
   "inline.addAttachment": "Add attachment",
   "inline.editCancelled": "Session switched; editing cancelled",
-  "inline.empty": "Message cannot be empty",
+  "inline.empty": "Message cannot be empty", "draft.restored": "Restored your previous edit", "draft.staleSource": "This message changed elsewhere; choose which to use", "draft.discard": "Discard draft", "draft.useMine": "Use my draft", "draft.useSource": "Use current original", "draft.tooLong": "Draft too long; not saved", "rewind.editFromPoint": "Edit this", "rewind.draftRestore": "Restore edit draft",
   // ---------- liveStatus / messageParts / modelBlocks / markdown / panels / pins ----------
   "liveStatus.groupActive": "This workspace has an active session",
   "liveStatus.groupUnread": "This workspace has unread updates",

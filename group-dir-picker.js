@@ -27,6 +27,7 @@ let loadedDir = "";
 let listSeq = 0;
 let selected = [];
 let loadError = "";
+let activeRowPath = "";
 
 /** 已选目录（归一去重、保选择顺序）：提交时由 group-dialog.js 读取。 */
 export function selectedGroupDirPaths() {
@@ -147,32 +148,39 @@ function renderList() {
   list.textContent = "";
   const dirs = dirChildren(entries);
   if (!dirs.length) {
+    activeRowPath = "";
     const empty = document.createElement("div");
     empty.className = "cwd-picker-empty";
     empty.textContent = t("drawer.groupPickEmpty");
     list.append(empty);
+    list.removeAttribute?.("aria-activedescendant");
     return;
   }
-  for (const item of dirs) {
+  let activeId = "";
+  dirs.forEach((item, index) => {
     const full = joinDir(currentDir, item.name);
     const row = document.createElement("div");
     row.className = "group-dir-row";
+    row.id = `group-dir-option-${index}`;
     row.dataset.path = full;
-    const check = document.createElement("button");
-    check.type = "button";
-    check.className = "group-dir-check";
-    check.dataset.groupDirAct = "toggle-pick";
-    check.dataset.path = full;
-    // 勾选态 = 已选集合（aria-checked 供无障碍/测试读取；40px 触控区在 style.css）
+    row.setAttribute("role", "option");
     const checked = selected.includes(full);
-    check.setAttribute("role", "checkbox");
-    check.setAttribute("aria-checked", checked ? "true" : "false");
-    check.setAttribute("aria-label", full);
+    row.setAttribute("aria-selected", checked ? "true" : "false");
+    if (!activeId && (full === activeRowPath || index === 0)) activeId = row.id;
+    const check = document.createElement("label");
+    check.className = "group-dir-check";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "group-dir-input";
+    input.dataset.groupDirAct = "toggle-pick";
+    input.dataset.path = full;
+    input.checked = checked;
+    input.setAttribute("aria-label", full);
     const box = document.createElement("span");
     box.className = "group-dir-box";
     box.setAttribute("aria-hidden", "true");
     box.textContent = checked ? "✓" : "";
-    check.append(box);
+    check.append(input, box);
     const name = document.createElement("button");
     name.type = "button";
     name.className = "group-dir-name";
@@ -181,7 +189,9 @@ function renderList() {
     name.textContent = item.name;
     row.append(check, name);
     list.append(row);
-  }
+  });
+  if (activeId) list.setAttribute("aria-activedescendant", activeId);
+  else list.removeAttribute?.("aria-activedescendant");
 }
 
 function renderPath() {
@@ -302,6 +312,7 @@ export function openGroupDirPicker(options = {}) {
   loadedDir = "";
   entries = [];
   loadError = "";
+  activeRowPath = "";
   listSeq += 1;
   const start = normalizeWorkspacePath(options?.start || "");
   if (start) currentDir = start;
@@ -318,6 +329,7 @@ export function closeGroupDirPicker() {
   loadedDir = "";
   entries = [];
   loadError = "";
+  activeRowPath = "";
   if (!root) return;
   root.hidden = true;
   if (built) renderAll();
@@ -366,6 +378,7 @@ function onPickerClick(event) {
     return;
   }
   if (act === "toggle-pick") {
+    activeRowPath = btn.dataset.path || "";
     toggleSelected(btn.dataset.path);
     renderPicked();
     renderList();

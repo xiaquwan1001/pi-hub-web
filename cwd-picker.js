@@ -63,7 +63,9 @@ function hideSuggestions() {
     box.hidden = true;
     box.textContent = "";
   }
-  $("new-cwd")?.setAttribute("aria-expanded", "false");
+  const input = $("new-cwd");
+  input?.setAttribute("aria-expanded", "false");
+  input?.removeAttribute?.("aria-activedescendant");
   suggestions = [];
   activeIndex = -1;
 }
@@ -74,16 +76,20 @@ function renderSuggestions() {
   box.textContent = "";
   if (!suggestions.length) {
     box.hidden = true;
-    $("new-cwd")?.setAttribute("aria-expanded", "false");
+    const emptyInput = $("new-cwd");
+    emptyInput?.setAttribute("aria-expanded", "false");
+    emptyInput?.removeAttribute?.("aria-activedescendant");
     activeIndex = -1;
     return;
   }
-  $("new-cwd")?.setAttribute("aria-expanded", "true");
+  const input = $("new-cwd");
+  input?.setAttribute("aria-expanded", "true");
   if (activeIndex >= suggestions.length) activeIndex = suggestions.length - 1;
   suggestions.forEach((item, index) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cwd-suggestion" + (index === activeIndex ? " active" : "");
+    btn.id = `cwd-suggestion-${index}`;
     btn.dataset.index = String(index);
     btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
@@ -100,6 +106,8 @@ function renderSuggestions() {
     box.append(btn);
   });
   box.hidden = false;
+  if (activeIndex >= 0 && suggestions[activeIndex]) input?.setAttribute("aria-activedescendant", `cwd-suggestion-${activeIndex}`);
+  else input?.removeAttribute?.("aria-activedescendant");
 }
 
 export async function loadCwdSuggestions() {
@@ -218,12 +226,16 @@ async function showPickerDir(dir) {
     empty.className = "cwd-picker-empty";
     empty.textContent = t("cwdPicker.empty");
     list.append(empty);
+    list.removeAttribute?.("aria-activedescendant");
   } else {
-    for (const item of dirs) {
+    dirs.forEach((item, index) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cwd-picker-item";
+      btn.id = `cwd-picker-option-${index}`;
       btn.dataset.name = item.name;
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", index === 0 ? "true" : "false");
       const icon = document.createElement("span");
       icon.className = "cwd-picker-icon";
       icon.textContent = "▸";
@@ -233,7 +245,8 @@ async function showPickerDir(dir) {
       label.textContent = item.name;
       btn.append(icon, label);
       list.append(btn);
-    }
+    });
+    list.setAttribute("aria-activedescendant", "cwd-picker-option-0");
   }
   return true;
 }
@@ -358,8 +371,8 @@ export function bindCwdPicker() {
     });
   }
   if (box) {
-    // 防止 mousedown 把焦点从输入框抢走导致候选列表先被 blur 隐藏
-    box.addEventListener("mousedown", (event) => event.preventDefault());
+    // 防止 pointerdown 把焦点从输入框抢走导致候选列表先被 blur 隐藏（W7：统一 Pointer Events）
+    box.addEventListener("pointerdown", (event) => event.preventDefault());
     box.addEventListener("click", (event) => {
       const btn = event.target instanceof Element ? event.target.closest(".cwd-suggestion") : null;
       if (!btn) return;

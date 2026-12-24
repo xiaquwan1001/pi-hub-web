@@ -12,11 +12,16 @@ import { optimisticUserItem } from "./echo.js";
 import { appendItemEl, removeItem, scrollToBottom } from "./messages.js";
 import { mergeUserAttachments, renderDraftAttachments, splitAttachments } from "./attachments.js";
 import { abortRunAndWait, rewindSessionAt } from "./actions.js";
-import { setStreamingUi } from "./composer.js";
+import { saveDraft, setStreamingUi } from "./composer.js";
 import { REWIND_BUSY_HINT, planInlineEdit, planInlineSubmit } from "./rewind-pending.js";
+import { draftRecordKey, draftSourceHash, draftStatus } from "./model-drafts.js";
+import { dropDraftEdit, loadDraftEdit, saveDraftEdit } from "./draft-edits.js";
 import { t } from "./i18n.js";
 
-/** 当前行内编辑态：`{ item, entryId, sessionId, editor, textarea, sendBtn, cancelBtn, attachments }` 或 null。 */
+/** 内容编辑草稿的写入去抖（与安卓 300ms 同值；停止打字 300ms 后崩溃最多丢 300ms 的输入）。 */
+const DRAFT_SAVE_DEBOUNCE_MS = 300;
+
+/** 当前行内编辑态：`{ item, kind, recordKey, entryId, sessionId, editor, textarea, sendBtn, cancelBtn, attachments, ... }` 或 null。 */
 let active = null;
 
 /** 取仍然有效的编辑态（DOM 被整屏重画/换会话后自动判失效并清掉）。 */
@@ -44,6 +49,7 @@ export function activeInlineEdit() {
 function restoreAndClear(item) {
   const edit = active;
   active = null;
+  if (edit?.saveTimer) clearTimeout(edit.saveTimer);
   if (edit?.editor) edit.editor.remove();
   if (item) {
     item.editing = false;
@@ -52,12 +58,98 @@ function restoreAndClear(item) {
   }
 }
 
-/** 取消行内编辑：恢复原气泡（不发请求、不动底部草稿）。 */
+/** 取消行内编辑：恢复原气泡 + 删掉该条编辑草稿（不发请求、不动底部草稿）。 */
 export function cancelInlineEdit() {
   const edit = activeEdit();
   if (!edit) return false;
+  if (edit.recordKey) dropDraftEdit(edit.recordKey);
   restoreAndClear(edit.item);
   return true;
+}
+
+/** 编辑区附件 → 草稿里只存文档 `{name, path}`（图片位图/本地 uri 不落盘，N3 口径）。 */
+function draftAttachmentsOf(list) {
+  return (list ?? [])
+    .filter((att) => att && att.isImage !== true)
+    .map((att) => ({ name: String(att.name ?? ""), path: String(att.path ?? "") }))
+    .filter((att) => att.name || att.path);
+}
+
+/** 草稿里的文档附件 → 编辑区附件条目（path="" 的老式 `📎 name` 还原为 null）。 */
+function editAttachmentsOf(recordAttachments) {
+  return (Array.isArray(recordAttachments) ? recordAttachments : []).map((att) => ({
+    name: String(att.name ?? ""),
+    path: att.path ? String(att.path) : null,
+  }));
+}
+
+/** 源消息的文档附件清单（`split.attachments` → 编辑区条目）。 */
+function sourceEditAttachments(list) {
+  return (list ?? []).map((att) => ({ name: String(att.name ?? ""), path: att.path ?? null }));
+}
+
+/** 读一条编辑草稿并决定初始文本/附件（fresh/stale-source 预填草稿；其余走原文）。 */
+function restoreEditDraft(recordKey, kind, sessionId, entryId, sourceText, sourceAtts) {
+  const saved = recordKey ? loadDraftEdit(recordKey) : null;
+  const status = draftStatus(saved, { exists: true, text: sourceText, onActivePath: true }, Date.now());
+  if (status.status === "expired" && recordKey) dropDraftEdit(recordKey);
+  if (status.status === "fresh" || status.status === "stale-source") {
+    return {
+      status,
+      text: saved.text,
+      attachments: editAttachmentsOf(saved.attachments),
+      seq: Number(saved.seq ?? 0),
+    };
+  }
+  return { status, text: sourceText, attachments: sourceEditAttachments(sourceAtts), seq: 0 };
+}
+
+/** 在编辑器顶部挂恢复/冲突横幅（fresh：已恢复 + 丢弃；stale-source：用我的草稿 / 用当前原文）。 */
+function buildDraftBanner(edit) {
+  const status = edit.draftStatus?.status;
+  if (status !== "fresh" && status !== "stale-source") return null;
+  const banner = document.createElement("div");
+  banner.className = "inline-edit-draft-banner";
+  banner.dataset.draftStatus = status;
+  const text = document.createElement("span");
+  text.className = "inline-edit-draft-text";
+  text.textContent = t(status === "fresh" ? "draft.restored" : "draft.staleSource");
+  banner.append(text);
+  const addAction = (action, key) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `inline-edit-draft-${action}`;
+    btn.dataset.draftAction = action;
+    btn.textContent = t(key);
+    banner.append(btn);
+  };
+  if (status === "stale-source") {
+    addAction("use-mine", "draft.useMine");
+    addAction("use-source", "draft.useSource");
+  } else {
+    addAction("discard", "draft.discard");
+  }
+  banner.addEventListener("click", (event) => {
+    const target = event.target;
+    const node = target?.closest?.("[data-draft-action]") ?? target;
+    const action = node?.dataset?.draftAction;
+    if (!action) return;
+    if (action === "use-mine") {
+      banner.hidden = true;
+      return;
+    }
+    // discard / use-source：把编辑器内容换回当前原文并删掉草稿记录。
+    if (edit.textarea) edit.textarea.value = edit.sourceText;
+    edit.attachments = sourceEditAttachments(edit.sourceAtts);
+    edit.renderAttachments?.();
+    banner.hidden = true;
+    dropDraftEdit(edit.recordKey);
+    if (action === "use-source") {
+      edit.seq += 1;
+      edit.persistNow?.();
+    }
+  });
+  return banner;
 }
 
 /**
@@ -67,6 +159,11 @@ export function cancelInlineEdit() {
  * @returns {boolean} 是否进入了编辑态
  */
 export function startInlineEdit(item) {
+  return startInlineEditWithKind(item, "message-edit");
+}
+
+/** 行内编辑主实现：kind 区分 message-edit / rewind-edit（草稿表 recordKey 分 kind，不改 composer 键）。 */
+function startInlineEditWithKind(item, kind) {
   const plan = planInlineEdit({
     item,
     sessionId: state.sessionId,
@@ -93,7 +190,11 @@ export function startInlineEdit(item) {
   // 服务端历史的附件清单，两份按 path 去重；`path=null` 的是老客户端 `📎 name`：仍可点/可删，提交时按 `📎` 回拼）。
   // 结构化图片只有 path（没有本地数据）：提交时以 `[附件] path` 尾注随文本发回，不重新内联视觉图片（N3 分支 B）。
   const split = mergeUserAttachments(target);
-  const attachments = split.attachments.map((att) => ({ name: att.name, path: att.path ?? null }));
+  const sourceAtts = split.attachments;
+  const sessionId = state.sessionId;
+  const recordKey = draftRecordKey(sessionId, kind, plan.entryId);
+  const restored = restoreEditDraft(recordKey, kind, sessionId, plan.entryId, split.text, sourceAtts);
+  const attachments = restored.attachments;
 
   target.editing = true;
   target.refs.bubble.hidden = true;
@@ -102,10 +203,11 @@ export function startInlineEdit(item) {
   const editor = document.createElement("div");
   editor.className = "msg-inline-edit";
   editor.dataset.entryId = plan.entryId;
+  editor.dataset.draftKind = kind;
   const textarea = document.createElement("textarea");
   textarea.className = "inline-edit-input";
   textarea.rows = 2;
-  textarea.value = split.text;
+  textarea.value = restored.text;
   textarea.placeholder = t("inline.placeholder");
   textarea.setAttribute("aria-label", t("inline.ariaLabel"));
   const row = document.createElement("div");
@@ -133,18 +235,68 @@ export function startInlineEdit(item) {
   // （可点预览 + ✕ 移除），不再只把附件存在 `edit.attachments` 里不显示/不可删。
   const attachBox = document.createElement("div");
   attachBox.className = "attachments inline-edit-attachments";
-  editor.append(textarea, attachBox, row);
-
-  const edit = { item: target, entryId: plan.entryId, sessionId: state.sessionId, editor, textarea, sendBtn, cancelBtn, attachments, attachBox };
+  const edit = {
+    item: target, kind, recordKey, entryId: plan.entryId, sessionId, editor, textarea, sendBtn, cancelBtn,
+    attachments, attachBox };
+  edit.sourceText = split.text;
+  edit.sourceAtts = sourceAtts;
+  edit.sourceHash = draftSourceHash(split.text);
+  edit.draftStatus = restored.status;
+  edit.seq = restored.seq;
+  edit.saveTimer = null;
   const renderEditAttachments = () => renderDraftAttachments(edit.attachBox, edit.attachments, {
     onRemove: (index) => {
       edit.attachments.splice(index, 1);
       renderEditAttachments();
+      schedulePersist();
     },
   });
+  edit.renderAttachments = renderEditAttachments;
+  const buildRecord = () => ({
+    v: 1,
+    kind: edit.kind,
+    sessionId: edit.sessionId,
+    targetId: edit.entryId,
+    text: edit.textarea?.value ?? "",
+    attachments: draftAttachmentsOf(edit.attachments),
+    sourceHash: edit.sourceHash,
+    onPathAtSave: true,
+    savedAt: Date.now(),
+    seq: edit.seq,
+  });
+  const persistNow = () => {
+    edit.saveTimer = null;
+    if (!edit.recordKey) return;
+    const text = edit.textarea?.value ?? "";
+    if (text.trim() === "" && edit.attachments.length === 0) {
+      dropDraftEdit(edit.recordKey);
+      return;
+    }
+    edit.seq += 1;
+    const result = saveDraftEdit(edit.recordKey, buildRecord());
+    if (result && result.saved === false && result.reason === "too-long" && edit.banner) {
+      edit.banner.hidden = false;
+      const note = edit.banner.querySelector?.(".inline-edit-draft-text");
+      if (note) note.textContent = t("draft.tooLong");
+    }
+  };
+  function schedulePersist() {
+    if (!edit.recordKey) return;
+    if (edit.saveTimer) clearTimeout(edit.saveTimer);
+    edit.saveTimer = setTimeout(persistNow, DRAFT_SAVE_DEBOUNCE_MS);
+  }
+  edit.persistNow = persistNow;
+  edit.schedulePersist = schedulePersist;
+  const banner = buildDraftBanner(edit);
+  editor.append(textarea, attachBox, row);
+  if (banner) {
+    edit.banner = banner;
+    editor.insertBefore(banner, attachBox);
+  }
   renderEditAttachments();
   active = edit;
 
+  textarea.addEventListener("input", () => schedulePersist());
   cancelBtn.addEventListener("click", () => cancelInlineEdit());
   sendBtn.addEventListener("click", () => submitInlineEdit());
   textarea.addEventListener("keydown", (event) => {
@@ -174,6 +326,7 @@ export function startInlineEdit(item) {
         // 新上传的附件以卡片出现在编辑框输入区（不再把 `[附件] path` 裸文本拼进 textarea）
         edit.attachments.push({ name: payload?.name ?? file.name, path });
         renderEditAttachments();
+        schedulePersist();
       } catch (err) {
         toast(t("composer.uploadFailed", { message: err.message }));
       }
@@ -272,9 +425,24 @@ export async function submitInlineEdit() {
       setStreamingUi(true);
     }
   } catch (err) {
+    // /tree 成功但 prompt 失败：文本写回 composer 草稿 + 删 edit record（避免同一段字两份）
+    if (edit.recordKey) dropDraftEdit(edit.recordKey);
+    if (state.draftKey) saveDraft(state.draftKey, finalText);
     removeItem(echoItem);
     showError(t("composer.sendFailed", { message: err.message }));
     return false;
   }
+  // /tree 且 prompt 发送成功：删掉这条编辑草稿记录。
+  if (edit.recordKey) dropDraftEdit(edit.recordKey);
   return true;
+}
+
+/**
+ * 回退/回滚重编入口（rewind-picker 的「编辑这条」与历史 rewind-edit 草稿恢复共用）：
+ * 与 message-edit 共享同一套行内编辑器，但草稿表里 kind=rewind-edit（recordKey 区分）。
+ * @param {any} item 用户渲染项
+ * @returns {boolean} 是否进入了编辑态
+ */
+export function startRewindEdit(item) {
+  return startInlineEditWithKind(item, "rewind-edit");
 }

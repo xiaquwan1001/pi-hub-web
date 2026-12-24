@@ -15,6 +15,9 @@ import { entriesQuerySuffix, withStaleCursorRetry } from "./session-entries.js";
 import { REWIND_LANDING, rewindConfirmPlan, rewindLandingOfKind, rewindPoints } from "./rewind-points.js";
 import { lastRewindError, rewindSessionAt } from "./actions.js";
 import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
+import { draftStatus } from "./model-drafts.js";
+import { listDraftEdits } from "./draft-edits.js";
+import { startRewindEdit } from "./inline-edit.js";
 
 /**
  * 弹层视图状态（模块局部持有：不进 `state.js`，避免给共享底座加字段）。
@@ -90,7 +93,61 @@ function renderPointRow(point) {
     bad.title = t("rewind.pickerWarnDangling");
     row.append(bad);
   }
+  // 回退后重编入口（client-audit P0 rewind-edit）：仅 user 点位可「回退并编辑」；
+  // 走既有 click 委托（不再新增静态按钮/监听），与纯回退（点行本体）分离（X51 纯回退不产草稿）。
+  if (point.kind === "user") {
+    const editAction = mk("span", "rewind-edit-action", t("rewind.editFromPoint"));
+    editAction.dataset.rewindEditEntry = point.entryId;
+    row.append(editAction);
+  }
   return row;
+}
+
+/** entries 里的条目正文（`message.content` 字符串或 text 块；custom_message 同义）。 */
+function entryTextOf(entry) {
+  const holder = entry?.type === "custom_message" ? entry : entry?.message;
+  const content = holder && typeof holder === "object" ? holder.content : undefined;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((block) => block && block.type === "text" && typeof block.text === "string")
+      .map((block) => block.text)
+      .join("\n");
+  }
+  return "";
+}
+
+/** 当前会话吊有的 rewind-edit 草稿（刷新/切会话后由选择器恢复入口接回）。 */
+function rewindEditDraftRows(view) {
+  if (!view.entries.length) return [];
+  const byId = new Map(view.entries.filter((e) => e && typeof e.id === "string").map((e) => [e.id, e]));
+  const onPath = new Map(view.points.map((p) => [p.entryId, p.onActivePath === true]));
+  const rows = [];
+  for (const { recordKey, record } of listDraftEdits(view.sessionId, "rewind-edit")) {
+    const entry = byId.get(record.targetId);
+    const status = draftStatus(record, {
+      exists: Boolean(entry),
+      text: entry ? entryTextOf(entry) : "",
+      onActivePath: onPath.get(record.targetId) === true,
+    }, Date.now());
+    if (status.status === "missing" || status.status === "expired") continue;
+    if (status.reopen !== true && status.keepText !== true) continue;
+    rows.push({ recordKey, record, status, entryId: record.targetId });
+  }
+  return rows;
+}
+
+function renderDraftRows(list, view) {
+  for (const draft of view.draftRows ?? []) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "rewind-draft-row";
+    row.dataset.rewindDraftEntry = draft.entryId;
+    row.dataset.rewindDraftKey = draft.recordKey;
+    row.append(mk("span", "rewind-kind", t("rewind.draftRestore")));
+    row.append(mk("span", "rewind-preview", String(draft.record.text ?? "").slice(0, 80)));
+    list.append(row);
+  }
 }
 
 function renderList(list, view) {
@@ -104,6 +161,7 @@ function renderList(list, view) {
     note.setAttribute("role", "note");
     list.append(note);
   }
+  renderDraftRows(list, view);
   let groupTurn = null;
   let groupEl = null;
   for (const point of view.points) {
@@ -236,6 +294,7 @@ async function refresh() {
     view.entries = data.entries;
     view.leafId = data.leafId;
     applyPoints(view);
+    view.draftRows = rewindEditDraftRows(view);
   }
   renderPicker();
   if (!failure) focusView(view);
@@ -318,6 +377,32 @@ function onPickerClick(event) {
     renderPicker();
     return;
   }
+  // 回退后重编（rewind-edit）：先于行点击判定；纯回退（点行本体）不产生任何草稿（X51）。
+  const editHit = target.closest("[data-rewind-edit-entry]");
+  if (editHit) {
+    const entryId = editHit.dataset.rewindEditEntry;
+    const item = (state.items ?? []).find((it) => it?.role === "user" && it?.entryId === entryId);
+    if (!item) {
+      toast(t("inline.notEditable"));
+      return;
+    }
+    closeRewindPicker();
+    startRewindEdit(item);
+    return;
+  }
+  // 恢复未完成的 rewind-edit 草稿：刷新/切会话后从这里接回同一条行内编辑。
+  const draftHit = target.closest("[data-rewind-draft-entry]");
+  if (draftHit) {
+    const entryId = draftHit.dataset.rewindDraftEntry;
+    const item = (state.items ?? []).find((it) => it?.role === "user" && it?.entryId === entryId);
+    if (!item) {
+      toast(t("inline.notEditable"));
+      return;
+    }
+    closeRewindPicker();
+    startRewindEdit(item);
+    return;
+  }
   const row = target.closest("[data-rewind-entry]");
   if (!row) return;
   const point = view.points.find((item) => item.entryId === row.dataset.rewindEntry);
@@ -377,6 +462,7 @@ export function openRewindPicker({ sessionId = state.sessionId, focusEntryId = n
     confirm: null,
     busy: false,
     direct: false,
+    draftRows: [],
   };
   renderPicker();
   return refresh();

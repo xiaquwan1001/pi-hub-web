@@ -4,6 +4,8 @@
 // 渲染层只按这里的返回值分派查看器 / 预览面板，不各写一份分支。
 "use strict";
 
+import { SHARED } from "./protocol.generated.js";
+
 /** 点击去向动作枚举（值即返回值；字符串常量便于单测与跨端对账）。 */
 export const ATTACHMENT_TAP_ACTIONS = Object.freeze({
   /** 图片且有可看的源（本地 data URL 或 hub 路径）⇒ 全屏图片查看器。 */
@@ -32,10 +34,10 @@ export function attachmentTapAction(att) {
 
 // ---------- 附件配额预检（B-31 / R2-34，web 补；与安卓 Attachments.kt 同参同键）----------
 
-/** 一次最多 5 个附件、其中图片最多 4 张、文档单文件 ≤32 MB（同安卓 MAX_*）。 */
-export const MAX_ATTACHMENTS = 5;
-export const MAX_IMAGE_ATTACHMENTS = 4;
-export const MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024;
+/** 一次最多 5 个附件、其中图片最多 4 张、文档单文件 ≤32 MB（同安卓 MAX_*；单一真源 SHARED.attachments）。 */
+export const MAX_ATTACHMENTS = SHARED.attachments.max;
+export const MAX_IMAGE_ATTACHMENTS = SHARED.attachments.maxImages;
+export const MAX_ATTACHMENT_BYTES = SHARED.attachments.maxBytes;
 
 /**
  * 单条附件配额判定（纯函数，返回拒绝文案键；`null` = 可以收）：与安卓 `attachmentReject` 同参同序

@@ -1,9 +1,10 @@
 // 消息气泡的右键 / 长按上下文菜单（从 dialogs.js 拆出：dialogs.js 撞 800 行模块门）。
 // 只造菜单与定位（position:fixed + 视口 clamp），动作执行仍走 dialogs.js#runMsgAction（由 bindDialogs link 进来）。
 
-import { $, LONG_PRESS_MS, state } from "./state.js";
+import { $, state } from "./state.js";
 import { t } from "./i18n.js";
 import { turnKeyOfItem } from "./selection-model.js";
+import { bindLongPress, closeAnchoredPopup, openAnchoredPopup } from "./anchored-popup.js";
 // B-27：消息菜单唯一项表在纯模型层（A14：渲染层不得定义与意图表声明同名的纯函数）。
 import { messageMenuActions } from "./model-view.js";
 // 过程块 / 系统通知的「回到此处」纯判据（landing 对照 pi resolveTreeNavigationTarget；缺 entryId 不伪造）。
@@ -22,11 +23,9 @@ export function linkMsgMenu(fn) {
 }
 
 // ---------- 气泡上下文菜单 ----------
-// 鼠标右键 / 触摸长按 ≥LONG_PRESS_MS 在**指针坐标**画一个 position:fixed 的小菜单（不是顶层页面、不是底栏 sheet）；
-// pointerdown 到菜单外 / 窗口 blur / Escape / 消息区滚动 即销毁（W1-a）。
-const LONG_PRESS_MOVE_PX = 10;
-
-/** @type {{el: HTMLElement, forItem: any, rewindTarget: any}|null} */
+// 鼠标右键 / 触摸长按 ≥ROW_MENU_LONG_PRESS_MS 在**指针坐标**画一个 position:fixed 的小菜单（不是顶层页面、不是底栏 sheet）；
+// 生命周期（单一实例 + 外部 pointerdown/blur/scroll/resize/Esc 销毁 + 长按计时/位移 10px）统一走 anchored-popup.js（R4/W5）。
+/** @type {{el: HTMLElement|null, forItem: any, rewindTarget: any}} */
 const ctxMenu = { el: null, forItem: null, rewindTarget: null };
 
 /** 当前朗读中的消息项（SpeechSynthesis 全屏只允许一条；再点同一项就是停止）。 */
@@ -103,17 +102,6 @@ function msgMenuItems(item, rewindTarget = null) {
   return items;
 }
 
-/** 在视口内 clamp：菜单贴右边/底部时向左上翻转，永不溢出窗口。 */
-function positionCtxMenu(menu, x, y) {
-  menu.style.left = "0px";
-  menu.style.top = "0px";
-  const { width, height } = menu.getBoundingClientRect();
-  const left = Math.max(4, Math.min(x, window.innerWidth - width - 4));
-  const top = Math.max(4, Math.min(y, window.innerHeight - height - 4));
-  menu.style.left = `${Math.round(left)}px`;
-  menu.style.top = `${Math.round(top)}px`;
-}
-
 function openCtxMenu(item, x, y, rewindTarget = null) {
   const menu = ensureCtxMenu();
   menu.textContent = "";
@@ -132,15 +120,17 @@ function openCtxMenu(item, x, y, rewindTarget = null) {
   }
   ctxMenu.forItem = item;
   ctxMenu.rewindTarget = rewindTarget;
-  menu.hidden = false;
-  positionCtxMenu(menu, x, y);
+  openAnchoredPopup(menu, { x, y }, {
+    onClose: () => {
+      ctxMenu.forItem = null;
+      ctxMenu.rewindTarget = null;
+    },
+  });
 }
 
 function closeCtxMenu() {
   if (!ctxMenu.el || ctxMenu.el.hidden) return;
-  ctxMenu.el.hidden = true;
-  ctxMenu.forItem = null;
-  ctxMenu.rewindTarget = null;
+  closeAnchoredPopup(ctxMenu.el);
 }
 
 /** 消息元素 → 渲染项（菜单要拿 item 才能复制/分叉）。 */
@@ -163,49 +153,18 @@ function rewindTargetForEl(el, item) {
 
 export function bindMsgContextMenu() {
   const box = $("messages");
-  let press = null; // {timer, point, rewindTarget}
-
   box.addEventListener("contextmenu", (event) => {
     const item = itemForEl(event.target);
     if (!item) return;
     event.preventDefault();
     openCtxMenu(item, event.clientX, event.clientY, rewindTargetForEl(event.target, item));
   });
-
-  const cancel = () => {
-    clearTimeout(press?.timer);
-    press = null;
-  };
-  box.addEventListener("pointerdown", (event) => {
-    // 鼠标左键/触摸/笔都认；鼠标右键交给 contextmenu（否则会先起长按计时）
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const item = itemForEl(event.target);
+  // 触摸/笔长按（mouse pointer 不启动计时，桌面用右键）；位移超 10px 取消由底座统一处理
+  bindLongPress(box, ".msg", (info) => {
+    const origin = info.event?.target ?? info.target;
+    const item = itemForEl(origin);
     if (!item) return;
-    cancel();
-    const point = { x: event.clientX, y: event.clientY };
-    const rewindTarget = rewindTargetForEl(event.target, item);
-    const timer = setTimeout(() => {
-      press = null;
-      openCtxMenu(item, point.x, point.y, rewindTarget);
-    }, LONG_PRESS_MS);
-    press = { timer, point, rewindTarget };
-  });
-
-  box.addEventListener("pointermove", (event) => {
-    if (!press) return;
-    if (Math.hypot(event.clientX - press.point.x, event.clientY - press.point.y) > LONG_PRESS_MOVE_PX) cancel();
-  });
-  box.addEventListener("pointerup", cancel);
-  box.addEventListener("pointercancel", cancel);
-  // 菜单开着时在消息区滚动（滚轮/触摸滑动都会触发 scroll）就销毁
-  box.addEventListener("scroll", closeCtxMenu);
-  // 点菜单以外任何地方销毁（capture 阶段，免得被 stopPropagation 绕开）
-  document.addEventListener("pointerdown", (event) => {
-    if (ctxMenu.el && !ctxMenu.el.hidden && !ctxMenu.el.contains(event.target)) closeCtxMenu();
-  }, true);
-  window.addEventListener("blur", closeCtxMenu);
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeCtxMenu();
+    openCtxMenu(item, info.x, info.y, rewindTargetForEl(origin, item));
   });
 }
 

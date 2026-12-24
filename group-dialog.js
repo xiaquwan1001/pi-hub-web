@@ -31,14 +31,12 @@ import {
 } from "./workspaces.js";
 import { renderDrawer, saveWorkspaceGroups } from "./sessions.js";
 import { closeGroupDirPicker, openGroupDirPicker, selectedGroupDirPaths } from "./group-dir-picker.js";
-import { ROW_MENU_LONG_PRESS_MS } from "./model-menu.js";
 import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
+import { bindLongPress, closeAnchoredPopup, openAnchoredPopup } from "./anchored-popup.js";
+import { confirmDialog } from "./confirm-dialog.js";
 
 /** 「移动到分组」弹层的目标 cwd。 */
 let moveGroupCwd = "";
-
-/** 长按位移容差（与 msg-menu.js 同值：超过即取消长按计时）。 */
-const TAB_MENU_MOVE_PX = 10;
 
 /** 分组气泡锚定菜单状态（单一实例，懒创建）。 */
 let tabMenuEl = null;
@@ -87,17 +85,23 @@ export function openMoveGroupDialog(cwd = "") {
     { id: "", name: t("drawer.groupUngrouped") },
     ...state.workspaceGroups.map((g) => ({ id: g.id, name: g.name })),
   ];
-  for (const entry of entries) {
+  let activeId = "";
+  entries.forEach((entry, index) => {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.id = `move-group-option-${index}`;
     btn.className = "group-pick-item" + (entry.id === current ? " active" : "");
     btn.dataset.targetGroup = entry.id;
     btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", entry.id === current ? "true" : "false");
+    if (!activeId && entry.id === current) activeId = btn.id;
     btn.textContent = entry.name;
     if (entry.id === current) btn.append(document.createTextNode(` · ${t("drawer.groupCurrent")}`));
     list.append(btn);
-  }
+  });
+  if (!activeId) activeId = entries.length ? "move-group-option-0" : "";
+  if (activeId) list.setAttribute("aria-activedescendant", activeId);
+  else list.removeAttribute?.("aria-activedescendant");
   openModal("move-group-modal");
 }
 
@@ -164,17 +168,6 @@ function tabMenuItems(groupId) {
   ];
 }
 
-function positionTabMenu(menu, anchor) {
-  menu.style.left = "0px";
-  menu.style.top = "0px";
-  const rect = anchor.getBoundingClientRect?.() ?? { left: 0, bottom: 0, width: 0, height: 0 };
-  const size = menu.getBoundingClientRect?.() ?? { width: 0, height: 0 };
-  const left = Math.max(4, Math.min(rect.left ?? 0, (window.innerWidth ?? 1024) - (size.width ?? 0) - 4));
-  const top = Math.max(4, Math.min((rect.bottom ?? 0) + 4, (window.innerHeight ?? 768) - (size.height ?? 0) - 4));
-  menu.style.left = `${Math.round(left)}px`;
-  menu.style.top = `${Math.round(top)}px`;
-}
-
 function openTabMenu(tab, groupId) {
   if (!tab || !state.workspaceGroups.some((g) => g.id === groupId)) return;
   const menu = ensureTabMenu();
@@ -190,13 +183,18 @@ function openTabMenu(tab, groupId) {
   }
   tabMenuGroupId = groupId;
   tabMenuTab = tab;
-  menu.hidden = false;
-  positionTabMenu(menu, tab);
+  openAnchoredPopup(menu, tab, {
+    place: "below",
+    onClose: () => {
+      tabMenuGroupId = "";
+      tabMenuTab = null;
+    },
+  });
 }
 
 export function closeGroupTabMenu() {
   if (!tabMenuEl || tabMenuEl.hidden) return false;
-  tabMenuEl.hidden = true;
+  closeAnchoredPopup(tabMenuEl);
   tabMenuGroupId = "";
   tabMenuTab = null;
   return true;
@@ -213,7 +211,7 @@ function onTabMenuClick(event) {
   handleGroupTabAction(act, id, tab);
 }
 
-function handleGroupTabAction(act, id, tab) {
+async function handleGroupTabAction(act, id, tab) {
   const current = state.workspaceGroups.find((g) => g.id === id);
   if (!current) return;
   if (act === "rename") {
@@ -226,7 +224,7 @@ function handleGroupTabAction(act, id, tab) {
     return;
   }
   if (act === "delete") {
-    if (!window.confirm(t("dialogs.groupDeleteConfirm", { name: current.name }))) return;
+    if (!(await confirmDialog({ message: t("dialogs.groupDeleteConfirm", { name: current.name }), confirmLabel: t("drawer.groupDelete"), danger: true }))) return;
     saveWorkspaceGroups(deleteWorkspaceGroup(state.workspaceGroups, id));
     renderDrawer();
   }
@@ -269,62 +267,25 @@ function startGroupRename(tabEl, groupId) {
   input.select?.();
 }
 
-/** 已有分组气泡的右键 / 长按（≥ ROW_MENU_LONG_PRESS_MS）锚定菜单接线（dialogs.js#bindDialogs 调一次）。 */
+/** 已有分组气泡的右键 / 长按锚定菜单接线（dialogs.js#bindDialogs 调一次）；长按与销毁统一走 anchored-popup.js。 */
 export function bindGroupTabMenu() {
   if (tabMenuBound) return;
   const host = $("workspace-group-tabs");
   if (!host) return;
   tabMenuBound = true;
-  let press = null;
-  const cancelPress = () => {
-    if (press?.timer) clearTimeout(press.timer);
-    press = null;
-  };
   host.addEventListener("contextmenu", (event) => {
     if (host.hidden) return;
     const hit = groupTabHit(event);
     if (!hit) return;
     event.preventDefault?.();
-    cancelPress();
     openTabMenu(hit.tab, hit.group.id);
   });
-  host.addEventListener("pointerdown", (event) => {
+  bindLongPress(host, "[data-group-tab]", (info) => {
     if (host.hidden) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const hit = groupTabHit(event);
+    const hit = groupTabHit({ target: info.target });
     if (!hit) return;
-    cancelPress();
-    const point = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
-    press = {
-      point,
-      timer: setTimeout(() => {
-        press = null;
-        openTabMenu(hit.tab, hit.group.id);
-      }, ROW_MENU_LONG_PRESS_MS),
-    };
+    openTabMenu(hit.tab, hit.group.id);
   });
-  host.addEventListener("pointermove", (event) => {
-    if (!press) return;
-    if (Math.hypot((event.clientX ?? 0) - press.point.x, (event.clientY ?? 0) - press.point.y) > TAB_MENU_MOVE_PX) cancelPress();
-  });
-  host.addEventListener("pointerup", cancelPress);
-  host.addEventListener("pointercancel", cancelPress);
-  host.addEventListener("scroll", closeGroupTabMenu);
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeGroupTabMenu();
-  });
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!tabMenuEl || tabMenuEl.hidden) return;
-      if (tabMenuEl.contains?.(event.target)) return;
-      closeGroupTabMenu();
-    },
-    true,
-  );
-  window.addEventListener("blur", closeGroupTabMenu);
-  window.addEventListener("scroll", closeGroupTabMenu, true);
-  window.addEventListener("resize", closeGroupTabMenu);
 }
 
 /** 逐条校验所选目录（必须是存在且 isDir 的目录）；任一无效 ⇒ 抛 `drawer.groupBadDir`（含 path），不建组。 */

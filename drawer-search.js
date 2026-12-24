@@ -4,6 +4,7 @@
 
 import { lastSessionCursor } from "./model.js";
 import { t } from "./i18n.js";
+import { SHARED } from "./protocol.generated.js";
 
 // ---------- 抽屉搜索：命中判据 + 有界补拉（dispatch-r2 lane W1） ----------
 //
@@ -14,19 +15,19 @@ import { t } from "./i18n.js";
 // 口径：连续两页对本次 query 零新增命中即停；「最多 5 页 / 400 条」任一先到即停；停了就不再自动补。
 
 /** 输入停顿多久才开补拉（≥250 ms：连续敲键期间不许起请求，否则一个词打十次就十次翻页）。 */
-export const SEARCH_BACKFILL_DEBOUNCE_MS = 250;
+export const SEARCH_BACKFILL_DEBOUNCE_MS = SHARED.search.backfill.debounceMs;
 
 /** 每页会话行数：100 条/页 ⇒ 页上限 5（500 行）比「400 条」晚到，两个上限各自可达、互不遮蔽。 */
-export const SEARCH_BACKFILL_PAGE_SIZE = 100;
+export const SEARCH_BACKFILL_PAGE_SIZE = SHARED.search.backfill.pageSize;
 
 /** 一次搜索最多补几页。 */
-export const SEARCH_BACKFILL_MAX_PAGES = 5;
+export const SEARCH_BACKFILL_MAX_PAGES = SHARED.search.backfill.maxPages;
 
 /** 一次搜索最多补拉多少会话行（含未命中的，它们也要并进列表才能保住 `before` 游标的连续性）。 */
-export const SEARCH_BACKFILL_MAX_ROWS = 400;
+export const SEARCH_BACKFILL_MAX_ROWS = SHARED.search.backfill.maxRows;
 
 /** 连续几页零新增命中就停（2 = 只容忍一页「擦肩而过」）。 */
-export const SEARCH_BACKFILL_ZERO_STREAK_STOP = 2;
+export const SEARCH_BACKFILL_ZERO_STREAK_STOP = SHARED.search.backfill.zeroStreak;
 
 const ATTACHMENT_PATH_PREFIX = t("attachment.tag");
 const ATTACHMENT_THUMB_PREFIX = "📎";

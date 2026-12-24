@@ -1,8 +1,9 @@
 // pi hub 网页端的底座：跨模块共享的常量 / 可变状态 / localStorage 封装。
 // 这一层不 import 兄弟业务模块（其余模块都 import 它，反过来会成环）；
-// 例外两个**叶子**：只读生成物端点表 `protocol-path.js` 与只依赖两张纯数据键表的 `i18n.js`。
+// 例外叶子：只读生成物常量 `protocol.generated.js`/`protocol-path.js` 与只依赖两张纯数据键表的 `i18n.js`。
 
 import { endpointPath } from "./protocol-path.js";
+import { SHARED } from "./protocol.generated.js";
 import { t } from "./i18n.js";
 import { AUTO_LOAD_TOP_PX } from "./model-view.js";
 // B-4（platform-intent-r1）：队列帧/行/附件尾注/取回计划是纯函数，已抽到模型层叶子 model-queue.js；
@@ -84,9 +85,8 @@ export const STORE_KEYS = {
 export const AUTHED_KEY = "pihub.authed";
 
 export const COMMAND_TTL_MS = 5 * 60 * 1000;
-export const IMAGE_MAX_EDGE = 1568;
-
-export const IMAGE_QUALITY = 0.82;
+export const IMAGE_MAX_EDGE = SHARED.image.maxEdge;
+export const IMAGE_QUALITY = SHARED.image.quality / 100;
 
 // 跨端统一值（单一真源 .pi/plans/cross-platform/INTERACTION-SPEC.md X2/X3；与安卓同值）：
 //   断线续租 30s、流式增量渲染节流 80ms。SSE 判死 75s / 探活 15s 与重连退避在

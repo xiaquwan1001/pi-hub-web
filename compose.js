@@ -39,6 +39,33 @@ export function draftStorageKey(key) {
 }
 
 /**
+ * 给草稿键套上主机作用域（与安卓 `Drafts.kt#draftKeyForHost` 同形，纯函数供夹具覆盖）：
+ * 已有 `s@`/`n@` 前缀或没有 hostId 时原样返回；`s:<id>`/`n:<dir>` → `s@<hostId>:<id>`/`n@<hostId>:<dir>`。
+ * web 单源缺省 hostId="" ⇒ 现有 composer 键形一字不改。
+ * @param {string} key
+ * @param {string|null|undefined} hostId
+ * @returns {string}
+ */
+export function draftKeyForHost(key, hostId) {
+  const h = String(hostId ?? "").trim();
+  const raw = String(key ?? "");
+  if (!h) return raw;
+  if (raw.startsWith("s:")) return `s@${h}:${raw.slice(2)}`;
+  if (raw.startsWith("n:")) return `n@${h}:${raw.slice(2)}`;
+  return raw;
+}
+
+/**
+ * 内容编辑草稿（draftEdits 表）→ localStorage 键：`pihub.draftedit.<recordKey>`。
+ * 独立键空间，绝不写进 composer 的 `pihub.draft.*`（免得 20 条编辑草稿挤掉 40 条 composer 草稿）。
+ * @param {string} recordKey
+ * @returns {string}
+ */
+export function draftEditStorageKey(recordKey) {
+  return `pihub.draftedit.${recordKey}`;
+}
+
+/**
  * 新会话窗口草稿键（`n:<cwd>`）里携带的工作区路径；会话键/空 cwd 返回 ""。
  * 发送建会话以它为准（内存态，随标签页走）：`pihub.cwd` 只是 localStorage 里的「上次工作区」偏好，
  * 配额满写失败或多标签页互相覆盖时它仍是旧工作区，会让预览是 B 的新会话真发到 A。

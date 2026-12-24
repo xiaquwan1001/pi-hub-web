@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 8a2fee015108b89210cb22175a152bde7e2c1f361b0f188434f0a0ee75cb7764）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 62d67e1ca03be997da415179cb0b486409b17e5bf863a1ed4b837cd91895c9bf）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -15,6 +15,31 @@ export const CONNECTION = Object.freeze({
     factor: 2,
     maxMs: 10000,
     giveUpOn: Object.freeze([401, 403, 404]),
+  }),
+});
+
+/** 跨端共享业务常量（图片压缩 / 附件配额 / 搜索补拉 / 工作区档位；两端都从生成物取，不许硬写数字）。 */
+export const SHARED = Object.freeze({
+  image: Object.freeze({
+    maxEdge: 1568,
+    quality: 82,
+  }),
+  attachments: Object.freeze({
+    max: 5,
+    maxImages: 4,
+    maxBytes: 33554432,
+  }),
+  search: Object.freeze({
+    backfill: Object.freeze({
+      maxPages: 5,
+      maxRows: 400,
+      zeroStreak: 2,
+      pageSize: 100,
+      debounceMs: 250,
+    }),
+  }),
+  workspace: Object.freeze({
+    tierDays: Object.freeze([7, 30]),
   }),
 });
 

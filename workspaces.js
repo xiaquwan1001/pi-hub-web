@@ -3,6 +3,7 @@
 "use strict";
 
 import { onLocaleChange, t } from "./i18n.js";
+import { SHARED } from "./protocol.generated.js";
 
 // ---------- 跨端对齐 R1（crossalign-r1 §3）：工作区截断 / 排序 / 每轮用量 ----------
 
@@ -134,8 +135,8 @@ function groupSessionCount(group) {
 export const WORKSPACE_TIER_RECENT = "recent";
 export const WORKSPACE_TIER_DORMANT_7D = "dormant7d";
 export const WORKSPACE_TIER_DORMANT_30D = "dormant30d";
-export const TIER_WARM_DAYS = 7;
-export const TIER_COLD_DAYS = 30;
+export const TIER_WARM_DAYS = SHARED.workspace.tierDays[0];
+export const TIER_COLD_DAYS = SHARED.workspace.tierDays[1];
 const TIER_DAY_MS = 86_400_000;
 
 export function workspaceTier(lastUsedMs, nowMs, warmDays = TIER_WARM_DAYS, coldDays = TIER_COLD_DAYS) {

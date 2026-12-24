@@ -426,7 +426,7 @@ export const ZH_CN = {
   "inline.ariaLabel": "编辑消息",
   "inline.addAttachment": "添加附件",
   "inline.editCancelled": "会话已切换，编辑已取消",
-  "inline.empty": "消息不能为空",
+  "inline.empty": "消息不能为空", "draft.restored": "已恢复上次编辑", "draft.staleSource": "这条消息已被改动，选一份继续", "draft.discard": "丢弃草稿", "draft.useMine": "用我的草稿", "draft.useSource": "用当前原文", "draft.tooLong": "草稿过长未保存", "rewind.editFromPoint": "编辑这条", "rewind.draftRestore": "恢复编辑草稿",
   // ---------- liveStatus / messageParts / modelBlocks / markdown / panels / pins ----------
   "liveStatus.groupActive": "该工作区有活跃会话",
   "liveStatus.groupUnread": "该工作区有未读更新",

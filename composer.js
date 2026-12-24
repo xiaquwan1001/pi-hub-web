@@ -657,6 +657,7 @@ export function hideSlash() {
     box.hidden = true;
     box.textContent = "";
   }
+  const ta = $("prompt"); ta?.setAttribute("aria-expanded", "false"); ta?.removeAttribute?.("aria-activedescendant");
 }
 
 /** 光标前的 `/token`（命令名）或 `/命令 参数前缀`（子命令）→ 候选列表；行首/空白后 `/` 才触发。 */
@@ -680,7 +681,7 @@ function renderSlash(items, from, to) {
   items.forEach((cmd, index) => {
     const row = document.createElement("div");
     row.className = `slash-item${index === 0 ? " active" : ""}`;
-    row.setAttribute("role", "option");
+    row.id = `slash-item-${index}`; row.setAttribute("role", "option"); row.setAttribute("aria-selected", index === 0 ? "true" : "false");
     row.dataset.index = String(index);
     const name = document.createElement("span");
     name.className = "slash-name";
@@ -692,14 +693,15 @@ function renderSlash(items, from, to) {
     desc.className = "slash-desc";
     desc.textContent = cmd?.description ?? "";
     row.append(name, src, desc);
-    // mousedown 而不是 click：click 前 texarea 会先失焦，选区就没了
-    row.addEventListener("mousedown", (event) => {
+    // pointerdown 而不是 click：click 前 textarea 会先失焦，选区就没了（W7：统一 Pointer Events）
+    row.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       applySlash(index);
     });
     box.append(row);
   });
   box.hidden = false;
+  const ta = $("prompt"); ta?.setAttribute("aria-expanded", "true"); ta?.setAttribute("aria-activedescendant", "slash-item-0");
 }
 
 export function moveSlash(delta) {
@@ -707,7 +709,8 @@ export function moveSlash(delta) {
   if (!s.open || !s.items.length) return;
   s.active = (s.active + delta + s.items.length) % s.items.length;
   const rows = $("slash").children;
-  for (let i = 0; i < rows.length; i += 1) rows[i].classList.toggle("active", i === s.active);
+  for (let i = 0; i < rows.length; i += 1) { rows[i].classList.toggle("active", i === s.active); rows[i].setAttribute("aria-selected", i === s.active ? "true" : "false"); }
+  $("prompt")?.setAttribute("aria-activedescendant", `slash-item-${s.active}`);
 }
 
 export function applySlash(index) {

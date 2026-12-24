@@ -36,7 +36,7 @@ import {
   workspaceInGroupTab,
 } from "./workspace-groups.js";
 import { getLocale, t } from "./i18n.js";
-import { ROW_MENU_LONG_PRESS_MS, rowMenuTrigger } from "./model-menu.js";
+import { bindLongPress } from "./anchored-popup.js";
 import { formatDateParts, relativeTimeSlot } from "./locale-format.js";
 // B-3（platform-intent-r1）：组头指示器判据在模型层叶子 model-indicator.js（A6 DOM-free）；
 // 这里只调用，并 re-export 保留既有导入方（live-status.js / 单测）兼容。
@@ -247,29 +247,17 @@ function buildLineageLine(row) {
  * 行元素只写 `data-cwd` / `data-id`。在抽屉外（关着、没渲染）不可能误触发：委托挂在容器上，
  * 不是 `document`。
  */
-let rowPressTimer = null, rowPressTarget = null, rowPressAt = 0, rowPressFired = false;
+let rowPressFired = false;
 
-function cancelRowPress() {
-  clearTimeout(rowPressTimer); rowPressTimer = null; rowPressTarget = null;
-}
-
-/** B-20（R-6）：行长按 / 组头长按（>= ROW_MENU_LONG_PRESS_MS）与点 ⋮ 打开同一菜单目标。 */
-function onListPointerDown(event) {
-  const target = event.target instanceof Element ? event.target : null;
-  if (!target) return;
-  const row = target.closest(".session-item");
-  const anchor = row ? row.querySelector(".session-more") : target.closest(".group-title")?.querySelector(".group-more") ?? target.closest(".group-more");
+/** B-20（R-6）：行长按 / 组头长按（计时候选在 anchored-popup.js#bindLongPress，>= 400ms 与点 ⋮ 同目标）。 */
+function onListLongPress(info) {
+  const target = info.target;
+  const row = target?.closest?.(".session-item") ?? null;
+  const anchor = row ? row.querySelector(".session-more") : target?.closest?.(".group-title")?.querySelector(".group-more") ?? target?.closest?.(".group-more");
   if (!anchor || (row && state.sessionSelection)) return;
-  cancelRowPress();
-  rowPressTarget = { anchor, id: row?.dataset.id ?? null, isGroup: !row };
-  rowPressAt = Date.now();
-  rowPressTimer = setTimeout(() => {
-    const pressed = rowPressTarget;
-    if (!pressed || !rowMenuTrigger(Date.now() - rowPressAt, ROW_MENU_LONG_PRESS_MS)) return;
-    rowPressFired = true; cancelRowPress();
-    if (pressed.isGroup) toggleGroupMenu(pressed.anchor);
-    else toggleSessionMenu(pressed.anchor, pressed.id);
-  }, ROW_MENU_LONG_PRESS_MS);
+  rowPressFired = true;
+  if (row) toggleSessionMenu(anchor, row.dataset.id ?? null);
+  else toggleGroupMenu(anchor);
 }
 
 export function bindDrawerList() {
@@ -280,9 +268,9 @@ export function bindDrawerList() {
   addEventListener("pointerup", releasePointerPress, true);
   addEventListener("pointercancel", releasePointerPress, true);
   $("session-list").addEventListener("click", onSessionListClick);
-  $("session-list").addEventListener("pointerdown", onListPointerDown);
-  $("session-list").addEventListener("pointerup", cancelRowPress);
-  $("session-list").addEventListener("pointercancel", cancelRowPress);
+  bindLongPress($("session-list"), ".session-item, .group-title", onListLongPress, {
+    enabled: (target) => !(target?.closest?.(".session-item") && state.sessionSelection),
+  });
 }
 
 /** 抽屉列表里的点击：从 `event.target` 往上找最近的那一种行元素（行内 ⋮ 优先于整行）。 */

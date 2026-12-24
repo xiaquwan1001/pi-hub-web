@@ -180,7 +180,7 @@
              上栏：模型 #model-select、附件 📎 #doc-input、发送方式 #btn-send-mode；
              下栏：思考强度 #thinking-select、图片 🖼 #image-input、发送/停止 #btn-send/#btn-stop。 -->
         <div class="composer-row">
-          <textarea id="prompt" rows="1" data-i18n-attr="placeholder:composer.promptPlaceholder" spellcheck="false"></textarea>
+          <textarea id="prompt" rows="1" role="combobox" aria-autocomplete="list" aria-controls="slash" aria-expanded="false" data-i18n-attr="placeholder:composer.promptPlaceholder" spellcheck="false"></textarea>
           <div class="composer-controls">
             <label class="select" data-i18n-attr="title:composer.model">
               <span class="sr" data-i18n="composer.model"></span>
@@ -517,15 +517,15 @@
         <h2 id="settings-title" data-i18n="settings.title"></h2>
         <div class="settings-group">
           <div class="settings-label" data-i18n="settings.font"></div>
-          <div id="font-scale-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.font"></div>
+          <div id="font-scale-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.font"></div>
         </div>
         <div class="settings-group">
           <div class="settings-label" data-i18n="settings.theme"></div>
-          <div id="theme-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.theme"></div>
+          <div id="theme-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.theme"></div>
         </div>
         <div class="settings-group">
           <div class="settings-label" data-i18n="settings.language"></div>
-          <div id="locale-chips" class="chip-row" role="group" data-i18n-attr="aria-label:settings.language"></div>
+          <div id="locale-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.language"></div>
         </div>
         <div class="settings-group">
           <div class="settings-label" data-i18n="settings.origin"></div>

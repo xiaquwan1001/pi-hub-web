@@ -6,6 +6,7 @@ import { $ } from "./state.js";
 import { api } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
+import { confirmDialog } from "./confirm-dialog.js";
 import {
   pluginAdminDenied,
   pluginAdminErrorKey,
@@ -127,7 +128,11 @@ async function runSearch(rawQuery) {
 async function installPlugin(item) {
   const source = item?.source ?? "";
   if (pending || !source) return;
-  if (!window.confirm(t("pluginAdmin.installConfirm", { name: item?.name || source, source }))) return;
+  const installOk = await confirmDialog({
+    message: t("pluginAdmin.installConfirm", { name: item?.name || source, source }),
+    confirmLabel: t("pluginAdmin.install"),
+  });
+  if (!installOk) return;
   pending = true;
   setStatus("pluginAdmin.installing");
   render();
@@ -146,7 +151,12 @@ async function installPlugin(item) {
 async function removePlugin(row) {
   const source = row?.source ?? "";
   if (pending || !source) return;
-  if (!window.confirm(t("pluginAdmin.removeConfirm", { source }))) return;
+  const removeOk = await confirmDialog({
+    message: t("pluginAdmin.removeConfirm", { source }),
+    confirmLabel: t("pluginAdmin.remove"),
+    danger: true,
+  });
+  if (!removeOk) return;
   pending = true;
   setStatus("pluginAdmin.removing");
   render();

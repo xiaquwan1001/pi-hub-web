@@ -18,6 +18,7 @@ import { draftStorageKey } from "./compose.js";
 import { dropDraftAttachments } from "./composer.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
+import { confirmDialog } from "./confirm-dialog.js";
 import { bindShareCard } from "./share-card.js";
 import { copyText } from "./clipboard.js";
 import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
@@ -96,7 +97,11 @@ export async function deleteSelectedSessions() {
     toast(t("selection.nothingSelected"));
     return;
   }
-  const ok = window.confirm(t("selection.deleteConfirm", { count: ids.length }));
+  const ok = await confirmDialog({
+    message: t("selection.deleteConfirm", { count: ids.length }),
+    confirmLabel: t("selection.deleteSelected"),
+    danger: true,
+  });
   if (!ok) return;
   toast(t("selection.deleting", { count: ids.length }));
   const deleted = new Set();
