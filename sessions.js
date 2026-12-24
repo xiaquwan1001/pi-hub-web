@@ -480,6 +480,7 @@ export function applyPeek(peek) {
   // 「只读打开中」= 这次没连流：发送时的「已接管」提示只在这个状态下弹一次。
   // 注意只停当前会话流：全局流（`/v1/events`）始终保留，只读会话也能实时收到全局帧。
   state.peeking = !peek?.follow; state.attachReadOnly = peek?.attachReadOnly === true;
+  state.attachRewind = peek?.attachRewind === true;
   if (peek?.follow) {
     // 已经有流就不再起第二条：becomeLive 在已实时时只收提示行（两路 SSE 会让 seq 去重看到双源）
     if (!state.stream) connectStream();
@@ -502,7 +503,7 @@ export function becomeLive() {
   if (!state.sessionId) return;
   // 本端已接管：晚到的 peek 快照（切会话时先落 null、等历史回来才落真结论）不许再回滚成只读。
   state.claimedFor = state.sessionId;
-  applyPeek({ live: true, follow: true, viewer: null, readOnly: false, attachReadOnly: false, note: "" });
+  applyPeek({ live: true, follow: true, viewer: null, readOnly: false, attachReadOnly: false, attachRewind: false, note: "" });
 }
 
 export async function openSession(id, draftKey = draftKeyOf(id, null)) {

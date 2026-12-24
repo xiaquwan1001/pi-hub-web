@@ -11,7 +11,8 @@ import {
   pluginAdminDenied,
   pluginAdminErrorKey,
   pluginAdminUnsupported,
-  pluginsHostRows,
+  pluginsHostCounts,
+  pluginsHostGroups,
   pluginsInfoFromApi,
   pluginsSectionItems,
   pluginSearchResults,
@@ -194,6 +195,7 @@ function renderManage(host) {
     runSearch(input.value);
   });
   host.append(form);
+  host.append(el("p", "hint small plugin-admin-hint", t("pluginAdmin.installHint")));
   if (status) host.append(el("p", "hint small plugin-admin-status", statusText()));
   if (!Array.isArray(results)) return;
   const list = el("ul", "plugin-list plugin-search-results");
@@ -202,10 +204,17 @@ function renderManage(host) {
   for (const item of results) {
     const li = el("li", "plugin-row");
     const main = el("div", "plugin-row-main");
-    const meta = [item.name, item.kind, item.version].filter(Boolean).join(" · ");
+    const kindLabel =
+      item.kind === "github"
+        ? t("pluginAdmin.kindGithub")
+        : item.kind === "npm"
+          ? t("pluginAdmin.kindNpm")
+          : item.kind;
+    const meta = [item.name, kindLabel, item.version].filter(Boolean).join(" · ");
     main.append(el("span", "plugin-row-name", meta || item.source));
     if (item.description) main.append(el("span", "plugin-row-meta", item.description));
     main.append(el("span", "plugin-row-meta", item.source));
+    main.append(el("span", "plugin-row-meta", t("pluginAdmin.installMethod")));
     li.append(main);
     const install = el("button", "btn plugin-install-btn", pending ? t("pluginAdmin.installing") : t("pluginAdmin.install"));
     install.type = "button";
@@ -214,37 +223,6 @@ function renderManage(host) {
     install.setAttribute("data-plugin-source", item.source);
     install.addEventListener("click", () => installPlugin(item));
     li.append(install);
-    list.append(li);
-  }
-  host.append(list);
-}
-
-function renderHostSection(host, section, manageDisabled) {
-  if (section.oldServerUnknown) {
-    host.append(el("p", "hint small", t("settings.plugins.unknown")));
-    return;
-  }
-  const rows = pluginsHostRows(info);
-  if (section.empty || rows.length === 0) {
-    host.append(el("p", "hint small", t("settings.plugins.empty")));
-    return;
-  }
-  const list = el("ul", "plugin-list plugin-host-list");
-  for (const row of rows) {
-    const li = el("li", "plugin-row");
-    const main = el("div", "plugin-row-main");
-    main.append(el("span", "plugin-row-name", row.name));
-    if (row.source && row.source !== row.name) main.append(el("span", "plugin-row-meta", row.source));
-    li.append(main);
-    if (row.removable && !manageDisabled) {
-      const remove = el("button", "btn danger plugin-remove-btn", pending ? t("pluginAdmin.removing") : t("pluginAdmin.remove"));
-      remove.type = "button";
-      remove.disabled = pending;
-      remove.setAttribute("aria-label", t("pluginAdmin.removeAria", { source: row.source }));
-      remove.setAttribute("data-plugin-source", row.source);
-      remove.addEventListener("click", () => removePlugin(row));
-      li.append(remove);
-    }
     list.append(li);
   }
   host.append(list);
@@ -290,4 +268,73 @@ export async function renderSettingsPlugins() {
     await ensureInfo();
   }
   render();
+}
+
+function renderHostGroup(host, titleKey, rows, fillRow) {
+  if (!rows.length) return;
+  host.append(el("div", "settings-label small", `${t(titleKey)} · ${rows.length}`));
+  const list = el("ul", "plugin-list plugin-host-list");
+  for (const row of rows) {
+    const li = el("li", "plugin-row");
+    fillRow(li, row);
+    list.append(li);
+  }
+  host.append(list);
+}
+
+function renderHostSection(host, section, manageDisabled) {
+  if (section.oldServerUnknown) {
+    host.append(el("p", "hint small", t("settings.plugins.unknown")));
+    return;
+  }
+  const groups = pluginsHostGroups(info);
+  const counts = pluginsHostCounts(info);
+  const total = groups.plugins.length + groups.extensions.length + groups.npmPackages.length;
+  if (total === 0) {
+    host.append(el("p", "hint small", t("settings.plugins.empty")));
+    return;
+  }
+  host.append(
+    el(
+      "p",
+      "hint small plugin-host-summary",
+      t("settings.plugins.summary", { plugins: counts.plugins, extensions: counts.extensions, npm: counts.npmPackages }),
+    ),
+  );
+  renderHostGroup(host, "settings.plugins.installedPlugins", groups.plugins, (li, row) => {
+    const main = el("div", "plugin-row-main");
+    main.append(el("span", "plugin-row-name", row.name));
+    if (row.source && row.source !== row.name) main.append(el("span", "plugin-row-meta", row.source));
+    li.append(main);
+    if (row.removable && !manageDisabled) {
+      const remove = el("button", "btn danger plugin-remove-btn", pending ? t("pluginAdmin.removing") : t("pluginAdmin.remove"));
+      remove.type = "button";
+      remove.disabled = pending;
+      remove.setAttribute("aria-label", t("pluginAdmin.removeAria", { source: row.source }));
+      remove.setAttribute("data-plugin-source", row.source);
+      remove.addEventListener("click", () => removePlugin(row));
+      li.append(remove);
+    }
+  });
+  renderHostGroup(host, "settings.plugins.localExtensions", groups.extensions, (li, row) => {
+    const main = el("div", "plugin-row-main");
+    main.append(el("span", "plugin-row-name", row.name));
+    if (row.path && row.path !== row.name) main.append(el("span", "plugin-row-meta", row.path));
+    li.append(main);
+  });
+  renderHostGroup(host, "settings.plugins.npmPackages", groups.npmPackages, (li, row) => {
+    const main = el("div", "plugin-row-main");
+    main.append(el("span", "plugin-row-name", row.name));
+    const meta = [
+      row.version ? `v${row.version}` : "",
+      row.hasPiManifest ? t("settings.plugins.hasPiManifest") : t("settings.plugins.npmLibrary"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (meta) main.append(el("span", "plugin-row-meta", meta));
+    li.append(main);
+  });
+  if (groups.npmPackages.length) {
+    host.append(el("p", "hint small plugin-npm-note", t("settings.plugins.npmNote")));
+  }
 }

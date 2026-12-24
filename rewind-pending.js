@@ -40,17 +40,20 @@ export function resolveRewindItem(items, entryId) {
  * - 不是带 entryId 的 user 提问 ⇒ drop/no_entry（老会话/系统消息不可精确定位）；
  * - 同一条已在编辑 ⇒ cancel（再点一次收起，恢复原气泡）；
  * - 否则 start（原地进编辑框）；流式中额外标 `needsAbort:true`（调用方先 POST abort → 等 settled → 再继续，
- *   D1 对齐 pi 原版，不再用 busy 提示拒绝）。
- * @param {{item?: any, sessionId?: string|null, streaming?: boolean, editingEntryId?: string|null}} input
+ *   D1 对齐 pi 原版，不再用 busy 提示拒绝）；attach 且 relay rewind 可用时不标 `needsAbort`：
+ *   `/tree` 由 owner handler 自己 abort+waitIdle，客户端不得先打会 409 的 `/abort`。
+ * @param {{item?: any, sessionId?: string|null, streaming?: boolean, editingEntryId?: string|null, attachRewind?: boolean}} input
  * @returns {{action: "start"|"cancel"|"drop", entryId: string|null, item: any, reason?: string, needsAbort?: boolean}}
  */
 export function planInlineEdit(input = {}) {
-  const { item = null, sessionId = null, streaming = false, editingEntryId = null } = input ?? {};
+  const { item = null, sessionId = null, streaming = false, editingEntryId = null, attachRewind = false } = input ?? {};
   const anchor = String(item?.entryId ?? "");
   if (!sessionId) return { action: "drop", entryId: anchor || null, item, reason: "no_session" };
   if (!item || item.role !== "user" || !anchor) return { action: "drop", entryId: anchor || null, item, reason: "no_entry" };
   if (editingEntryId && editingEntryId === anchor) return { action: "cancel", entryId: anchor, item };
-  return streaming ? { action: "start", entryId: anchor, item, needsAbort: true } : { action: "start", entryId: anchor, item };
+  return streaming && !attachRewind
+    ? { action: "start", entryId: anchor, item, needsAbort: true }
+    : { action: "start", entryId: anchor, item };
 }
 
 /**
@@ -100,17 +103,20 @@ export function planLiveEntryIds(items, historyMessages) {
  * - 没有 entryId ⇒ no_entry；
  * - 文本为空且没有附件 ⇒ empty（不发送）；
  * - 否则 rewindThenSend（先同会话 `/tree <entryId>`，再在原会话发编辑后文本）；流式中额外标
- *   `needsAbort:true`（D1：先 POST abort → 等 settled/非 streaming → 立即 `/tree`）。
- * @param {{edit?: object|null, sessionId?: string|null, streaming?: boolean, text?: string, hasAttachments?: boolean}} input
+ *   `needsAbort:true`（D1：先 POST abort → 等 settled/非 streaming → 立即 `/tree`）；attach 且
+ *   relay rewind 可用时不标 `needsAbort`（owner handler 负责 abort+waitIdle，直接 `/tree`）。
+ * @param {{edit?: object|null, sessionId?: string|null, streaming?: boolean, text?: string, hasAttachments?: boolean, attachRewind?: boolean}} input
  * @returns {{action: "rewindThenSend"|"stale"|"no_entry"|"empty", entryId: string|null, needsAbort?: boolean}}
  */
 export function planInlineSubmit(input = {}) {
-  const { edit = null, sessionId = null, streaming = false, text = "", hasAttachments = false } = input ?? {};
+  const { edit = null, sessionId = null, streaming = false, text = "", hasAttachments = false, attachRewind = false } = input ?? {};
   const anchor = String(edit?.entryId ?? "");
   if (!sessionId || !edit || (edit.sessionId && edit.sessionId !== sessionId)) {
     return { action: "stale", entryId: anchor || null };
   }
   if (!anchor) return { action: "no_entry", entryId: null };
   if (!String(text ?? "").trim() && !hasAttachments) return { action: "empty", entryId: anchor };
-  return streaming ? { action: "rewindThenSend", entryId: anchor, needsAbort: true } : { action: "rewindThenSend", entryId: anchor };
+  return streaming && !attachRewind
+    ? { action: "rewindThenSend", entryId: anchor, needsAbort: true }
+    : { action: "rewindThenSend", entryId: anchor };
 }

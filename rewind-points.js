@@ -365,8 +365,8 @@ export function rewindPoints(entriesOrMessages, leafId, opts = {}) {
  * @returns {{action:"blocked"|"disabled"|"confirm", messageKey?:string, warn?:boolean, warningKey?:string|null}}
  */
 export function rewindConfirmPlan(input = {}) {
-  const { streaming = false, readOnly = false, hasEntry = false, warning = null } = input ?? {};
-  if (streaming) return { action: "blocked", messageKey: "rewind.confirmBusy" };
+  const { streaming = false, readOnly = false, hasEntry = false, warning = null, attachRewind = false } = input ?? {};
+  if (streaming && !attachRewind) return { action: "blocked", messageKey: "rewind.confirmBusy" };
   if (readOnly) return { action: "disabled", messageKey: "rewind.confirmReadOnly" };
   if (!hasEntry) return { action: "disabled", messageKey: "rewind.confirmNoEntry" };
   return {

@@ -39,11 +39,22 @@ export function pluginsView(info) {
   };
 }
 
-/** 主机段条目数（settingsPackages/extensions/npmPackages/localPackages 各段长度求和）。 */
+/** 主机段内容条目数（四数组长度之和，仅用于段非空判定；插件计数见 pluginsHostCounts，不含 npmPackages）。 */
 function hostTotalOf(host) {
   if (!host || typeof host !== "object") return 0;
   const keys = ["settingsPackages", "extensions", "npmPackages", "localPackages"];
   return keys.reduce((sum, key) => sum + (Array.isArray(host[key]) ? host[key].length : 0), 0);
+}
+
+/** 主机侧分类计数：plugins=pi install 插件（settingsPackages+localPackages），extensions=本地扩展，npmPackages=npm 直接装包（只读，不计入插件数）。 */
+export function pluginsHostCounts(info) {
+  const host = info?.host ?? {};
+  const len = (key) => (Array.isArray(host[key]) ? host[key].length : 0);
+  return {
+    plugins: len("settingsPackages") + len("localPackages"),
+    extensions: len("extensions"),
+    npmPackages: len("npmPackages"),
+  };
 }
 
 /** `/v1/plugins` + `/v1/extensions` 响应 → pluginsView 输入（plugins 缺席/失败 = legacy 降级）。 */
@@ -64,16 +75,13 @@ export function pluginsInfoFromApi(plugins, extensions) {
   };
 }
 
-/** 段内展示条目名列表（非空段的只读清单；host=四类包名、hub=扩展路径、clients=接入点名）。 */
+/** 段内展示条目名列表（非空段的只读清单；host=pi install 插件+本地扩展、hub=扩展路径、clients=接入点名）。 */
 export function pluginsSectionItems(info, id) {
   const names = (rows) =>
     (Array.isArray(rows) ? rows : [])
       .map((row) => (typeof row === "string" ? row : row?.name ?? row?.path ?? row?.id ?? ""))
       .filter(Boolean);
-  if (id === "host") {
-    const host = info?.host ?? {};
-    return names([...(host.settingsPackages ?? []), ...(host.extensions ?? []), ...(host.npmPackages ?? []), ...(host.localPackages ?? [])]);
-  }
+  if (id === "host") return pluginsHostRows(info).map((row) => row.name).filter(Boolean);
   if (id === "hub") return names(info?.hub?.extensions);
   if (id === "clients") return names(info?.clientIntegrationPoints);
   return [];
@@ -118,25 +126,53 @@ export function pluginAdminUnsupported(err) {
 }
 
 /**
- * 主机已安装条目（settingsPackages 保留 source；扩展 / npm / local 只读展示）。
- * @returns {Array<{name:string, source:string, removable:boolean}>}
+ * 主机侧分组：
+ * - plugins：pi install 插件（settingsPackages 保留 source/可删判定 + localPackages 只读）；
+ * - extensions：本地扩展（agentDir/extensions，只读）；
+ * - npmPackages：npm 直接装包/依赖（只读，不是 pi install 插件，不计入插件数，无删除按钮）。
+ * @returns {{plugins:Array<object>, extensions:Array<object>, npmPackages:Array<object>}}
  */
-export function pluginsHostRows(info) {
+export function pluginsHostGroups(info) {
   const host = info?.host ?? {};
   const labelOf = (row) => (typeof row === "string" ? row : row?.name ?? row?.path ?? row?.id ?? row?.source ?? "");
-  const rows = [];
+  const plugins = [];
   for (const row of Array.isArray(host.settingsPackages) ? host.settingsPackages : []) {
     const source = typeof row === "string" ? row : typeof row?.source === "string" ? row.source : "";
     if (!source) continue;
-    rows.push({ name: labelOf(row) || source, source, removable: pluginRemovableSource(source) });
+    plugins.push({ name: labelOf(row) || source, source, removable: pluginRemovableSource(source) });
   }
-  for (const key of ["extensions", "npmPackages", "localPackages"]) {
-    for (const row of Array.isArray(host[key]) ? host[key] : []) {
-      const name = labelOf(row);
-      if (name) rows.push({ name, source: "", removable: false });
-    }
+  for (const row of Array.isArray(host.localPackages) ? host.localPackages : []) {
+    const name = labelOf(row);
+    if (name) plugins.push({ name, source: "", removable: false, path: typeof row?.path === "string" ? row.path : "" });
   }
-  return rows;
+  const extensions = [];
+  for (const row of Array.isArray(host.extensions) ? host.extensions : []) {
+    const name = labelOf(row);
+    if (name) extensions.push({ name, source: "", removable: false, path: typeof row?.path === "string" ? row.path : "" });
+  }
+  const npmPackages = [];
+  for (const row of Array.isArray(host.npmPackages) ? host.npmPackages : []) {
+    const name = labelOf(row);
+    if (!name) continue;
+    npmPackages.push({
+      name,
+      version: typeof row?.version === "string" ? row.version : "",
+      hasPiManifest: row?.hasPiManifest === true,
+      removable: false,
+    });
+  }
+  return { plugins, extensions, npmPackages };
+}
+
+/** 主机已安装 pi 插件/本地扩展行（不含 npmPackages：npm 直接装包不算插件）。 */
+export function pluginsHostRows(info) {
+  const groups = pluginsHostGroups(info);
+  return [...groups.plugins, ...groups.extensions];
+}
+
+/** npm 直接装包行（只读；不是 pi install 插件，不计入插件数）。 */
+export function pluginsNpmRows(info) {
+  return pluginsHostGroups(info).npmPackages;
 }
 
 /** `/v1/plugins/search` 响应 → 搜索结果行（缺 source 的脏项丢弃；字段归一为字符串）。 */

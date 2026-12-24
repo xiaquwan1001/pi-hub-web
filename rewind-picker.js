@@ -330,6 +330,7 @@ function choosePoint(point) {
     landing: point.landing,
     warning: point.warning ?? null,
     kind: point.kind,
+    attachRewind: state.attachRewind === true,
   });
   if (plan.action !== "confirm") {
     view.confirm = null;
@@ -517,6 +518,7 @@ export function confirmRewindEntry(entryId, { itemKind = null, landing = null } 
     landing: resolvedLanding,
     warning: null,
     kind: itemKind,
+    attachRewind: state.attachRewind === true,
   });
   if (plan.action !== "confirm") {
     const message = t(plan.messageKey);

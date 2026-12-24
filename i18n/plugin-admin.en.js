@@ -2,17 +2,17 @@
 // consumed by `i18n.en.js` via side-effect import; keys match `plugin-admin.zh-CN.js` one-to-one.
 globalThis.PIHUB_I18N_PLUGIN_ADMIN_EN = {
   "settings.category.gateway": "Model gateway",
-  "pluginAdmin.searchPlaceholder": "Search plugins (keyword / package / owner/repo)",
+  "pluginAdmin.searchPlaceholder": "Search pi plugins (keyword / package / owner/repo)",
   "pluginAdmin.search": "Search",
   "pluginAdmin.searching": "Searching…",
   "pluginAdmin.searchEmpty": "No matching plugins",
   "pluginAdmin.searchFailed": "Search failed: {message}",
   "pluginAdmin.resultsLabel": "Search results",
   "pluginAdmin.install": "Install",
-  "pluginAdmin.installAria": "Install plugin {name}",
+  "pluginAdmin.installAria": "Install plugin {name} via pi install",
   "pluginAdmin.remove": "Remove",
   "pluginAdmin.removeAria": "Remove plugin {source}",
-  "pluginAdmin.installConfirm": "Install plugin {name} ({source})?",
+  "pluginAdmin.installConfirm": "Install plugin {name} ({source}) via pi install?",
   "pluginAdmin.removeConfirm": "Remove plugin {source}?",
   "pluginAdmin.installing": "Installing…",
   "pluginAdmin.removing": "Removing…",
@@ -25,5 +25,16 @@ globalThis.PIHUB_I18N_PLUGIN_ADMIN_EN = {
   "pluginAdmin.errInvalidQuery": "Invalid search query (empty or too long).",
   "pluginAdmin.errInvalidSource": "Invalid plugin source (only npm:/git:/https://github.com forms are supported).",
   "pluginAdmin.errNotInstalled": "This plugin is not installed, so it cannot be removed.",
-  "pluginAdmin.errBusy": "Another plugin operation is in progress; retry shortly."
+  "pluginAdmin.errBusy": "Another plugin operation is in progress; retry shortly.",
+  "pluginAdmin.installHint": "This installs a pi plugin: it runs `pi install <source>`, adds the source to the host settings.json packages, and loads it as a pi plugin. For plain npm dependencies/libraries, use npm on the host directly instead.",
+  "pluginAdmin.installMethod": "Installed as a pi plugin via pi install",
+  "pluginAdmin.kindNpm": "npm package",
+  "pluginAdmin.kindGithub": "GitHub repo",
+  "settings.plugins.installedPlugins": "pi install plugins",
+  "settings.plugins.localExtensions": "Local extensions (extensions dir)",
+  "settings.plugins.npmPackages": "npm-installed packages (deps/libs, read-only)",
+  "settings.plugins.summary": "pi install plugins {plugins} · local extensions {extensions} · npm-installed packages {npm} (not counted as plugins)",
+  "settings.plugins.hasPiManifest": "has pi manifest (not in settings.packages)",
+  "settings.plugins.npmLibrary": "plain npm package/library",
+  "settings.plugins.npmNote": "npm-installed packages/dependencies are read-only here: they are not pi install plugins, are not counted as plugins, and cannot be removed here."
 };

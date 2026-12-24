@@ -169,6 +169,7 @@ function startInlineEditWithKind(item, kind) {
     sessionId: state.sessionId,
     streaming: state.streaming === true,
     editingEntryId: activeEdit()?.entryId ?? null,
+    attachRewind: state.attachRewind === true,
   });
   if (plan.action === "drop") {
     if (plan.reason === "no_session") toast(t("inline.openSessionFirst"));
@@ -364,6 +365,7 @@ export async function submitInlineEdit() {
     streaming: state.streaming === true,
     text: split.text,
     hasAttachments: allAttachments.length > 0,
+    attachRewind: state.attachRewind === true,
   });
   if (plan.action === "stale") {
     toast(t("inline.editCancelled"));

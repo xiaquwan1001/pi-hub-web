@@ -93,8 +93,9 @@ async function rewindTo(item) {
     toast(t("dialogs.noUserMessage"));
     return;
   }
-  // D1：流式中先 abort 当前 run，等 settled/非 streaming 再继续（不再直接拒绝）。
-  if (state.streaming === true) {
+  // D1：流式中先 abort 当前 run，等 settled/非 streaming 再继续（不再直接拒绝）；
+  // attach 且 relay rewind 可用时跳过前置 abort（`/tree` 由 owner handler 自己 abort+waitIdle）。
+  if (state.streaming === true && state.attachRewind !== true) {
     const idle = await abortRunAndWait({ id: state.sessionId });
     if (!idle) {
       toast(REWIND_BUSY_HINT);

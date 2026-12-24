@@ -520,11 +520,14 @@ export function handoffToastVisible(evRow, observedCwd) {
  * `"owner"`（0.5.x 指针只有 pid）；缺字段/坏入参一律稳定降级，不抛。
  *
  * `attachReadOnly` 是更窄的「桌面 owner attach 只读」判据（rewind 预拦）：只有非 live 且活着的
- * `mode:"owner"` 写者才置真；idle（未运行，发送/回退会 spawn 接管）与 `mode:"viewer"` 都允许回退。
- * 旧 `readOnly = !live` 语义保留给「未连实时流」的既有消费方。
+ * `mode:"owner"` 写者、**且 relay 未连接或不支持 `rewind`** 才置真；relay `connected===true` 且
+ * `ops` 含 `"rewind"` 时放开确认/执行（服务端转发 control 给桌面 owner）。idle（未运行，发送/回退
+ * 会 spawn 接管）与 `mode:"viewer"` 都允许回退。旧 `readOnly = !live` 语义保留给「未连实时流」的
+ * 既有消费方。`session.relay` 是服务端 attach 快照只增字段（兼容顶层 `relay`；缺字段/坏值按
+ * `{connected:false, ops:[]}` 降级，不因全局 capabilities 误放行）。
  *
  * @param {any} detail
- * @returns {{live:boolean, follow:boolean, viewer:{pid:number|null, alive:boolean, mode:"owner"|"viewer"}|null, readOnly:boolean, attachReadOnly:boolean, note:string}}
+ * @returns {{live:boolean, follow:boolean, viewer:{pid:number|null, alive:boolean, mode:"owner"|"viewer"}|null, readOnly:boolean, attachReadOnly:boolean, attachRewind:boolean, attachRelay:{connected:boolean, ops:string[], rewind:boolean}, note:string}}
  */
 export function peekState(detail) {
   const live = detail?.live === true;
@@ -540,10 +543,33 @@ export function peekState(detail) {
   const desktopAttach = viewer?.alive === true && viewer.mode === "owner";
   const follow = live || desktopAttach;
   const readOnly = !live;
-  const attachReadOnly = !live && desktopAttach;
+  // attach relay 连接状态只认服务端快照（`detail.session.relay`，兼容旧/测试形状 `detail.relay`）：
+  // 缺字段或坏类型一律降级成未连接 + 空 ops，不因全局 `health.capabilities` 误放行。
+  const nestedRelay = detail?.session && typeof detail.session === "object" ? detail.session.relay : null;
+  const topRelay = detail?.relay;
+  const relayRaw =
+    nestedRelay && typeof nestedRelay === "object" && !Array.isArray(nestedRelay)
+      ? nestedRelay
+      : topRelay && typeof topRelay === "object" && !Array.isArray(topRelay)
+        ? topRelay
+        : null;
+  const relayConnected = relayRaw?.connected === true;
+  const relayOps = Array.isArray(relayRaw?.ops) ? relayRaw.ops.filter((op) => typeof op === "string") : [];
+  const relayRewind = relayConnected && relayOps.includes("rewind");
+  const attachRewind = !live && desktopAttach && relayRewind;
+  const attachReadOnly = !live && desktopAttach && !relayRewind;
   // live 时不挂提示行（自己就是 owner，发送不是接管）；活指针分两档文案；否则「未运行」。
   const note = live ? "" : viewer?.alive ? (desktopAttach ? PEEK_NOTE_DESKTOP : PEEK_NOTE_VIEWER) : PEEK_NOTE_IDLE;
-  return { live, follow, viewer, readOnly, attachReadOnly, note };
+  return {
+    live,
+    follow,
+    viewer,
+    readOnly,
+    attachReadOnly,
+    attachRewind,
+    attachRelay: { connected: relayConnected, ops: relayOps, rewind: relayRewind },
+    note,
+  };
 }
 
 // ---------- 插件注入消息的标签（pi-plugins `notifyTag`，语法已冻结） ----------

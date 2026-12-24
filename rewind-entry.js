@@ -69,10 +69,11 @@ export function rewindHereMenuTarget(target) {
 }
 
 /**
- * 目标 → 确认/提示计划（复用 rewindConfirmPlan：流式 blocked / 只读 disabled / 缺 entryId disabled）。
- * @param {{target?: any, streaming?: boolean, readOnly?: boolean}} [input]
+ * 目标 → 确认/提示计划（复用 rewindConfirmPlan：流式 blocked / 只读 disabled / 缺 entryId disabled；
+ * attach relay rewind 可用时流式不预拦，由 owner handler 自己 abort+waitIdle）。
+ * @param {{target?: any, streaming?: boolean, readOnly?: boolean, attachRewind?: boolean}} [input]
  */
-export function rewindHerePlan({ target = null, streaming = false, readOnly = false } = {}) {
+export function rewindHerePlan({ target = null, streaming = false, readOnly = false, attachRewind = false } = {}) {
   return rewindConfirmPlan({
     streaming,
     readOnly,
@@ -80,5 +81,6 @@ export function rewindHerePlan({ target = null, streaming = false, readOnly = fa
     landing: target?.landing ?? null,
     warning: null,
     kind: target?.kind ?? null,
+    attachRewind,
   });
 }

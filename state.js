@@ -287,6 +287,12 @@ export const state = {
    * 发送成功（服务端 `claimed:true`）时据此决定要不要弹「已接管」—— 已经实时/桌面 attach 时不弹。
    */
   peeking: false, attachReadOnly: false,
+  /**
+   * 桌面 owner attach 且服务端快照 `session.relay.connected===true && ops` 含 `"rewind"`：
+   * 回退/编辑可跳过客户端前置 abort（owner handler 自己 abort+waitIdle），直接 `/tree`。
+   * 缺省 false（旧服务端/无 relay/ops 无 rewind 保持既有路径）。
+   */
+  attachRewind: false,
   /** 已经「发送即接管」过的会话 id：晚到的 peek 快照不许再把刚接上的流停掉（与安卓 claimedLive 同口径）。 */
   claimedFor: null,
   /** 断线期间的 /lease 续租定时器与目标会话。 */

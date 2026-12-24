@@ -1,5 +1,5 @@
 // 由 pi-hub-protocol 生成器（protocol/bin/gen.mjs）生成，勿手改。
-// 契约：protocol/endpoints.json（sha256 de8275351949f091aa5ca2ce1df245f21a00c16c5816daff044f47e4f359eae9）· protocolVersion 1
+// 契约：protocol/endpoints.json（sha256 d5f4a2cd9c8a85bd74155c1cd3fbc22286f7b9ca1c6d5c702c305bbbfc9cf72e）· protocolVersion 1
 // 重新生成：node protocol/bin/gen.mjs --write
 //
 // 纯 ESM、无 `node:` import：浏览器与打包器可直接 import（Node 侧的契约包是 protocol/index.mjs）。
@@ -1906,6 +1906,12 @@ export const ENDPOINT_FIELDS = Object.freeze({
               Object.freeze({ name: "hubExtensions", type: "boolean", required: true, nullable: true }),
               Object.freeze({ name: "controllable", type: "boolean", required: true, nullable: false }),
             ]) }),
+          Object.freeze({ name: "relay", type: "object", required: false, nullable: false,
+            fields: Object.freeze([
+              Object.freeze({ name: "connected", type: "boolean", required: true, nullable: false }),
+              Object.freeze({ name: "ops", type: "array", required: true, nullable: false,
+                items: Object.freeze({ type: "string", nullable: false }) }),
+            ]) }),
         ]) }),
       Object.freeze({ name: "index", type: "object", required: true, nullable: true,
         fields: Object.freeze([
@@ -1945,6 +1951,12 @@ export const ENDPOINT_FIELDS = Object.freeze({
           Object.freeze({ name: "depth", type: "integer", required: true, nullable: false }),
           Object.freeze({ name: "kind", type: "string", required: true, nullable: true }),
           Object.freeze({ name: "goal", type: "string", required: false, nullable: true }),
+        ]) }),
+      Object.freeze({ name: "relay", type: "object", required: false, nullable: false,
+        fields: Object.freeze([
+          Object.freeze({ name: "connected", type: "boolean", required: true, nullable: false }),
+          Object.freeze({ name: "ops", type: "array", required: true, nullable: false,
+            items: Object.freeze({ type: "string", nullable: false }) }),
         ]) }),
     ])
   }),
