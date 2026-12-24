@@ -10,6 +10,7 @@ import {
   DEFAULT_RETRY_AFTER_MS,
   capabilitiesOf,
   errorEnvelopeOf,
+  globalStreamCapabilityAllows,
   negotiateProtocol,
   parseRetryAfterHeaderMs,
   planGlobalLiveSync,
@@ -161,6 +162,7 @@ export async function checkProtocolNegotiation() {
   try {
     const health = await api(endpointPath("health"));
     const caps = capabilitiesOf(health);
+    state.health = health;
     state.capabilities = caps.list;
     state.capabilitiesKnown = caps.supported;
     const negotiation = negotiateProtocol(health, { appVersion: PROTOCOL_VERSION });
@@ -502,9 +504,20 @@ export function connectStream() {
  * 开全局事件流（`GET /v1/events`，契约 id `global-events`）：不依附任何会话、无当前会话/只读会话也保持。
  * 服务端先发 `live` 边界 + `live_sessions` 快照，之后只推全局帧（无 `since`/`id:`/seq/replay）；
  * 复用 `stream.js` 的解析/判死/退避/重连，重连时服务端重发快照（应用幂等即收敛）。
+ * E7 能力门（`health.capabilities`）：服务端已声明 capabilities 且不含 `global-sse` ⇒ 不连全局流，
+ * 由既有 10s 快照轮询兜底并给一次非阻断提示；含该能力或未知（旧服务端/health 失败）⇒ 照旧连。
  */
+let globalStreamCapabilityNoticeShown = false;
 export function connectGlobalStream() {
   if (state.globalStream) return state.globalStream;
+  if (!globalStreamCapabilityAllows(state.health)) {
+    state.globalStreamUnsupported = true;
+    if (!globalStreamCapabilityNoticeShown) {
+      globalStreamCapabilityNoticeShown = true;
+      toast(t("net.globalStreamUnsupported"), 6000);
+    }
+    return null;
+  }
   let boundaryCount = 0;
   state.globalStream = createStream({
     url: endpointPath("global-events"),
@@ -546,6 +559,8 @@ export function stopGlobalStream() {
   state.globalStream = null;
   state.globalStreamUp = false;
   state.globalSessionsDigest = null;
+  state.globalStreamUnsupported = false;
+  globalStreamCapabilityNoticeShown = false;
 }
 
 /**

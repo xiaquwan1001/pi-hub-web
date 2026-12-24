@@ -31,6 +31,14 @@ export function hasCapability(health, name) {
 }
 
 /**
+ * 全局流能力门（E7 真消费）：服务端已声明 capabilities 且不含 `global-sse` ⇒ false（不连全局流，
+ * 由既有 10s 快照轮询兜底）；含该能力或 capabilities 未知（旧服务端/health 失败）⇒ true（照旧连）。
+ */
+export function globalStreamCapabilityAllows(health) {
+  return !capabilitiesOf(health).supported || hasCapability(health, "global-sse");
+}
+
+/**
  * `health.protocolVersion` ↔ 本端生成常量 `PROTOCOL_VERSION` 的版本门（契约 connection.negotiation）：
  * - 字段缺失/非法（旧服务端）⇒ `status:"unknown"`、`compatible:true`（不提示：只增字段不算破坏）；
  * - 相等 ⇒ `ok`；
@@ -160,6 +168,7 @@ export function clearPromptMessageId(slot, key) {
 /** 登出/换认证时重置协议协商相关状态（E4/E7 单一清理点）。 */
 export function resetNegotiationState(state) {
   state.globalSessionsDigest = null;
+  state.health = null;
   state.capabilities = [];
   state.capabilitiesKnown = false;
   state.protocolStatus = "unknown";

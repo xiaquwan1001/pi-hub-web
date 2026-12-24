@@ -142,7 +142,7 @@ export async function refreshLiveSnapshot() {
 /**
  * 全局事件流不可用（`/v1/events` 404/连接失败）时的 10s 快照轮询兑底：
  * 有当前会话 SSE 时全局帧也会随之到达，但这个兑底只看全局流可用标记（`state.globalStreamUp`）——
- * 全局流活着就完全让位给它的 `session_live/live_sessions` 实时推送；登录前尚未建流也不轮询。
+ * 全局流活着就让位给实时推送；登录前未建流不轮询；已声明缺 `global-sse`（`globalStreamUnsupported`）由本轮询兜底。
  */
 const LIVE_POLL_MS = 10_000;
 let livePollTimer = null;
@@ -151,7 +151,7 @@ function startLivePolling() {
   livePollTimer = setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     if (state.globalStreamUp) return;
-    if (!state.globalStream && !state.stream) return;
+    if (!state.globalStream && !state.stream && !state.globalStreamUnsupported) return;
     refreshLiveSnapshot().catch(() => {});
   }, LIVE_POLL_MS);
   if (typeof livePollTimer?.unref === "function") livePollTimer.unref();
@@ -160,7 +160,7 @@ function startLivePolling() {
 /** 立即对账一次 live 快照（可见性回前台 / 窗口聚焦 / 只读打开会话后）：全局流活着也允许的重对账。 */
 export function kickLiveSnapshot() {
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-  if (!state.globalStream && !state.stream) return;
+  if (!state.globalStream && !state.stream && !state.globalStreamUnsupported) return;
   refreshLiveSnapshot().catch(() => {});
 }
 
