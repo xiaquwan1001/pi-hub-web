@@ -17,6 +17,7 @@
 import { $, state } from "./state.js";
 import { isPinned } from "./compose.js";
 import { jumpControlsVisibility } from "./model.js";
+import { observeResize } from "./platform-observe.js";
 
 /** 合帧句柄：0 = 本帧没有待跑的刷新。 */
 let frame = 0;
@@ -57,13 +58,7 @@ export function positionJumpRow() {
 /** 启动接线（`timeline.js#bindTimeline` 调一次）：窗口缩放 / 消息区或输入区尺寸变化都重贴。 */
 export function bindJumpRow() {
   positionJumpRow();
-  if (typeof ResizeObserver === "function") {
-    const observer = new ResizeObserver(positionJumpRow);
-    const box = $("messages");
-    const footer = document.querySelector(".composer");
-    if (box) observer.observe(box);
-    if (footer) observer.observe(footer);
-  }
+  observeResize([$("messages"), document.querySelector(".composer")], positionJumpRow);
   window.addEventListener("resize", positionJumpRow);
 }
 

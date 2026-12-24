@@ -6,6 +6,7 @@ import { $, state } from "./state.js";
 import { showError, toast } from "./net.js";
 import { t } from "./i18n.js";
 import { copyText } from "./clipboard.js";
+import { canShareFiles, shareFile } from "./platform-share.js";
 import { shareCardLayout, shareCardModel } from "./model-share-card.js";
 
 let shareCardBlob = null;
@@ -242,8 +243,8 @@ async function shareShareCardImage() {
     if (!blob) throw new Error(t("shareCard.shareFailed"));
     shareCardBlob = blob;
     const file = new File([blob], shareCardPngName(), { type: "image/png" });
-    if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-      await navigator.share({ files: [file], title: t("shareCard.title") });
+    if (canShareFiles([file])) {
+      await shareFile(file, t("shareCard.title"));
       return;
     }
     downloadBlob(blob, file.name);

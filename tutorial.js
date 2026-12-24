@@ -17,23 +17,19 @@
   var LOCALE_KEY = "pihub.locale";
   var FALLBACK = "zh-CN";
   var TABLES = { "zh-CN": globalThis.PIHUB_I18N_TUTORIAL_ZH_CN || {}, en: globalThis.PIHUB_I18N_TUTORIAL_EN || {} };
+  // 系统语言读取/归一与 SPA 共用 L3 适配（platform-locale.js，由 tutorial.html 先以经典脚本加载）。
+  var platformLocale = globalThis.PIHUB_PLATFORM_LOCALE;
 
   function normalizeMode(mode) {
     return mode === "zh-CN" || mode === "en" ? mode : "follow";
   }
 
   function systemLanguages() {
-    if (typeof navigator === "undefined") return [];
-    var listed = navigator.languages;
-    if (listed && listed.length) return listed;
-    return navigator.language ? [navigator.language] : [];
+    return platformLocale.systemLanguages();
   }
 
   function resolveLocale(mode, langs) {
-    var normalized = normalizeMode(mode);
-    if (normalized !== "follow") return normalized;
-    var first = String((langs && langs[0]) || "").trim().toLowerCase();
-    return first === "zh" || first.indexOf("zh-") === 0 || first.indexOf("zh_") === 0 ? "zh-CN" : "en";
+    return platformLocale.resolveLocale(normalizeMode(mode), langs);
   }
 
   function readMode() {

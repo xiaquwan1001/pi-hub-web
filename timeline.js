@@ -7,6 +7,7 @@ import { isPinned } from "./compose.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 import { modalClosed, modalOpened } from "./modal-focus.js";
+import { observeResize } from "./platform-observe.js";
 // R4 互斥（PLAN web-scroll-anchor-r1）：跳转 / prepend 恢复 / 进度轨手势期间 Restore 与折叠补偿都跳过；「↑ 最早 / ↓ 最新」行判据与 DOM 在 jump-row.js。
 import { anchorGate, followGateTransition, forgetReadAnchor, withoutAnchor } from "./scroll-anchor.js";
 import { bindJumpRow, refreshJumpRow, scheduleJumpRow } from "./jump-row.js";
@@ -435,14 +436,12 @@ export function bindScrollProgress() {
     if (!progress.dragging) scheduleProgressIdle(120);
   });
   // 消息区尺寸变了（窗口缩放 / 输入框长高 / 字号档位）：轨道重贴 + 窗口块重画
-  if ("ResizeObserver" in window) {
-    new ResizeObserver(() => {
-      // 尺寸变了：可见刻度范围要重算（刻度位置本身与像素无关，不必重量）
-      progressInvalidate();
-      positionProgressRail();
-      scheduleProgress();
-    }).observe($("messages"));
-  }
+  observeResize($("messages"), () => {
+    // 尺寸变了：可见刻度范围要重算（刻度位置本身与像素无关，不必重量）
+    progressInvalidate();
+    positionProgressRail();
+    scheduleProgress();
+  });
   positionProgressRail();
   scheduleProgress();
 }

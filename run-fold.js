@@ -13,6 +13,7 @@ import { markRunCollapsed, rememberFold, setDetailsOpen } from "./fold-memory.js
 import { noteFoldBefore } from "./scroll-anchor.js";
 import { collapseRunVisibility, lastTurnItems, viewportInExpandedProcessMiddle } from "./model-view.js";
 import { turnKeyOf } from "./process-group.js";
+import { observeResize } from "./platform-observe.js";
 
 /** 最后一轮的过程组元素（从本轮 item 的 refs.processGroups 收，去重；别的轮不碰）。 */
 export function lastTurnGroupsOf(items) {
@@ -133,15 +134,9 @@ export function bindRunFold() {
   positionRunFoldRow();
   refreshRunFoldRow();
   $("messages")?.addEventListener("scroll", scheduleRunFoldRow);
-  if (typeof ResizeObserver === "function") {
-    const observer = new ResizeObserver(() => {
-      positionRunFoldRow();
-      measureRunFoldRow();
-    });
-    const box = $("messages");
-    const footer = document.querySelector(".composer");
-    if (box) observer.observe(box);
-    if (footer) observer.observe(footer);
-  }
+  observeResize([$("messages"), document.querySelector(".composer")], () => {
+    positionRunFoldRow();
+    measureRunFoldRow();
+  });
   window.addEventListener("resize", positionRunFoldRow);
 }
