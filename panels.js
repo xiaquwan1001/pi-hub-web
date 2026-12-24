@@ -30,6 +30,7 @@ import { pruneReadAt } from "./model-status.js";
 import { parsePathList, serializePathList } from "./workspaces.js";
 import { updateDecision } from "./model-update.js";
 import { applyI18nDom, LOCALE_MODES, normalizeLocaleMode, setLocale, t, tError } from "./i18n.js";
+import { modalClosed, modalOpened } from "./modal-focus.js";
 // 子代理只读页（lane W）：panels 只判断这一行能不能点，打开/轮询/关闭在 subagent.js（单向防环）。
 import { closeChildSession, openChildSession, syncChildSession } from "./subagent.js";
 import {
@@ -182,7 +183,6 @@ export function renderSettings() {
   renderSettingsExtras();
   renderSettingsPlugins();
   applyMaxLiveOperatorGate();
-  renderServerInfo();
 }
 
 /** 设置面板「关于 / 服务端」（只读）：/v1/update + /v1/health 字段；写操作只在 App/CLI 做。 */
@@ -572,13 +572,17 @@ export async function toggleAgentPanel(anchor) {
 
 export function openSettings() {
   renderSettings();
+  // W-8：服务端只读信息（/v1/update + /v1/health）只在打开设置时拉一次，chip 点击只做本地重画。
+  renderServerInfo();
   refreshLiveSettings({ force: true });
   probeOpsOperator().then(() => applyMaxLiveOperatorGate());
   $("settings").hidden = false;
+  modalOpened($("settings"));
 }
 
 export function closeSettings() {
   $("settings").hidden = true;
+  modalClosed($("settings"));
 }
 
 export async function checkUpdate() {
@@ -682,6 +686,7 @@ export async function maybeShowFirstRun() {
     }
     $("first-run-tutorial").href = guide.tutorialUrl;
     $("first-run").hidden = false;
+    modalOpened($("first-run"));
   } catch {
     // 旧服务端没有 /v1/reach：安静降级到「看教程」（登录页本来就有链接）
   }
@@ -689,6 +694,7 @@ export async function maybeShowFirstRun() {
 
 export function dismissFirstRun() {
   $("first-run").hidden = true;
+  modalClosed($("first-run"));
   store(STORE_KEYS.firstRunSeen, "1");
 }
 

@@ -3360,7 +3360,13 @@ body.creating-session .group-new {
   padding: 1px 6px;
 }
 
-/* 工作区文件夹选择器（模态）：路径条 + 上一级/主目录 + 可滚动目录清单。 */
+/* 工作区文件夹选择器（模态）：路径条 + 上一级/主目录 + 可滚动目录清单。
+   z-index 抬到 70：它会在 #boot-list 弹层（同为 .modal z-index 60、DOM 在后）之上打开，
+   不抬高就会压在 boot-list 底板/卡片下面点不到。 */
+#cwd-picker-modal {
+  z-index: 70;
+}
+
 .cwd-picker-card {
   width: min(480px, 100%);
   display: flex;
@@ -4952,7 +4958,7 @@ body.creating-session .group-new {
   color: var(--fg-dim);
 }
 
-/* 开机名单 / 开机指令面板（boot-GUI hub 侧 R3）：宽弹层 + 等宽 textarea + 校验行 + 只读 pointers。 */
+/* 开机名单 / 开机指令面板（boot-GUI hub 侧 R3 / R5 框架优先）：宽弹层 + 项目勾选行 + 校验行 + 只读 pointers。 */
 .boot-card {
   width: min(720px, 100%);
 }
@@ -4969,7 +4975,7 @@ body.creating-session .group-new {
   background: var(--bg-soft);
   color: var(--fg);
 }
-/* R4 结构化开机名单：@at 时间框 / 勾选单元行 / 别名行（别名名输入 + 路径只读 + 选择/删除）/ 文件夹选择器。 */
+/* R5 框架优先开机名单：@at 用原生 datetime-local；项目行 = 原生 checkbox + 名称/等宽路径；无别名表、无自绘选择器。 */
 .boot-field-label {
   display: block;
   font-size: 12px;
@@ -4990,144 +4996,84 @@ body.creating-session .group-new {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.boot-at-input {
+  max-width: 260px;
+  font-variant-numeric: tabular-nums;
+}
 .boot-units,
-.boot-alias-rows,
 .boot-preserved {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
-.boot-unit-row,
-.boot-alias-row {
+.boot-project-item {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-soft);
 }
-.boot-unit-check {
+.boot-project-row {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.boot-project-check {
   flex: none;
   width: 20px;
   height: 20px;
   accent-color: var(--accent);
 }
-.boot-unit-name {
-  flex: none;
-  font-size: 13px;
-  color: var(--fg);
-}
-.boot-unit-path,
-.boot-alias-path,
-.boot-dir-workspace-path {
+.boot-project-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.boot-project-name {
+  font-size: 13px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.boot-project-path {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 11px;
   color: var(--fg-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
-.boot-alias-path {
+.boot-project-remove {
+  flex: none;
   min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  background: var(--bg-soft);
-  cursor: pointer;
 }
 .boot-unit-unknown {
   flex: 1;
   min-width: 0;
   font-size: 11px;
   color: #e0b45e;
-}
-.boot-alias-name {
-  flex: none;
-  width: 160px;
-}
-.boot-alias-row .btn,
-.boot-units-actions .btn,
-.boot-dir-toolbar .btn,
-.boot-dir-row .btn {
-  min-height: 40px;
+  overflow-wrap: anywhere;
 }
 .boot-units-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+.boot-units-actions .btn {
+  min-height: 40px;
+}
 .boot-preserved-line {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 11px;
   color: var(--fg-dim);
   overflow-wrap: anywhere;
-}
-.boot-dir-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 10px 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg-soft);
-}
-.boot-dir-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-.boot-dir-path {
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 12px;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-}
-.boot-dir-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.boot-dir-list,
-.boot-dir-workspaces {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 34vh;
-  overflow: auto;
-}
-.boot-dir-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.boot-dir-name {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--fg);
-  font-size: 14px;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.boot-dir-name:hover,
-.boot-dir-name:focus-visible {
-  background: var(--bg);
-}
-.boot-dir-workspaces-label {
-  font-size: 12px;
-  color: var(--fg-dim);
 }
 .boot-validation {
   display: flex;

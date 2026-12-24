@@ -2,7 +2,7 @@
 
 import { $, isWideScreen, state, store, STORE_KEYS, unstore } from "./state.js";
 import { api, showError, toast } from "./net.js";
-import { captureScrollAnchor, openUsageStats, restoreScrollAnchor } from "./timeline.js";
+import { captureScrollAnchor, closeUsageStats, openUsageStats, restoreScrollAnchor } from "./timeline.js";
 import {
   applyProcessFolded,
   loadSessions,
@@ -31,9 +31,12 @@ export { toggleSessionSelection } from "./selection.js";
 import { HOTKEY_ACTIONS, hotkeyAction } from "./model-hotkeys.js";
 // dispatch-r14 W-PIN：固定工作区（本地 prefs 有序列表，纯逻辑/文案在 pins.js）。
 import { pinSessionMenuLabel, pinWorkspaceMenuLabel, serializePinned, togglePinned } from "./pins.js";
-import { markOpsOperatorDenied, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
+import { closeOpsPanel, markOpsOperatorDenied, opsIsOperatorKnown, probeOpsOperator } from "./ops-panel.js";
+import { closePiConfigPanel } from "./pi-config-panel.js";
+import { closeSettings, dismissFirstRun } from "./panels.js";
+import { copyText } from "./clipboard.js";
 // 开机指令弹层（boot-GUI hub 侧 R3）：会话 ⋯ 菜单与工作区组头 ⋮ 菜单两类入口都在 dialogs 分派（弹层本体在 boot-panel.js）。
-import { openBootInbox } from "./boot-panel.js";
+import { closeBootInbox, closeBootList, openBootInbox } from "./boot-panel.js";
 // 工作区自定义分组弹层（移动到分组 / 管理 / 新建 + N4 目录多选）住在 group-dialog.js（dialogs.js 撞 800 行门）。
 import {
   bindGroupTabMenu,
@@ -143,12 +146,8 @@ function toggleSpeak(item) {
 
 export async function runMsgAction(act, item) {
   if (act === "copy") {
-    try {
-      await navigator.clipboard.writeText(item.text ?? "");
-      toast(t("dialogs.copiedAll"));
-    } catch {
-      toast(t("dialogs.copyFailed"));
-    }
+    const ok = await copyText(item.text ?? "");
+    toast(t(ok ? "dialogs.copiedAll" : "dialogs.copyFailed"));
     return;
   }
   if (act === "speak") {
@@ -273,12 +272,8 @@ export async function runGroupMenuAction(act) {
   closeAnchoredMenu();
   if (!cwd) return;
   if (act === "copy-path") {
-    try {
-      await navigator.clipboard.writeText(cwd);
-      toast(t("dialogs.copiedPath"));
-    } catch {
-      toast(t("dialogs.copyFailed"));
-    }
+    const ok = await copyText(cwd);
+    toast(t(ok ? "dialogs.copiedPath" : "dialogs.copyFailed"));
     return;
   }
   if (act === "boot-inbox") {
@@ -631,6 +626,15 @@ export function bindDialogs() {
         closeGroupModals();
         return;
       }
+      // 开机名单/指令弹层可叠在设置弹层之上：Esc 先关最上层，不连带把背后的设置关掉。
+      if ($("boot-list") && !$("boot-list").hidden) { closeBootList(); return; }
+      if ($("boot-inbox") && !$("boot-inbox").hidden) { closeBootInbox(); return; }
+      // W-1 部分修复（multiplatform-adapt-r1）：这五个自绘弹层补 Esc 关闭；叠层时上层（子面板）先关。
+      if ($("pi-config-panel") && !$("pi-config-panel").hidden) { closePiConfigPanel(); return; }
+      if ($("ops-panel") && !$("ops-panel").hidden) { closeOpsPanel(); return; }
+      if ($("usage-stats") && !$("usage-stats").hidden) { closeUsageStats(); return; }
+      if ($("settings") && !$("settings").hidden) { closeSettings(); return; }
+      if ($("first-run") && !$("first-run").hidden) { dismissFirstRun(); return; }
       // 行内编辑先吃 Esc（取消编辑、恢复原气泡；不动底部草稿）：它是最新一次用户动作
       if (cancelInlineEdit()) return;
       if (closeAnchoredMenu()) return;

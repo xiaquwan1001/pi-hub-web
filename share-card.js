@@ -5,6 +5,7 @@
 import { $, state } from "./state.js";
 import { showError, toast } from "./net.js";
 import { t } from "./i18n.js";
+import { copyText } from "./clipboard.js";
 import { shareCardLayout, shareCardModel } from "./model-share-card.js";
 
 let shareCardBlob = null;
@@ -318,12 +319,8 @@ export function bindShareCard() {
     const hit = selectionInsideMessages(sel);
     if (act === "copy") {
       if (!hit) return;
-      try {
-        await navigator.clipboard.writeText(hit.text);
-        toast(t("selection.copied"));
-      } catch {
-        toast(t("dialogs.copyFailed"));
-      }
+      const ok = await copyText(hit.text);
+      toast(t(ok ? "selection.copied" : "dialogs.copyFailed"));
       hideSelectionBar();
     } else if (act === "all") {
       selectAllInOwner();

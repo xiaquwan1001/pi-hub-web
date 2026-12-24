@@ -15,6 +15,7 @@ import { toast } from "./net.js";
 // B-28 折叠判据 / B-30 代码块复制内容：都在纯模型层（渲染层只调用，A14）。
 import { userBubbleCollapsed } from "./model-view.js";
 import { codeBlockCopy } from "./markdown.js";
+import { copyText } from "./clipboard.js";
 import { openDraftAttachment } from "./attachments.js";
 
 const FOLD_CLASSES = ["thinking-block", "tool-card", "process-group"];
@@ -117,13 +118,12 @@ export function bindMessageInteractions(box, { foldKeyPrefix = "", foldedAll = (
     if (!copy) return;
     const code = copy.closest?.(".code-card")?.querySelector?.("code");
     if (!code) return;
-    try {
-      await navigator.clipboard.writeText(codeBlockCopy({ code: code.textContent ?? "" }));
+    if (await copyText(codeBlockCopy({ code: code.textContent ?? "" }))) {
       copy.textContent = t("subagent.copied");
       setTimeout(() => {
         copy.textContent = t("subagent.copy");
       }, 1500);
-    } catch {
+    } else {
       toast(t("subagent.copyFailed"));
     }
   });

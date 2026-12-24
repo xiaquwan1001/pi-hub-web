@@ -24,6 +24,7 @@ import { bindMessageInteractions } from "./message-bind.js";
 // 只读页自己的容器也关掉浏览器 scroll anchoring（`#messages` 那套锚/补偿通道不适用于这里）。
 import { bindReadAnchor } from "./scroll-anchor.js";
 import { t } from "./i18n.js";
+import { copyText } from "./clipboard.js";
 
 /** 子会话历史一次拉多少条（子代理一轮对话通常远小于这个数）。 */
 const CHILD_HISTORY_LIMIT = 100;
@@ -635,19 +636,12 @@ function bindChildInteractions() {
     copyAll.setAttribute("aria-label", t("subagent.copyAll"));
     copyAll.addEventListener("click", async () => {
       const text = subagentCopyAllText(view?.lastItems);
-      if (!text || typeof navigator === "undefined" || !navigator.clipboard) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        copyAll.textContent = t("subagent.copied");
-        setTimeout(() => {
-          copyAll.textContent = t("subagent.copyAll");
-        }, 1500);
-      } catch {
-        copyAll.textContent = t("subagent.copyFailed");
-        setTimeout(() => {
-          copyAll.textContent = t("subagent.copyAll");
-        }, 1500);
-      }
+      if (!text) return;
+      const ok = await copyText(text);
+      copyAll.textContent = t(ok ? "subagent.copied" : "subagent.copyFailed");
+      setTimeout(() => {
+        copyAll.textContent = t("subagent.copyAll");
+      }, 1500);
     });
   }
   const jump = $("subagent-jump-latest");

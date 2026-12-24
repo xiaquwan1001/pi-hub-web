@@ -530,8 +530,8 @@
         <div class="settings-group">
           <div class="settings-label" data-i18n="settings.origin"></div>
           <p id="settings-origin" class="hint small"></p>
-          <form id="settings-origin-form" class="settings-origin-form" autocomplete="off">
-            <input id="settings-origin-input" type="text" inputmode="url" placeholder="http://host:6768" spellcheck="false" />
+          <form id="settings-origin-form" class="settings-origin-form" autocomplete="off" novalidate>
+            <input id="settings-origin-input" type="url" inputmode="url" autocomplete="url" placeholder="http://host:6768" spellcheck="false" />
             <button class="btn" type="submit" data-i18n="settings.originSwitch"></button>
           </form>
           <p class="hint small" data-i18n="settings.originHint"></p>
@@ -587,8 +587,8 @@
           <p class="hint small" data-i18n="piConfig.entryHint"></p>
           <button id="btn-pi-config" class="btn" type="button" data-i18n="piConfig.open"></button>
         </div>
-        <!-- 开机名单（boot-GUI hub 侧 R3）：编辑 CONFIG_DIR 下 boot-list.txt / boot-aliases.tsv；
-             试算/校验只调 plugin `taskboard boot --validate --json`（面板在 boot-panel.js + #boot-list 弹层）。 -->
+        <!-- 开机名单（boot-GUI hub 侧 R3；multiplatform-adapt-r1 R5 改版）：编辑 CONFIG_DIR 下 boot-list.txt /
+             boot-aliases.tsv。界面无别名输入、无试算/dry-run 按钮：保存后直接展示服务端 validation（面板在 boot-panel.js + #boot-list 弹层）。 -->
         <div class="settings-group">
           <div class="settings-label" data-i18n="bootList.entryLabel"></div>
           <p class="hint small" data-i18n="bootList.entryHint"></p>
@@ -648,7 +648,7 @@
           <div id="pi-config-providers" class="ops-kv"></div>
           <div id="pi-config-warnings"></div>
         </div>
-        <form id="pi-config-form" class="ops-section" autocomplete="off" hidden>
+        <form id="pi-config-form" class="ops-section" autocomplete="off" novalidate hidden>
           <div class="settings-label" data-i18n="piConfig.gatewaySection"></div>
           <div class="settings-group">
             <label class="settings-label" for="pi-config-provider" data-i18n="piConfig.provider"></label>
@@ -657,7 +657,7 @@
           </div>
           <div class="settings-group">
             <label class="settings-label" for="pi-config-baseurl" data-i18n="piConfig.baseUrl"></label>
-            <input id="pi-config-baseurl" type="text" spellcheck="false" autocomplete="off" />
+            <input id="pi-config-baseurl" type="url" inputmode="url" autocomplete="url" spellcheck="false" />
             <p class="hint small" data-i18n="piConfig.baseUrlHint"></p>
           </div>
           <div class="settings-group">
@@ -693,11 +693,12 @@
       </div>
     </section>
 
-    <!-- 开机名单（boot-GUI hub 侧 R3 / R4 结构化）：编辑 CONFIG_DIR 固定文件 boot-list.txt / boot-aliases.tsv（可写），
-         展示 boot-sessions.json（只读）；试算/保存后校验只调 plugin `taskboard boot --validate --json`，
+    <!-- 开机名单（boot-GUI hub 侧 R3 / R5 框架优先）：编辑 CONFIG_DIR 固定文件 boot-list.txt / boot-aliases.tsv（可写），
+         展示 boot-sessions.json（只读）；保存后校验只调 plugin `taskboard boot --validate --json`，
          errors/warnings 带行号如实展示（校验器不可用则如实显示不可用）。全部 textContent/value 写入。
-         R4：@at 时间 = 唯一时间文本框；项目 = 勾选（选项来自别名表）；别名路径只读展示 + 文件夹选择器写回
-         （`GET /v1/workspace?path=&list=1`）；勾选/别名行/选择器按钮由 boot-panel.js 动态搭（空容器，不增静态入口）。 -->
+         R5：@at 时间 = 浏览器原生 datetime-local；项目 = 原生 checkbox 勾选（别名由目录名自动派生并去重，不在界面输入）；
+         文件夹选择复用新建工作区的共享 `#cwd-picker-modal`（cwd-picker.js）；项目行/按钮由 boot-panel.js 动态搭
+         （空容器，不增静态入口）。 -->
     <section id="boot-list" class="modal" role="dialog" aria-modal="true" aria-labelledby="boot-list-title" hidden>
       <div class="modal-card boot-card">
         <h2 id="boot-list-title" data-i18n="bootList.title"></h2>
@@ -706,7 +707,7 @@
           <div class="settings-group">
             <div class="settings-label" data-i18n="bootList.listLabel"></div>
             <label class="boot-field-label" for="boot-list-at" data-i18n="bootList.atLabel"></label>
-            <input id="boot-list-at" class="boot-input" type="text" spellcheck="false" autocomplete="off" data-boot-act="at" data-i18n-attr="placeholder:bootList.atPlaceholder;aria-label:bootList.atLabel" />
+            <input id="boot-list-at" class="boot-input boot-at-input" type="datetime-local" autocomplete="off" data-boot-act="at" data-i18n-attr="aria-label:bootList.atLabel" />
             <p class="hint small" data-i18n="bootList.atHint"></p>
             <div class="settings-label" data-i18n="bootList.unitsLabel"></div>
             <p class="hint small" data-i18n="bootList.unitsHint"></p>
@@ -717,14 +718,10 @@
           <div class="settings-group">
             <div class="settings-label" data-i18n="bootList.aliasesLabel"></div>
             <p class="hint small" data-i18n="bootList.aliasesHint"></p>
-            <div id="boot-aliases-rows" class="boot-alias-rows"></div>
-            <div id="boot-aliases-notes" class="boot-preserved" hidden></div>
-            <div id="boot-alias-actions" class="boot-units-actions"></div>
+            <div id="boot-aliases-preserved" class="boot-preserved" hidden></div>
           </div>
-          <div id="boot-dir-picker" class="boot-dir-picker" hidden></div>
           <div class="modal-actions">
             <button id="btn-boot-list-reload" class="btn" type="button" data-i18n="bootList.reload"></button>
-            <button id="btn-boot-list-validate" class="btn" type="button" data-i18n="bootList.validate"></button>
             <button class="btn primary" type="submit" data-i18n="bootList.save"></button>
             <button id="btn-boot-list-close" class="btn" type="button" data-i18n="common.close"></button>
           </div>
@@ -890,7 +887,7 @@
       <img id="image-viewer-img" class="image-viewer-img" alt="" />
     </div>
 
-    <div id="toast" class="toast" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

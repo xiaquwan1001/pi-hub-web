@@ -19,6 +19,7 @@ import { dropDraftAttachments } from "./composer.js";
 import { endpointPath } from "./protocol-path.js";
 import { t } from "./i18n.js";
 import { bindShareCard } from "./share-card.js";
+import { copyText } from "./clipboard.js";
 import {
   buildSessionShareMarkdown,
   buildTurnShareMarkdown,
@@ -307,12 +308,8 @@ export function bindSelection() {
   on("btn-turn-select-cancel", () => cancelTurnSelection());
   on("btn-turn-share-selected", () => shareSelectedTurns());
   on("share-preview-copy", async () => {
-    try {
-      await navigator.clipboard.writeText(sharePreviewText);
-      toast(t("selection.copied"));
-    } catch {
-      toast(t("dialogs.copyFailed"));
-    }
+    const ok = await copyText(sharePreviewText);
+    toast(t(ok ? "selection.copied" : "dialogs.copyFailed"));
   });
   on("share-preview-download", () => downloadShareMarkdown());
   on("share-preview-close", () => closeSharePreview());

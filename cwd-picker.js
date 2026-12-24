@@ -26,6 +26,10 @@ let activeIndex = -1;
 let listSeq = 0;
 let pickerCurrent = "";
 let pickerHome = null;
+/** 复用入口的回调（非空时「选择此文件夹」交给调用方，不写回 `#new-cwd`）。 */
+let pickerOnPick = null;
+/** 复用模式：打开前的焦点源（取消/Esc/选完还焦点，不在已隐藏的 modal 里丢焦）。 */
+let pickerOpener = null;
 
 function joinDir(dir, name) {
   if (!dir) return name;
@@ -287,21 +291,27 @@ async function showPickerDir(dir) {
   return true;
 }
 
-/** 打开选择器：从输入框当前路径（存在则用，否则逐级上溯）或 home 起步。 */
-async function openCwdPicker() {
+/**
+ * 打开共享文件夹选择器（`#cwd-picker-modal`）：
+ *   - `initialPath`：从该目录（存在则用，否则逐级上溯）或 home 起步；
+ *   - `onPick`：非空时「选择此文件夹」把选中的目录交给调用方（不写回 `#new-cwd`），
+ *     新建工作区/新建会话不传 onPick，保持写回 `#new-cwd` 的原行为。
+ */
+export async function openCwdPickerFor({ initialPath = "", onPick = null, opener = null } = {}) {
   const modal = $("cwd-picker-modal");
-  if (!modal) return;
-  const input = $("new-cwd");
+  if (!modal) return false;
+  pickerOnPick = typeof onPick === "function" ? onPick : null;
+  pickerOpener = opener ?? (typeof document !== "undefined" ? document.activeElement ?? null : null);
   modal.hidden = false;
   const home = await ensureHome();
   if (!pickerHome) pickerHome = home;
   setPickerError("");
   $("cwd-picker-path").textContent = "";
   $("cwd-picker-list").textContent = "";
-  const raw = (input?.value ?? "").trim();
+  const raw = String(initialPath ?? "").trim();
   let candidate = raw ? (raw.startsWith("/") ? raw : joinDir(home, raw)) : home;
   if (!candidate.endsWith("/") && candidate !== "/") {
-    // 输入框可能指向一个已存在目录（直接用它），也可能只是前缀或文件：先试它本身
+    // 起点可能指向一个已存在目录（直接用它），也可能只是前缀或文件：先试它本身
     candidate = candidate.replace(/\/+$/, "");
   }
   let tried = 0;
@@ -316,27 +326,46 @@ async function openCwdPicker() {
     tried += 1;
   }
   if (!ok) {
-    await showPickerDir(home);
+    ok = await showPickerDir(home);
   }
   const cancelBtn = $("cwd-picker-cancel");
   if (cancelBtn) cancelBtn.focus();
+  return ok;
 }
 
 function closeCwdPicker() {
   const modal = $("cwd-picker-modal");
+  const reuse = pickerOnPick !== null;
+  const opener = pickerOpener;
+  pickerOnPick = null;
+  pickerOpener = null;
   if (!modal) return;
   modal.hidden = true;
   listSeq += 1;
+  if (reuse && opener && opener.isConnected !== false && typeof opener.focus === "function") opener.focus();
 }
 
 function pickCurrentDir() {
   if (!pickerCurrent) return;
-  const input = $("new-cwd");
-  input.value = pickerCurrent;
-  hideSuggestions();
+  const onPick = pickerOnPick;
+  const picked = pickerCurrent;
   closeCwdPicker();
+  if (typeof onPick === "function") {
+    onPick(picked);
+    return;
+  }
+  const input = $("new-cwd");
+  if (!input) return;
+  input.value = picked;
+  hideSuggestions();
   if (document.activeElement !== input) skipFocusSuggest = true;
   input.focus();
+}
+
+/** 取消/关闭时把焦点还给 `#new-cwd`（仅默认模式；复用入口交还给调用方页面）。 */
+function restoreDefaultPickerFocus() {
+  const input = $("new-cwd");
+  if (input) input.focus();
 }
 
 export function bindCwdPicker() {
@@ -398,7 +427,11 @@ export function bindCwdPicker() {
     hideSuggestions();
   });
   const browse = $("btn-cwd-browse");
-  if (browse) browse.addEventListener("click", () => openCwdPicker().catch(() => {}));
+  if (browse) {
+    browse.addEventListener("click", () => {
+      openCwdPickerFor({ initialPath: input?.value ?? "" }).catch(() => {});
+    });
+  }
   if (modal) {
     modal.addEventListener("click", (event) => {
       if (event.target === modal) closeCwdPicker();
@@ -406,8 +439,9 @@ export function bindCwdPicker() {
     modal.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
+      const reuse = pickerOnPick !== null;
       closeCwdPicker();
-      input?.focus();
+      if (!reuse) restoreDefaultPickerFocus();
     });
     const list = $("cwd-picker-list");
     if (list) {
@@ -424,8 +458,9 @@ export function bindCwdPicker() {
     const cancel = $("cwd-picker-cancel");
     if (cancel) {
       cancel.addEventListener("click", () => {
+        const reuse = pickerOnPick !== null;
         closeCwdPicker();
-        input?.focus();
+        if (!reuse) restoreDefaultPickerFocus();
       });
     }
     const select = $("cwd-picker-select");

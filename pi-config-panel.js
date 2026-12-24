@@ -8,6 +8,7 @@ import { api } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
 import { buildGatewayRequest, piConfigSummary } from "./model-pi-config.js";
+import { modalClosed, modalOpened } from "./modal-focus.js";
 
 let latestRev = null;
 let currentSummary = null;
@@ -326,6 +327,7 @@ async function savePiConfig() {
 export function openPiConfigPanel() {
   const panel = $("pi-config-panel");
   if (panel) panel.hidden = false;
+  modalOpened(panel);
   clearFormSecrets();
   loadPiConfigPanel().catch(() => {});
 }
@@ -333,6 +335,7 @@ export function openPiConfigPanel() {
 export function closePiConfigPanel() {
   const panel = $("pi-config-panel");
   if (panel) panel.hidden = true;
+  modalClosed(panel);
   clearFormSecrets();
 }
 

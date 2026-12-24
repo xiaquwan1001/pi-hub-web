@@ -1,18 +1,21 @@
-// 开机名单 / 开机指令面板（boot-GUI hub 侧 R3，user-todo-20261222；R4 结构化重做）。
-// 入口：设置弹层「开机名单」（编辑 boot-list.txt / boot-aliases.tsv，试算只调 plugin 校验）；
+// 开机名单 / 开机指令面板（boot-GUI hub 侧 R3，user-todo-20261222；R5 框架优先改版）。
+// 入口：设置弹层「开机名单」（编辑 boot-list.txt / boot-aliases.tsv，保存后展示服务端校验）；
 // 会话 ⋯ 菜单 / 工作区组头 ⋮ 菜单「开机指令」（编辑 <cwd>/.pi/boot/INBOX.md，展示 mtime/状态/只读 pointers）。
-// R4 结构化（对齐 Android RestartConsoleDialog 的「勾选 + 纯文字输入」范式）：
-//   - 开机名单：@at 时间 = 文本框（留空 = 下一个本地 09:00）；项目 = 勾选（选项来自别名表，勾选顺序即名单顺序）；
-//     未登记目录走文件夹选择器（`GET /v1/workspace?path=&list=1`）登记成别名后再勾选；
-//   - 别名表：别名名 = 文本框；路径 = 只读展示 + 文件夹选择器写回（不提供手写路径输入框）；
+// R5 框架优先（PLAN multiplatform-adapt-r1）：
+//   - 文件夹选择复用新建工作区的共享选择器（cwd-picker.js 的 `#cwd-picker-modal`），不再自绘目录浏览；
+//   - 项目 = 原生 checkbox 列表（勾选顺序即名单顺序）；别名由目录 basename 自动派生并去重（CJK 名回落 `p<N>`），
+//     界面不再要求用户起别名/填路径；旧 boot-aliases.tsv 行照常读取，仍写出插件兼容的两文件；
+//   - `@at` 用浏览器原生 `<input type="datetime-local">`（留空 = 默认下一个本地 09:00）；
+//   - 没有试算按钮：保存时服务端本来就会返回 validation，errors/warnings 带行号照旧展示；
 //   - 原文件注释行 / 无法结构化的原行原样保留写回（不丢用户原注释）。
 // 约束：所有文本写入走 textContent/value（不拼 innerHTML）；调端点一律 endpointPath(契约 id)；
-// 校验/试算结果只如实展示服务端返回的 validation（available:false 不伪造 ok，errors/warnings 带行号）。
+// 校验结果只如实展示服务端返回的 validation（available:false 不伪造 ok，errors/warnings 带行号）。
 
 import { $, state } from "./state.js";
 import { api, toast } from "./net.js";
 import { endpointPath } from "./protocol-path.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
+import { openCwdPickerFor } from "./cwd-picker.js";
 import { t, tError, onLocaleChange } from "./i18n.js";
 
 let inboxCwd = null;
@@ -21,15 +24,14 @@ let inboxLoaded = false;
 
 /** 名单结构化模型：comments 原注释行、at = `@at` 时间、preserved 原样写回行、groups 名单行（每行一组单元键）。 */
 let listModel = { at: "", comments: [], preserved: [], groups: [] };
-/** 别名表结构化模型：rows = { id, alias, path }（id 稳定，勾选键用它，改名不丢勾选）。 */
+/** 别名表结构化模型：rows = { id, alias, path }（id 稳定，勾选键用它；alias 由目录名自动派生）。 */
 let aliasModel = { comments: [], preserved: [], rows: [] };
 let rowSeq = 0;
-const aliasNameEls = new Map();
-/** 文件夹选择器状态（逐级浏览 `GET /v1/workspace?path=&list=1`，点选后写回别名行路径）。 */
-let picker = { open: false, targetRowId: null, currentDir: "", loadedDir: "", entries: [], homeDir: "", workspaces: [], error: "", seq: 0 };
 
 const AT_PREFIX = "@at";
 const TIME_TOKEN_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** pi-taskboard `parseAliases` 对别名的硬约束（`boot-list.mjs`）：首字符字母数字，其余字母数字与 `._-`。 */
+const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const ALIAS_KEY_PREFIX = "alias:";
 const RAW_KEY_PREFIX = "raw:";
 
@@ -53,14 +55,14 @@ function line(container, text, className = "") {
 
 function baseName(file) {
   if (typeof file !== "string" || !file) return "";
-  const parts = file.split("/");
+  const parts = file.replace(/\/+$/, "").split("/");
   return parts[parts.length - 1] || file;
 }
 
 // ---------- 结构化模型：解析 / 生成（纯函数，测试可直接断言） ----------
 
 /**
- * 解析 boot-list.txt：`#` 注释保留；`@at <时间>` 唯一则落 at（重复/坏形状进 preserved）；
+ * 解析 boot-list.txt：`#` 注释保留；`@at <时间>` 唯一且形状为 `YYYY-MM-DDTHH:MM` 则落 at（重复/坏形状进 preserved）；
  * 行首时间的行与无法结构化的行原样进 preserved；其余行按空白拆成单元键（别名行 → `alias:<id>`，否则 `raw:<name>`）。
  */
 export function parseListContent(text, aliasRows = []) {
@@ -77,7 +79,7 @@ export function parseListContent(text, aliasRows = []) {
     if (trimmed.startsWith("#")) { model.comments.push(trimmed); continue; }
     const tokens = trimmed.split(/\s+/);
     if (tokens[0] === AT_PREFIX) {
-      if (tokens.length === 2 && !model.at) { model.at = tokens[1]; continue; }
+      if (tokens.length === 2 && TIME_TOKEN_RE.test(tokens[1]) && !model.at) { model.at = tokens[1]; continue; }
       model.preserved.push(trimmed);
       continue;
     }
@@ -132,7 +134,27 @@ export function serializeAliasContent(model) {
   return lines.length ? `${lines.join("\n")}\n` : "";
 }
 
-// ---------- 勾选单元（别名表 + 原名单里的未登记别名） ----------
+/**
+ * 目录路径 → 内部别名（pi-taskboard 兼容）：basename 只留 `[A-Za-z0-9._-]`，首字符非字母数字前置 `p`；
+ * 净化后为空（如纯 CJK 目录名）回落 `p<序号>`；与 `taken` 重名追加 `-2`、`-3`…
+ */
+export function deriveAliasForPath(path, taken = new Set()) {
+  const clean = baseName(String(path ?? "")).replace(/[^A-Za-z0-9._-]/g, "");
+  if (!clean) {
+    for (let n = 1; ; n += 1) {
+      const fallback = `p${n}`;
+      if (!taken.has(fallback)) return fallback;
+    }
+  }
+  const base = ALIAS_RE.test(clean) ? clean : `p${clean}`;
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n += 1) {
+    const candidate = `${base}-${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+// ---------- 勾选单元（别名表的目录项目 + 原名单里的未登记 token） ----------
 
 function selectedKeys() {
   return listModel.groups.flat();
@@ -142,22 +164,36 @@ function isUnitSelected(key) {
   return listModel.groups.some((group) => group.includes(key));
 }
 
-/** 可勾选单元：别名行的别名（非空）+ 原名单里未登记的 raw 键；勾选中的排在前面（可见顺序 = 名单顺序）。 */
+function takenAliases(exceptId = null) {
+  const taken = new Set();
+  for (const row of aliasModel.rows) {
+    if (row.id === exceptId) continue;
+    const alias = String(row.alias ?? "").trim();
+    if (alias) taken.add(alias);
+  }
+  return taken;
+}
+
+/** 项目显示名 = 目录 basename（派生别名只是内部 token，不做输入框）。 */
+function projectName(row) {
+  const path = String(row?.path ?? "").trim();
+  return baseName(path) || String(row?.alias ?? "").trim() || path;
+}
+
+/** 可勾选单元：目录项目（别名行）+ 原名单里未登记的 raw 键；勾选中的排在前面（可见顺序 = 名单顺序）。 */
 function orderedUnits() {
   const units = [];
   const byKey = new Map();
   for (const row of aliasModel.rows) {
-    const label = String(row.alias ?? "").trim();
-    if (!label) continue;
     const key = `${ALIAS_KEY_PREFIX}${row.id}`;
-    const entry = { key, label, path: String(row.path ?? "").trim(), unknown: false, checked: false };
+    const entry = { key, label: projectName(row), path: String(row.path ?? "").trim(), unknown: false, checked: false, rowId: row.id };
     units.push(entry);
     byKey.set(key, entry);
   }
   for (const key of selectedKeys()) {
     if (byKey.has(key)) continue;
     const label = key.startsWith(RAW_KEY_PREFIX) ? key.slice(RAW_KEY_PREFIX.length) : key;
-    const entry = { key, label, path: "", unknown: true, checked: false };
+    const entry = { key, label, path: "", unknown: true, checked: false, rowId: null };
     units.push(entry);
     byKey.set(key, entry);
   }
@@ -179,11 +215,10 @@ function toggleUnit(key) {
     listModel.groups = listModel.groups.map((group) => group.filter((item) => item !== key)).filter((group) => group.length > 0);
     return;
   }
-  if (listModel.groups.length > 0) listModel.groups[listModel.groups.length - 1].push(key);
-  else listModel.groups = [[key]];
+  listModel.groups = [...listModel.groups, [key]];
 }
 
-// ---------- 渲染：勾选区 / 别名行 / 保留行 ----------
+// ---------- 渲染：项目勾选列表 / 保留行 ----------
 
 function renderUnits() {
   const box = $("boot-list-units");
@@ -192,20 +227,32 @@ function renderUnits() {
   const units = orderedUnits();
   if (!units.length) return line(box, t("bootList.unitsEmpty"), "hint small");
   for (const unit of units) {
-    const row = mk("div", "boot-unit-row");
-    const check = mk("input", "boot-unit-check");
+    const item = mk("div", "boot-project-item");
+    const row = mk("label", "boot-project-row");
+    const check = mk("input", "boot-project-check");
     check.type = "checkbox";
     check.checked = unit.checked === true;
     check.dataset.bootAct = "toggle-unit";
     check.dataset.unit = unit.key;
     check.setAttribute("aria-label", unit.label || t("bootList.unitUnknown"));
-    row.append(check, mk("span", "boot-unit-name", unit.label));
+    const text = mk("span", "boot-project-text");
+    text.append(mk("span", "boot-project-name", unit.label));
     if (unit.path) {
-      const pathEl = mk("span", "boot-unit-path", unit.path);
+      const pathEl = mk("span", "boot-project-path", unit.path);
       pathEl.title = unit.path;
-      row.append(pathEl);
-    } else if (unit.unknown) row.append(mk("span", "boot-unit-unknown", t("bootList.unitUnknown")));
-    box.append(row);
+      text.append(pathEl);
+    } else if (unit.unknown) text.append(mk("span", "boot-unit-unknown", t("bootList.unitUnknown")));
+    row.append(check, text);
+    item.append(row);
+    if (unit.rowId !== null) {
+      const remove = mk("button", "btn boot-project-remove", t("bootList.projectRemove"));
+      remove.type = "button";
+      remove.dataset.bootAct = "project-remove";
+      remove.dataset.row = String(unit.rowId);
+      remove.setAttribute("aria-label", t("bootList.projectRemoveAria", { name: unit.label }));
+      item.append(remove);
+    }
+    box.append(item);
   }
 }
 
@@ -229,46 +276,6 @@ function renderPreservedLines(containerId, labelKey, rows) {
   for (const text of rows) box.append(mk("div", "boot-preserved-line", text));
 }
 
-function renderAliasRows() {
-  const box = $("boot-aliases-rows");
-  if (!box) return;
-  clearBox(box);
-  aliasNameEls.clear();
-  if (!aliasModel.rows.length) return line(box, t("bootList.aliasesEmpty"), "hint small");
-  for (const row of aliasModel.rows) {
-    const rowEl = mk("div", "boot-alias-row");
-    rowEl.dataset.row = String(row.id);
-
-    const nameInput = document.createElement("input");
-    nameInput.type = "text";
-    nameInput.className = "boot-input boot-alias-name";
-    nameInput.spellcheck = false;
-    nameInput.autocomplete = "off";
-    nameInput.value = String(row.alias ?? "");
-    nameInput.dataset.bootAct = "alias-name";
-    nameInput.dataset.row = String(row.id);
-    nameInput.setAttribute("aria-label", t("bootList.aliasNameAria"));
-    nameInput.placeholder = t("bootList.aliasNamePlaceholder");
-    aliasNameEls.set(row.id, nameInput);
-
-    const pathText = String(row.path ?? "");
-    const pathEl = mk("span", "boot-alias-path", pathText || t("bootList.aliasPathEmpty"));
-    pathEl.dataset.bootAct = "alias-pick";
-    pathEl.dataset.row = String(row.id);
-    pathEl.title = pathText;
-
-    const rowButton = (act, labelKey) => {
-      const btn = mk("button", "btn", t(labelKey));
-      btn.type = "button";
-      btn.dataset.bootAct = act;
-      btn.dataset.row = String(row.id);
-      return btn;
-    };
-    rowEl.append(nameInput, pathEl, rowButton("alias-pick", "bootList.aliasPick"), rowButton("alias-remove", "bootList.aliasRemove"));
-    box.append(rowEl);
-  }
-}
-
 /** 整块按模型重画（加载/保存/语言切换都走这里；动态标签用 t() 直写）。 */
 function renderBootStructure() {
   const atInput = $("boot-list-at");
@@ -276,169 +283,39 @@ function renderBootStructure() {
   renderUnits();
   renderActionButton("boot-list-actions", "add-from-folder", "bootList.addFromFolder");
   renderPreservedLines("boot-list-preserved", "bootList.preservedLabel", listModel.preserved ?? []);
-  renderAliasRows();
-  renderActionButton("boot-alias-actions", "add-alias", "bootList.aliasAdd");
-  renderPreservedLines("boot-aliases-notes", "bootList.aliasNotesLabel", aliasModel.preserved ?? []);
+  renderPreservedLines("boot-aliases-preserved", "bootList.aliasNotesLabel", aliasModel.preserved ?? []);
 }
 
-// ---------- 文件夹选择器（逐级浏览 /v1/workspace?path=&list=1；点选写回别名行） ----------
+// ---------- 项目增删（目录来自共享文件夹选择器；别名自动派生） ----------
 
-function joinDir(dir, name) {
-  if (!dir) return name;
-  return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
-}
-
-function parentDir(dir) {
-  if (!dir || dir === "/") return "/";
-  const trimmed = dir.replace(/\/+$/, "");
-  const idx = trimmed.lastIndexOf("/");
-  return idx <= 0 ? "/" : trimmed.slice(0, idx);
-}
-
-function pickerButton(act, label, extra = {}) {
-  const btn = mk("button", "btn", label);
-  btn.type = "button";
-  btn.dataset.bootAct = act;
-  for (const [key, value] of Object.entries(extra)) btn.dataset[key] = value;
-  return btn;
-}
-
-function renderPicker() {
-  const root = $("boot-dir-picker");
-  if (!root) return;
-  clearBox(root);
-  root.append(mk("h3", "boot-dir-title", t("bootList.pickTitle")));
-  const pathLine = mk("div", "boot-dir-path", picker.currentDir || t("bootList.pickLoading"));
-  pathLine.title = picker.currentDir;
-  root.append(pathLine);
-  const toolbar = mk("div", "boot-dir-toolbar");
-  toolbar.append(
-    pickerButton("picker-up", t("bootList.pickUp")), pickerButton("picker-home", t("bootList.pickHome")),
-    pickerButton("picker-pick", t("bootList.pickCurrent")), pickerButton("picker-cancel", t("bootList.pickCancel")),
-  );
-  root.append(toolbar);
-  if (picker.error) line(root, picker.error, "error small");
-
-  const list = mk("div", "boot-dir-list");
-  const dirs = (Array.isArray(picker.entries) ? picker.entries : [])
-    .filter((entry) => entry?.isDir && entry.name && !String(entry.name).startsWith("."))
-    .map((entry) => String(entry.name)).sort((a, b) => a.localeCompare(b));
-  if (!dirs.length) line(list, t("bootList.pickEmpty"), "hint small");
-  for (const name of dirs) {
-    const full = joinDir(picker.currentDir, name);
-    const row = mk("div", "boot-dir-row");
-    const enter = mk("button", "boot-dir-name", name);
-    enter.type = "button";
-    enter.dataset.bootAct = "picker-enter";
-    enter.dataset.name = name;
-    row.append(enter, pickerButton("picker-pick", t("bootList.pickSelect"), { path: full }));
-    list.append(row);
-  }
-  root.append(list);
-
-  if (picker.workspaces.length) {
-    root.append(mk("div", "boot-dir-workspaces-label", t("bootList.pickWorkspaces")));
-    const shortcuts = mk("div", "boot-dir-workspaces");
-    for (const path of picker.workspaces) {
-      const row = mk("div", "boot-dir-row");
-      const label = mk("span", "boot-dir-workspace-path", path);
-      label.title = path;
-      row.append(label, pickerButton("picker-pick", t("bootList.pickSelect"), { path }));
-      shortcuts.append(row);
-    }
-    root.append(shortcuts);
-  }
-}
-
-async function loadPickerWorkspaces() {
-  if (picker.workspaces.length) return;
-  let payload = null;
-  try {
-    payload = await api(`${endpointPath("workspaces")}?limit=200`);
-  } catch {
-    payload = null;
-  }
-  const rows = Array.isArray(payload?.workspaces) ? payload.workspaces : [];
-  picker.workspaces = rows.map((row) => String(row?.path ?? "")).filter(Boolean).slice(0, 50);
-  if (picker.open) renderPicker();
-}
-
-async function loadDir(dir) {
-  const target = normalizeWorkspacePath(dir || "") || "/";
-  const seq = ++picker.seq;
-  picker.error = "";
-  renderPicker();
-  let payload = null;
-  try {
-    payload = await api(`${endpointPath("workspace")}?path=${encodeURIComponent(target)}&list=1`);
-  } catch (err) {
-    if (seq !== picker.seq) return false;
-    picker.error = t("bootList.pickLoadFailed", { message: tError(err) });
-    renderPicker();
-    return false;
-  }
-  if (seq !== picker.seq) return false;
-  if (!payload?.exists || !payload?.isDir) {
-    picker.error = t("bootList.pickLoadFailed", { message: target });
-    renderPicker();
-    return false;
-  }
-  if (payload.home) picker.homeDir = String(payload.home);
-  picker.currentDir = normalizeWorkspacePath(payload.path || target);
-  picker.loadedDir = picker.currentDir;
-  picker.entries = Array.isArray(payload.entries) ? payload.entries : [];
-  renderPicker();
-  return true;
-}
-
-function openDirPicker(rowId) {
-  const root = $("boot-dir-picker");
-  if (!root) return;
-  Object.assign(picker, { open: true, targetRowId: rowId, error: "", currentDir: "", loadedDir: "", entries: [], seq: picker.seq + 1 });
-  root.hidden = false;
-  renderPicker();
-  loadPickerWorkspaces().catch(() => {});
-  const row = aliasModel.rows.find((item) => item.id === rowId);
-  loadDir(normalizeWorkspacePath(row?.path ?? "") || picker.homeDir || "/").catch(() => {});
-}
-
-function closeDirPicker() {
-  Object.assign(picker, { open: false, seq: picker.seq + 1, targetRowId: null, currentDir: "", loadedDir: "", entries: [], error: "" });
-  const root = $("boot-dir-picker");
-  if (!root) return;
-  clearBox(root);
-  root.hidden = true;
-}
-
-/** 点选文件夹 → 写回别名行路径（不把路径塞进任何文本输入框），收起选择器并重画。 */
-function pickDir(rawPath) {
-  const path = normalizeWorkspacePath(rawPath || "");
+/** 选中的目录 → 项目：新路径新增行并自动勾选；已存在路径不重复建行，只补勾选。 */
+function addProjectFromPath(rawPath) {
+  const path = normalizeWorkspacePath(String(rawPath ?? "").trim());
   if (!path) return;
-  const row = aliasModel.rows.find((item) => item.id === picker.targetRowId);
-  closeDirPicker();
-  if (!row) return;
-  row.path = path;
-  renderAliasRows();
-  renderUnits();
-}
-
-function addAliasRow(options = {}) {
+  const existing = aliasModel.rows.find((row) => normalizeWorkspacePath(String(row.path ?? "")) === path);
+  if (existing) {
+    const key = `${ALIAS_KEY_PREFIX}${existing.id}`;
+    if (!isUnitSelected(key)) toggleUnit(key);
+    renderUnits();
+    return;
+  }
   rowSeq += 1;
-  const row = { id: rowSeq, alias: "", path: "" };
+  const row = { id: rowSeq, alias: deriveAliasForPath(path, takenAliases()), path };
   aliasModel.rows.push(row);
-  renderAliasRows();
+  toggleUnit(`${ALIAS_KEY_PREFIX}${row.id}`);
   renderUnits();
-  if (options.openPicker === true) openDirPicker(row.id);
 }
 
-function removeAliasRow(rowId) {
+function openProjectPicker(opener = null) {
+  openCwdPickerFor({ initialPath: "", onPick: (picked) => addProjectFromPath(picked), opener }).catch(() => {});
+}
+
+function removeProjectRow(rowId) {
   const index = aliasModel.rows.findIndex((item) => item.id === rowId);
   if (index < 0) return;
   aliasModel.rows.splice(index, 1);
   const key = `${ALIAS_KEY_PREFIX}${rowId}`;
   listModel.groups = listModel.groups.map((group) => group.filter((item) => item !== key)).filter((group) => group.length > 0);
-  if (picker.open && picker.targetRowId === rowId) closeDirPicker();
-  renderAliasRows();
   renderUnits();
 }
 
@@ -449,17 +326,8 @@ const bootClickActs = {
     toggleUnit(target.dataset.unit ?? "");
     renderUnits();
   },
-  "add-alias": () => addAliasRow(),
-  "add-from-folder": () => addAliasRow({ openPicker: true }),
-  "alias-pick": (target) => openDirPicker(Number(target.dataset.row)),
-  "alias-remove": (target) => removeAliasRow(Number(target.dataset.row)),
-  "picker-up": () => loadDir(parentDir(picker.currentDir)).catch(() => {}),
-  "picker-home": () => loadDir(picker.homeDir || "/").catch(() => {}),
-  "picker-enter": (target) => {
-    if (target.dataset.name) loadDir(joinDir(picker.currentDir, target.dataset.name)).catch(() => {});
-  },
-  "picker-pick": (target) => pickDir(target.dataset.path || picker.currentDir),
-  "picker-cancel": () => closeDirPicker(),
+  "add-from-folder": (target) => openProjectPicker(target ?? null),
+  "project-remove": (target) => removeProjectRow(Number(target.dataset.row)),
 };
 
 function onBootListClick(event) {
@@ -471,26 +339,14 @@ function onBootListClick(event) {
 
 function onBootListInput(event) {
   const target = event?.target;
-  const act = target?.dataset?.bootAct ?? "";
-  if (act === "at") {
-    listModel.at = String(target.value ?? "").trim();
-    return;
-  }
-  if (act !== "alias-name") return;
-  const row = aliasModel.rows.find((item) => item.id === Number(target.dataset.row));
-  if (!row) return;
-  row.alias = String(target.value ?? "");
-  renderUnits();
+  if ((target?.dataset?.bootAct ?? "") !== "at") return;
+  listModel.at = String(target.value ?? "").trim();
 }
 
-/** 提交前把文本框里的当前值同步回模型（at 与别名名是模型里唯一的「纯文字」来源）。 */
+/** 提交前把原生时间控件的当前值同步回模型（模型里唯一的纯文字来源）。 */
 function syncModelsFromDom() {
   const atInput = $("boot-list-at");
   if (atInput) listModel.at = String(atInput.value ?? "").trim();
-  for (const row of aliasModel.rows) {
-    const el = aliasNameEls.get(row.id);
-    if (el) row.alias = String(el.value ?? "");
-  }
 }
 
 // ---------- 校验结果渲染（原口径不变） ----------
@@ -530,10 +386,10 @@ function renderBootValidation(validation, { viaSave = false } = {}) {
   const headKey = view.ok
     ? viaSave
       ? "bootList.validateViaSaveOk"
-      : "bootList.validateOk"
+      : "bootList.checkOk"
     : viaSave
       ? "bootList.validateViaSaveFailed"
-      : "bootList.validateFailed";
+      : "bootList.checkFailed";
   line(box, t(headKey), view.ok ? "boot-ok" : "boot-err");
   if (!view.items.length) line(box, t("bootList.noIssues"), "hint small");
   for (const item of view.items) line(box, item.text, item.className);
@@ -555,7 +411,6 @@ function renderBootList(data, { viaSave = false } = {}) {
   const sessions = files.sessions ?? {};
   aliasModel = parseAliasContent(typeof aliases.content === "string" ? aliases.content : "");
   listModel = parseListContent(typeof list.content === "string" ? list.content : "", aliasModel.rows);
-  closeDirPicker();
   renderBootStructure();
   const notes = [...readErrorNotes(list, "bootList.emptyFileHint"), ...readErrorNotes(aliases, "bootList.notPresent")];
   $("boot-list-status").textContent = notes.join(" · ");
@@ -585,7 +440,7 @@ async function loadBootList() {
   }
 }
 
-async function submitBootList(validateOnly) {
+async function submitBootList() {
   const status = $("boot-list-status");
   if (!listLoaded) {
     const message = t("bootList.notLoaded");
@@ -595,25 +450,11 @@ async function submitBootList(validateOnly) {
   }
   syncModelsFromDom();
   const payload = {
-    listContent: serializeListContent(listModel, aliasModel.rows),
     aliasesContent: serializeAliasContent(aliasModel),
+    listContent: serializeListContent(listModel, aliasModel.rows),
   };
-  if (validateOnly) payload.validateOnly = true;
-  if (validateOnly && status) status.textContent = t("bootList.validating");
   try {
     const data = await api(endpointPath("ops-boot-list-put"), { method: "PUT", body: payload });
-    if (validateOnly) {
-      renderBootValidation(data?.validation ?? null);
-      const validation = data?.validation;
-      const message =
-        validation?.available !== true
-          ? t("bootList.validateUnavailable", { message: validation?.error?.message ?? "-" })
-          : validation?.ok === true
-            ? t("bootList.validateOk")
-            : t("bootList.validateFailed");
-      if (status) status.textContent = message;
-      return;
-    }
     renderBootList(data, { viaSave: true });
     const backup = Array.isArray(data?.backups) ? data.backups[0] : null;
     const message = backup ? t("bootList.saved", { backup }) : t("bootList.savedNoBackup");
@@ -632,7 +473,6 @@ export function openBootList() {
 }
 
 export function closeBootList() {
-  closeDirPicker();
   $("boot-list").hidden = true;
 }
 
@@ -758,9 +598,6 @@ export function bindBootPanel() {
   $("btn-boot-list-reload")?.addEventListener("click", () => {
     loadBootList().catch(() => {});
   });
-  $("btn-boot-list-validate")?.addEventListener("click", () => {
-    submitBootList(true).catch(() => {});
-  });
   $("btn-boot-list-close")?.addEventListener("click", closeBootList);
   $("boot-list")?.addEventListener("click", onBootListClick);
   $("boot-list")?.addEventListener("input", onBootListInput);
@@ -768,11 +605,10 @@ export function bindBootPanel() {
     const root = $("boot-list");
     if (!root || root.hidden) return;
     renderBootStructure();
-    if (picker.open) renderPicker();
   });
   $("boot-list-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
-    submitBootList(false).catch(() => {});
+    submitBootList().catch(() => {});
   });
   $("btn-boot-inbox-reload")?.addEventListener("click", () => {
     loadBootInbox().catch(() => {});

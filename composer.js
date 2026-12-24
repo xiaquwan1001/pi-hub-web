@@ -26,6 +26,7 @@ import { abortPlan } from "./model-queue.js";
 import { DRAFTS_INDEX_STORE_KEY, capDraftKeys } from "./model-drafts.js";
 import { endpointPath } from "./protocol-path.js";
 import { t, tError } from "./i18n.js";
+import { copyText } from "./clipboard.js";
 import {
   matchModelValue,
   nativeHelpText,
@@ -490,12 +491,8 @@ async function applyNativeResult(result, name) {
   if (!result) return;
   const command = result.command || name;
   if (typeof result.text === "string" && result.text) {
-    try {
-      await navigator.clipboard.writeText(result.text);
-      toast(result.message || t("composer.copiedLast"));
-    } catch {
-      toast(t("composer.copyFailed"));
-    }
+    const ok = await copyText(result.text);
+    toast(ok ? result.message || t("composer.copiedLast") : t("composer.copyFailed"));
     return;
   }
   if (result.session?.id || result.session?.sessionId) {
