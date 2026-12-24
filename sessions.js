@@ -27,7 +27,9 @@ import { allReadAt, pruneReadAt } from "./model-status.js";
 import { SETTINGS_STORE_KEYS, normalizeUnreadCleanupDays } from "./model-settings.js";
 import { drawerSearchState } from "./model-search.js";
 import { sessionActionIds } from "./model-actions.js";
-import { WORKSPACE_PAGE_SIZE, mergeWorkspaceList, parsePathList, workspaceIsInactive } from "./workspaces.js";
+import {
+  WORKSPACE_PAGE_SIZE, mergeWorkspaceList, parsePathList, serializeWorkspaceOrder, workspaceIsInactive,
+} from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { closeAttachmentPreview, closeImageViewer } from "./attachments.js";
 import { parsePinned } from "./pins.js";
@@ -47,12 +49,14 @@ import {
 } from "./drawer.js";
 
 import {
-  cycleWorkspaceSortMode, loadPinnedPrefsImpl, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceSortMode,
-  markNewRow, pruneWorkspaceIndexes, refreshWorkspaceSortStateForCurrentMode, saveWorkspaceGroups, syncRecentActivityAfterLive,
+  cycleWorkspaceSortMode, loadPinnedPrefsImpl, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs,
+  loadWorkspaceSortMode, markNewRow, pruneWorkspaceIndexes, refreshWorkspaceSortStateForCurrentMode, saveWorkspaceGroups,
+  syncRecentActivityAfterLive,
 } from "./session-prefs.js";
 // 偏好/小件实现的转出（actions/dialogs/app 仍从 sessions.js 取同名导出）。
 export {
-  cycleWorkspaceSortMode, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceSortMode, markNewRow, saveWorkspaceGroups,
+  cycleWorkspaceSortMode, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs, loadWorkspaceSortMode,
+  markNewRow, saveWorkspaceGroups,
 };
 
 // actions.js / dialogs.js / composer.js 仍按老路径从本模块取这三个（跨域不改 import）；
@@ -507,7 +511,11 @@ export async function openSession(id, draftKey = draftKeyOf(id, null)) {
   state.sessionId = id;
   // ui-r18 T3（X7）：切会话 = 一次客户端交互 ⇒ 把该会话的工作区提到交互顺序最前。
   const row = state.sessions.find((r) => r.id === id);
-  if (row?.cwd) state.recentWorkspaces = touchRecentWorkspace(state.recentWorkspaces, normalizeWorkspacePath(row.cwd));
+  if (row?.cwd) {
+    state.recentWorkspaces = touchRecentWorkspace(state.recentWorkspaces, normalizeWorkspacePath(row.cwd));
+    // 交互顺序落盘（对齐安卓 prefs `recentCwds`）：升级/刷新后不重置回 path 字典序。
+    store(STORE_KEYS.recentWorkspaces, serializeWorkspaceOrder(state.recentWorkspaces));
+  }
   // 契约 A：打开/切换到被标记不活跃的工作区会话 = 原生「切换会话 = 重新活跃」：
   // 先 POST inactive:false 再按原路径打开（失败不阻断打开；刷新列表随后台回来把该组放回普通分组）。
   const revivePath = normalizeWorkspacePath(row?.cwd ?? "");
@@ -723,6 +731,7 @@ export function bindSessions() {
   });
   // ui-r18 T3（X7）：工作区排序三档（最近活跃 / 客户端交互 / 工作区体积）循环切换。
   loadWorkspaceSortMode();
+  loadWorkspaceInteractionPrefs();
   loadPinnedPrefs();
   loadWorkspaceGroupPrefs();
   applyWorkspaceSortButton();

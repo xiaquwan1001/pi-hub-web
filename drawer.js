@@ -13,6 +13,8 @@ import {
   hasOlderWorkspaces,
   inactiveSectionTitle,
   inactiveWorkspaceGroups,
+  initialWorkspaceOrder,
+  serializeWorkspaceOrder,
   workspaceHitGroups,
   workspaceIsInactive,
   workspaceOlderLabel,
@@ -414,10 +416,15 @@ export function renderDrawer() {
   // 最近活跃：只在绿色正式汇报出现/更新时提升（工作/工具调用不跳）；其余两档不入此状态。
   const recent = commitRecentActivity(state.recentActivity, state.sessions, { readAtMs: state.readAt, currentId: state.sessionId });
   state.recentActivity = recent.state;
+  // 升级后首次加载 / 没有持久交互历史时：上一版组序用「体积优先」初始序预热（与安卓同口径），
+  // 不复用空表退回 path 字典序（否则 `~/.../pi-2860-*` 这类零星测试工作区会顶到高频真实工作区前）。
+  const previousOrder = state.workspaceOrder.length > 0
+    ? state.workspaceOrder
+    : initialWorkspaceOrder(state.workspaces, state.sessions);
   const sortCtx = {
     mode: state.workspaceSortMode, activePath,
     recentWorkspaces: state.recentWorkspaces,
-    previousOrder: state.workspaceOrder,
+    previousOrder,
     recentSessionOrder: recent.state.order, recentSessionRanks: recent.state.ranks,
     recentWorkspaceRanks: recent.state.workspaceRanks,
   };
@@ -575,7 +582,10 @@ export function renderDrawer() {
     applyCollapsed(state.collapsedGroups.includes(group.cwd));
     toggle.addEventListener("click", () => {
       // ui-r18 T3（X7）：点组头 = 一次客户端交互（interaction 档会把它提到前面）。
-      if (group.cwd) state.recentWorkspaces = touchRecentWorkspace(state.recentWorkspaces, group.cwd);
+      if (group.cwd) {
+        state.recentWorkspaces = touchRecentWorkspace(state.recentWorkspaces, group.cwd);
+        store(STORE_KEYS.recentWorkspaces, serializeWorkspaceOrder(state.recentWorkspaces));
+      }
       state.collapsedGroups = toggleCollapsedGroup(state.collapsedGroups, group.cwd);
       store(STORE_KEYS.collapsedGroups, JSON.stringify(state.collapsedGroups));
       applyCollapsed(state.collapsedGroups.includes(group.cwd));
@@ -693,6 +703,7 @@ export function renderDrawer() {
   // ui-r18 T3：记下本次组序，下次渲染作为三档的「上一版相对位置」（新组不插队）。
   // 搜索态不记：否则搜索一次就把「上一版组序」压成命中子集，清空搜索后组序会抖。
   if (!searching) state.workspaceOrder = visiblePaths;
+  if (!searching) store(STORE_KEYS.workspaceOrder, serializeWorkspaceOrder(visiblePaths));
 
   // 一级横幅：dispatch-r11 D2/W2 —— 改语义为「加载更早工作区（不活跃 N 个）」（会话翻页已下沉到组内）。
   // 隐藏单位仍是整行 `#load-older-row`（右侧 ×）；`dismissed` 只在显式刷新与搜索词变化时清（D3）。

@@ -729,4 +729,5 @@ export {
   workspacePreviewLimit, normalizeWorkspacePath, WORKSPACE_SORT_MODES, DEFAULT_WORKSPACE_SORT, workspaceSortModeOf,
   nextWorkspaceSortMode, workspaceSortLabel, workspaceSortShortLabel, touchRecentWorkspace, compareWorkspaceGroupsBy,
   compareWorkspaceGroups, sortWorkspaceGroups, workspaceIsInactive, inactiveSectionTitle, inactiveMenuLabel, inactiveWorkspaceGroups,
+  RECENT_WORKSPACES_CAP, parseRecentWorkspaces, parseWorkspaceOrder, serializeWorkspaceOrder, initialWorkspaceOrder,
 } from "./workspaces.js";

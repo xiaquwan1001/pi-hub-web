@@ -313,6 +313,9 @@ export function workspaceSortShortLabel(mode) {
   return t((WORKSPACE_SORT_MODES.find((m) => m.id === id) ?? WORKSPACE_SORT_MODES[1]).key);
 }
 
+/** 客户端交互 LRU 上限（与 `touchRecentWorkspace` 缺省一致；对齐安卓 prefs `recentCwds` 语义）。 */
+export const RECENT_WORKSPACES_CAP = 12;
+
 /**
  * 客户端最近交互顺序（LRU）：把 [path] 提到最前，去重，上限 [cap]。
  * 「按客户端最近交互排序」的唯一输入（与服务端时间戳无关）。纯函数（不改入参）。
@@ -323,6 +326,87 @@ export function touchRecentWorkspace(list, path, cap = 12) {
   if (!p) return current.slice();
   const limit = Math.max(1, Math.trunc(Number(cap) || 12));
   return [p, ...current.filter((x) => x !== p)].slice(0, limit);
+}
+
+/**
+ * 解析持久化的路径顺序列表（交互 LRU / 上一版组序）：
+ * - 本版格式 = JSON 字符串数组；数组入参也接受；
+ * - 旧版/手工/安卓 prefs 形态 = 换行分隔路径（每行一个，只认 `/` 或 `~/` 开头，避免把坏字符串当路径）；
+ * - 坏值/非字符串元素/相对垃圾串丢弃、POSIX 归一去重、保序。纯函数（不改入参）。
+ */
+function parseStoredWorkspacePaths(raw) {
+  const isPathLike = (item) => {
+    if (typeof item !== "string") return false;
+    const text = item.trim();
+    return text.startsWith("/") || text.startsWith("~/");
+  };
+  if (Array.isArray(raw)) return parsePathList(raw.filter(isPathLike));
+  if (typeof raw !== "string") return [];
+  const text = raw.trim();
+  if (!text) return [];
+  try {
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? parsePathList(parsed.filter(isPathLike)) : [];
+  } catch {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(isPathLike);
+    return parsePathList(lines);
+  }
+}
+
+/** 解析最近交互工作区列表（旧格式迁移 + 坏值兜底 + 上限裁剪）；缺省/坏值回落空表。 */
+export function parseRecentWorkspaces(raw, cap = RECENT_WORKSPACES_CAP) {
+  const limit = Math.max(1, Math.trunc(Number(cap) || RECENT_WORKSPACES_CAP));
+  return parseStoredWorkspacePaths(raw).slice(0, limit);
+}
+
+/** 解析上一版工作区组序（交互档兜底）；旧换行格式与坏值同上。 */
+export function parseWorkspaceOrder(raw) {
+  return parseStoredWorkspacePaths(raw);
+}
+
+/** 路径顺序列表 → localStorage 字符串（归一化 JSON 数组）。 */
+export function serializeWorkspaceOrder(list) {
+  return JSON.stringify(parsePathList(list));
+}
+
+/**
+ * 升级后首次加载/没有持久交互历史时的初始组序（与安卓 `WorkspaceSort.kt#initialWorkspaceOrder` 同口径）：
+ * 组会话数降序 → 最近使用（服务端 `lastUsedAt` 与组内最新会话取大）降序 → path 升序；未分类不进入。
+ * 为什么不按字典序：升级后首次载入若退化成 path 升序，`.pi/.../pi-2860-*` 这类零星测试工作区会压过
+ * 会话多的高频真实工作区；按「体积优先」先把高频工作区立成上一版组序基线，之后由用户交互/持久顺序接管。
+ * @param {Array<any>} workspaces `/v1/workspaces.workspaces`（可缺）
+ * @param {Array<any>} sessions 会话行（可缺）
+ * @returns {string[]} 归一化 path 列表
+ */
+export function initialWorkspaceOrder(workspaces = [], sessions = []) {
+  const stats = new Map();
+  const ensure = (rawPath) => {
+    const path = normalizeWorkspacePath(rawPath);
+    if (!path) return null;
+    if (!stats.has(path)) stats.set(path, { path, serverCount: null, localCount: 0, lastUsedMs: 0 });
+    return stats.get(path);
+  };
+  for (const row of Array.isArray(workspaces) ? workspaces : []) {
+    if (!row || typeof row !== "object" || row.exists === false) continue;
+    const entry = ensure(row.path);
+    if (!entry) continue;
+    const count = Number(row.sessions);
+    if (Number.isFinite(count)) entry.serverCount = Math.max(entry.serverCount ?? 0, count);
+    const used = Date.parse(row.lastUsedAt ?? "");
+    if (Number.isFinite(used)) entry.lastUsedMs = Math.max(entry.lastUsedMs, used);
+  }
+  for (const row of Array.isArray(sessions) ? sessions : []) {
+    if (!row || typeof row !== "object" || row.cwdExists === false) continue;
+    const entry = ensure(row.cwd);
+    if (!entry) continue;
+    entry.localCount += 1;
+    const used = Date.parse(row.updatedAt ?? "");
+    if (Number.isFinite(used)) entry.lastUsedMs = Math.max(entry.lastUsedMs, used);
+  }
+  return [...stats.values()]
+    .map((entry) => ({ ...entry, count: Math.max(entry.serverCount ?? 0, entry.localCount) }))
+    .sort((a, b) => (b.count - a.count) || (b.lastUsedMs - a.lastUsedMs) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((entry) => entry.path);
 }
 
 /** 客户端交互顺序 = activePath → recentWorkspaces（都被归一化、去重）。 */

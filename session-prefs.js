@@ -5,7 +5,10 @@ import { toast } from "./net.js";
 import { NEW_BADGE_MS, newRowBadge, nextWorkspaceSortMode, workspaceSortLabel, workspaceSortModeOf } from "./model.js";
 import { commitRecentActivity, reconcileWorkspaceIndex, refreshWorkspaceSortState } from "./model-status.js";
 import { parsePinned, serializePinned } from "./pins.js";
-import { WORKSPACE_PAGE_SIZE, normalizeWorkspacePath, parsePathList, serializePathList } from "./workspaces.js";
+import {
+  WORKSPACE_PAGE_SIZE, normalizeWorkspacePath, parsePathList, parseRecentWorkspaces, parseWorkspaceOrder,
+  serializePathList, serializeWorkspaceOrder,
+} from "./workspaces.js";
 import { parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
 import { SETTINGS_STORE_KEYS } from "./model-settings.js";
 import { applyWorkspaceSortButton, renderDrawer } from "./drawer.js";
@@ -17,6 +20,33 @@ import { applyWorkspaceSortButton, renderDrawer } from "./drawer.js";
 export function loadWorkspaceSortMode() {
   state.workspaceSortMode = workspaceSortModeOf(store(STORE_KEYS.workspaceSort));
   return state.workspaceSortMode;
+}
+
+/** 旧版本/历史遗留的交互顺序键（读到就迁到 [STORE_KEYS.recentWorkspaces]；旧键保留不删，回退旧版仍可用）。 */
+const LEGACY_RECENT_WORKSPACES_KEY = "pihub.recentCwds";
+
+/**
+ * 工作区交互顺序从 localStorage 回放（升级/刷新保持排序，不再重置成空表）：
+ * - `pihub.recentWorkspaces` = 客户端最近交互 LRU（旧键 `pihub.recentCwds` 缺新键时一次性迁移）；
+ * - `pihub.workspaceOrder` = 上一版组序（交互档平手兜底）；
+ * - 坏值/旧换行格式走 `parseRecentWorkspaces` / `parseWorkspaceOrder`（安全补全，不崩）。
+ */
+export function loadWorkspaceInteractionPrefs() {
+  let rawRecent = store(STORE_KEYS.recentWorkspaces);
+  let migrated = false;
+  if (!rawRecent) {
+    const legacy = store(LEGACY_RECENT_WORKSPACES_KEY);
+    if (legacy) {
+      rawRecent = legacy;
+      migrated = true;
+    }
+  }
+  state.recentWorkspaces = parseRecentWorkspaces(rawRecent);
+  if (migrated && state.recentWorkspaces.length) {
+    store(STORE_KEYS.recentWorkspaces, serializeWorkspaceOrder(state.recentWorkspaces));
+  }
+  state.workspaceOrder = parseWorkspaceOrder(store(STORE_KEYS.workspaceOrder));
+  return { recentWorkspaces: state.recentWorkspaces, workspaceOrder: state.workspaceOrder };
 }
 /**
  * 工作区自定义分组（workspace-groups-r1）：从 localStorage 回放、归一化坏值（不崩不清别的键）。
@@ -90,6 +120,7 @@ export function pruneWorkspaceIndexes(serverRows, sessions, trusted = true) {
   state.collapsedGroups = rec.collapsedPaths;
   store(STORE_KEYS.collapsedGroups, JSON.stringify(rec.collapsedPaths));
   state.recentWorkspaces = rec.recentPaths;
+  store(STORE_KEYS.recentWorkspaces, serializeWorkspaceOrder(rec.recentPaths));
   const kept = new Set(rec.groupPaths);
   const nextGroups = groups
     .map((g) => ({ ...g, paths: (Array.isArray(g?.paths) ? g.paths : []).map(normalizeWorkspacePath).filter((p) => p && kept.has(p)) }))
@@ -119,6 +150,7 @@ export function refreshWorkspaceSortStateForCurrentMode() {
   };
   const next = refreshWorkspaceSortState(state.workspaceSortMode, ctx, [...paths]);
   state.recentWorkspaces = next.recentWorkspaces;
+  store(STORE_KEYS.recentWorkspaces, serializeWorkspaceOrder(next.recentWorkspaces));
   state.workspaceOrder = next.previousOrder;
   if (workspaceSortModeOf(state.workspaceSortMode) === "recent") {
     const prev = state.recentActivity ?? {};

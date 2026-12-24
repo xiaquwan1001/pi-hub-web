@@ -67,6 +67,10 @@ export const STORE_KEYS = {
   streamingSendMode: "pi-hub.streamingSendMode",
   /** 抽屉工作区排序档（ui-r18 T3，X7）：`recent` / `interaction` / `size`，坏值回落 interaction。 */
   workspaceSort: "pihub.workspaceSort",
+  /** 客户端最近交互工作区（交互档 LRU，JSON 数组）：对齐安卓 prefs `recentCwds`，升级/刷新不重置。 */
+  recentWorkspaces: "pihub.recentWorkspaces",
+  /** 上一次抽屉渲染的工作区组序（JSON 数组）：交互档「上一版相对位置」兜底，跨刷新保持。 */
+  workspaceOrder: "pihub.workspaceOrder",
   /** 固定会话（dispatch-r14 W-PIN）：有序 id 列表，JSON 数组；对齐安卓 prefs pinnedSessions。 */
   pinnedSessions: "pihub.pinnedSessions",
   /** 固定工作区（dispatch-r14 W-PIN）：有序归一化 cwd 列表，JSON 数组；对齐安卓 prefs pinnedWorkspaces。 */
