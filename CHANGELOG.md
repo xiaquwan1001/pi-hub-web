@@ -1,5 +1,14 @@
 # 变更记录（pi-hub-web）
 
+## v0.82.0 — 2026-12-25（刷新语义升级为全量同步 + 设置面板加宽与统一折叠层级 + boot 校验文案对齐）
+
+> 契约锁不变（protocol 1.20.0，protocolVersion 仍 1）；`dist/` 已重建。
+
+- **显式刷新语义改为“全量同步”**：⟳ 不再只是刷新会话列表——先按 F5 首屏同口径重读本地偏好/索引（折叠组/排序/交互序/固定/分组）并复位分组 tab 过滤（`session-prefs.js#resyncDrawerLocalState`），再 `loadSessions()` 重拉会话/工作区/live 快照；当前会话开着时补刷统计与刻度；成功 toast 改为「已同步会话与工作区」，失败文案改「同步失败」。修复在自定义分组 tab 下 TUI 新开会话点刷新看不到（F5 却可见）的问题。
+- **设置面板加宽 + 统一收起/展开与层级缩进**：`.settings-card` 桌面宽度由 460px 放宽到 720px（小屏仍受 `100vw - 24px` 约束）；设置面板全部静态分组改用原生 `<details class="settings-section" open>` + `<summary>` + `.settings-section-body`（分组体左缩进与左侧引导线），插件列表与「关于 → 更新日志」嵌套折叠同样复用该结构；动态设置分组（`panels.js#settingsGroup`）与插件渲染（`plugin-admin.js`）接入同一结构。
+- **boot 校验文案对齐**：开机名单说明与校验器错误文案改为「hub 本地纯解析校验（`PI_HUB_BOOT_VALIDATE_BIN` 可换外部校验器）」，不再提已删除的 `taskboard boot --validate`。
+- **测试/门**：`test/web-ui.mjs` 新增刷新接线与设置面板结构不变量；`web-recent-activity` 补刷新全量同步断言；`web-modules`/`web-render`/`check-reuse`/`check-i18n` 等全绿。
+
 ## v0.81.0 — 2026-12-25（分组/新建入口重设计 + 已迁移工作区清理 + 状态标签去重 + markdown 列表修复）
 
 > 契约锁不变（protocol 1.20.0，protocolVersion 仍 1）；`dist/` 已重建。

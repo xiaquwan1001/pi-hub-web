@@ -535,85 +535,114 @@
     <section id="settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
       <div class="modal-card settings-card">
         <h2 id="settings-title" data-i18n="settings.title"></h2>
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.font"></div>
-          <div id="font-scale-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.font"></div>
-        </div>
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.theme"></div>
-          <div id="theme-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.theme"></div>
-        </div>
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.language"></div>
-          <div id="locale-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.language"></div>
-        </div>
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.origin"></div>
-          <p id="settings-origin" class="hint small"></p>
-          <form id="settings-origin-form" class="settings-origin-form" autocomplete="off" novalidate>
-            <input id="settings-origin-input" type="url" inputmode="url" autocomplete="url" placeholder="http://host:6768" spellcheck="false" />
-            <button class="btn" type="submit" data-i18n="settings.originSwitch"></button>
-          </form>
-          <p class="hint small" data-i18n="settings.originHint"></p>
-        </div>
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.maxLive"></div>
-          <p id="settings-maxlive-status" class="hint small" data-i18n="common.reading"></p>
-          <form id="settings-maxlive-form" class="settings-origin-form" autocomplete="off">
-            <input id="settings-maxlive-input" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="0" />
-            <button class="btn" type="submit" data-i18n="settings.maxLiveSave"></button>
-          </form>
-          <p id="settings-maxlive-op-hint" class="hint small" hidden></p>
-          <p class="hint small">
-            <span data-i18n="settings.maxLiveHintA"></span>
-            <code>~/.config/pi-hub/settings.json</code><span data-i18n="settings.maxLiveHintB"></span> <code>PI_HUB_MAX_LIVE</code><span data-i18n="settings.maxLiveHintC"></span>
-          </p>
-        </div>
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.cache"></div>
-          <p id="settings-cache" class="hint small"></p>
-          <button id="btn-clear-cache" class="btn" type="button" data-i18n="settings.cacheClear"></button>
-        </div>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.font"></summary>
+          <div class="settings-section-body">
+            <div id="font-scale-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.font"></div>
+          </div>
+        </details>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.theme"></summary>
+          <div class="settings-section-body">
+            <div id="theme-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.theme"></div>
+          </div>
+        </details>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.language"></summary>
+          <div class="settings-section-body">
+            <div id="locale-chips" class="chip-row" role="radiogroup" data-i18n-attr="aria-label:settings.language"></div>
+          </div>
+        </details>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.origin"></summary>
+          <div class="settings-section-body">
+            <p id="settings-origin" class="hint small"></p>
+            <form id="settings-origin-form" class="settings-origin-form" autocomplete="off" novalidate>
+              <input id="settings-origin-input" type="url" inputmode="url" autocomplete="url" placeholder="http://host:6768" spellcheck="false" />
+              <button class="btn" type="submit" data-i18n="settings.originSwitch"></button>
+            </form>
+            <p class="hint small" data-i18n="settings.originHint"></p>
+          </div>
+        </details>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.maxLive"></summary>
+          <div class="settings-section-body">
+            <p id="settings-maxlive-status" class="hint small" data-i18n="common.reading"></p>
+            <form id="settings-maxlive-form" class="settings-origin-form" autocomplete="off">
+              <input id="settings-maxlive-input" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="0" />
+              <button class="btn" type="submit" data-i18n="settings.maxLiveSave"></button>
+            </form>
+            <p id="settings-maxlive-op-hint" class="hint small" hidden></p>
+            <p class="hint small">
+              <span data-i18n="settings.maxLiveHintA"></span>
+              <code>~/.config/pi-hub/settings.json</code><span data-i18n="settings.maxLiveHintB"></span> <code>PI_HUB_MAX_LIVE</code><span data-i18n="settings.maxLiveHintC"></span>
+            </p>
+          </div>
+        </details>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.cache"></summary>
+          <div class="settings-section-body">
+            <p id="settings-cache" class="hint small"></p>
+            <button id="btn-clear-cache" class="btn" type="button" data-i18n="settings.cacheClear"></button>
+          </div>
+        </details>
         <!-- 双端对齐（dual-client-align-r2 w1）：B-15 设置项注册表（发送模式默认/缓存开关+保留天数/未读清理/
              隐藏工作区恢复）与 B-21 更新 off/interval 由 panels.js#renderSettingsExtras 填充；
              B-16 插件总览三段 + 搜索/安装/删除由 plugin-admin.js#renderSettingsPlugins 填充（文案走 key）。 -->
         <div id="settings-extra"></div>
-        <div id="settings-plugins" class="settings-group"></div>
+        <details id="settings-plugins" class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.plugins"></summary>
+          <div id="settings-plugins-body" class="settings-section-body"></div>
+        </details>
         <!-- 更新（dispatch-r9 R3）：用户 2026-12-14「检查更新按钮放进设置里面」——从抽屉
              全局区搬进本弹层，id 与 panels.js 的接线（checkUpdate()）零变化。 -->
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.update"></div>
-          <p class="hint small" data-i18n="settings.updateHint"></p>
-          <button id="btn-update" class="btn" type="button" data-i18n="settings.updateCheck" data-i18n-attr="title:settings.updateCheckTitle"></button>
-        </div>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.update"></summary>
+          <div class="settings-section-body">
+            <p class="hint small" data-i18n="settings.updateHint"></p>
+            <button id="btn-update" class="btn" type="button" data-i18n="settings.updateCheck" data-i18n-attr="title:settings.updateCheckTitle"></button>
+          </div>
+        </details>
         <!-- 关于 / 服务端运维（只读）：字段全部来自 /v1/update 与 /v1/health，网页不提供写操作 -->
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="settings.about"></div>
-          <p id="settings-server" class="hint small"></p>
-          <div id="settings-notes-title" class="settings-label small"></div>
-          <ul id="settings-notes" class="update-notes"></ul>
-          <p class="hint small" data-i18n="settings.aboutHint"></p>
-          <p class="hint small"><a id="settings-repo" href="https://github.com/xiaquwan1001/pi-hub" target="_blank" rel="noopener" data-i18n="settings.aboutRepo"></a> · <a href="/tutorial.html" target="_blank" rel="noopener" data-i18n="settings.aboutTutorial"></a></p>
-        </div>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="settings.about"></summary>
+          <div class="settings-section-body">
+            <p id="settings-server" class="hint small"></p>
+            <details id="settings-notes-details" class="settings-section" open>
+              <summary id="settings-notes-title" class="settings-label small"></summary>
+              <div class="settings-section-body">
+                <ul id="settings-notes" class="update-notes"></ul>
+              </div>
+            </details>
+            <p class="hint small" data-i18n="settings.aboutHint"></p>
+            <p class="hint small"><a id="settings-repo" href="https://github.com/xiaquwan1001/pi-hub" target="_blank" rel="noopener" data-i18n="settings.aboutRepo"></a> · <a href="/tutorial.html" target="_blank" rel="noopener" data-i18n="settings.aboutTutorial"></a></p>
+          </div>
+        </details>
         <!-- 服务器与运维（只读运维面板入口，session-ops-panel-r1 Phase 1）：概览/会话/诊断折叠区 -->
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="ops.entryLabel"></div>
-          <p class="hint small" data-i18n="ops.entryHint"></p>
-          <button id="btn-ops-panel" class="btn" type="button" data-i18n="ops.open"></button>
-        </div>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="ops.entryLabel"></summary>
+          <div class="settings-section-body">
+            <p class="hint small" data-i18n="ops.entryHint"></p>
+            <button id="btn-ops-panel" class="btn" type="button" data-i18n="ops.open"></button>
+          </div>
+        </details>
         <!-- Model & gateway config (client-pi-config-r1): native pi gateway URL/API key summary + write-back; panel in pi-config-panel.js + #pi-config-panel. -->
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="piConfig.entryLabel"></div>
-          <p class="hint small" data-i18n="piConfig.entryHint"></p>
-          <button id="btn-pi-config" class="btn" type="button" data-i18n="piConfig.open"></button>
-        </div>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="piConfig.entryLabel"></summary>
+          <div class="settings-section-body">
+            <p class="hint small" data-i18n="piConfig.entryHint"></p>
+            <button id="btn-pi-config" class="btn" type="button" data-i18n="piConfig.open"></button>
+          </div>
+        </details>
         <!-- 开机名单（boot-GUI hub 侧 R3；multiplatform-adapt-r1 R5 改版）：编辑 CONFIG_DIR 下 boot-list.txt /
              boot-aliases.tsv。界面无别名输入、无试算/dry-run 按钮：保存后直接展示服务端 validation（面板在 boot-panel.js + #boot-list 弹层）。 -->
-        <div class="settings-group">
-          <div class="settings-label" data-i18n="bootList.entryLabel"></div>
-          <p class="hint small" data-i18n="bootList.entryHint"></p>
-          <button id="btn-boot-list" class="btn" type="button" data-i18n="bootList.open"></button>
-        </div>
+        <details class="settings-section" open>
+          <summary class="settings-label" data-i18n="bootList.entryLabel"></summary>
+          <div class="settings-section-body">
+            <p class="hint small" data-i18n="bootList.entryHint"></p>
+            <button id="btn-boot-list" class="btn" type="button" data-i18n="bootList.open"></button>
+          </div>
+        </details>
         <div class="modal-actions">
           <button id="settings-close" class="btn primary" type="button" data-i18n="common.close"></button>
         </div>
@@ -714,8 +743,8 @@
     </dialog>
 
     <!-- 开机名单（boot-GUI hub 侧 R3 / R5 框架优先）：编辑 CONFIG_DIR 固定文件 boot-list.txt / boot-aliases.tsv（可写），
-         展示 boot-sessions.json（只读）；保存后校验只调 plugin `taskboard boot --validate --json`，
-         errors/warnings 带行号如实展示（校验器不可用则如实显示不可用）。全部 textContent/value 写入。
+         展示 boot-sessions.json（只读）；保存后由 hub 本地纯解析校验（`PI_HUB_BOOT_VALIDATE_BIN` 可换外部校验器），
+         errors/warnings 带行号如实展示（外部校验器不可用则如实显示不可用）。全部 textContent/value 写入。
          R5：@at 时间 = 浏览器原生 datetime-local；项目 = 原生 checkbox 勾选（别名由目录名自动派生并去重，不在界面输入）；
          文件夹选择复用新建工作区的共享 `#cwd-picker-modal`（cwd-picker.js）；项目行/按钮由 boot-panel.js 动态搭
          （空容器，不增静态入口）。 -->

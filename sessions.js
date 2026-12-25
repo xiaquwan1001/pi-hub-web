@@ -51,7 +51,7 @@ import {
 import {
   cleanupPlaceholderReferences, currentActiveWorkspacePath, cycleWorkspaceSortMode, loadPinnedPrefsImpl, loadMoreWorkspaces,
   loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs, loadWorkspaceSortMode, markNewRow, pruneWorkspaceIndexes,
-  refreshWorkspaceSortStateForCurrentMode, saveWorkspaceGroups, syncRecentActivityAfterLive,
+  refreshWorkspaceSortStateForCurrentMode, resyncDrawerLocalState, saveWorkspaceGroups, syncRecentActivityAfterLive,
 } from "./session-prefs.js";
 // 偏好/小件实现的转出（actions/dialogs/app 仍从 sessions.js 取同名导出）。
 export {
@@ -305,15 +305,12 @@ export async function postSessionInactive(id, inactive) {
 }
 
 /**
- * 抽屉头右端的「刷新会话列表」（会话 + 工作区，`loadSessions` 一次拉全部）。
- *
+ * 显式刷新/全量同步（⟳）：语义等价于 F5 重新从服务端同步，但不重载页面。
+ * 本地：按 F5 首屏同口径重读偏好/目录索引，并复位分组 tab 过滤（resyncDrawerLocalState）。
+ * 服务端：loadSessions() 一次拉会话列表 + 工作区 + live 快照；当前会话开着再刷统计与刻度。
  * 为什么需要手动刷新：网页没有列表轮询，服务端 `session_added` 只为 hub 自己创建的会话广播
- * ⇒ 在 TUI 里新建的会话要等下一次打开抽屉/刷新页面才出现（PLAN F6）。本轮只给手动按钮，
- * 推送/轮询留给 P2（服务端改动不在本 lane）。注意 `hide_empty=1`：一条消息都没有的新会话
- * 刷新也不会列出来，这是既定口径，不是 bug（PLAN F7）。
- *
- * `loadSessions()` 末尾会 `renderDrawer()` 重建整个列表（`scrollTop` 归 0、搜索词来自 `state.search`）。
- * 刷新是「原地更新」：搜索词和滚动位置都必须原样保留，否则用户视野被顶到顶部 = 刷新不可用。
+ * ⇒ TUI 新建的会话要等下一次拉取才出现（PLAN F6）；`hide_empty=1` 仍隐藏没聊过的空会话（F7）。
+ * 刷新是「原地更新」：搜索词与列表滚动位置原样保留（不把用户视野顶回顶部）。
  */
 export async function refreshSessionList() {
   const btn = $("btn-refresh");
@@ -333,8 +330,11 @@ export async function refreshSessionList() {
   btn.disabled = true;
   btn.classList.add("spinning");
   try {
+    resyncDrawerLocalState();
     pruneIndexRequested = true;
     await loadSessions();
+    if (state.sessionId) { refreshStats(); loadMarks(state.sessionId).catch(() => {}); }
+    toast(t("sessions.refreshed"), 1500);
     // renderDrawer 按 state.search 重建了列表：滚动位置在这里贴回去（镜头被顶到顶部 = 刷新不可用）
     if (list) list.scrollTop = scrollTop;
   } catch (err) {

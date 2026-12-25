@@ -3,7 +3,7 @@
 // 放新片段是因为主表已 799/800 行封顶（web-modules S2 800 行/模块），不往主表塞行。
 globalThis.PIHUB_I18N_BOOT_GUI_ZH_CN = {
   "bootList.entryLabel": "开机名单",
-  "bootList.entryHint": "编辑 pi-taskboard 的开机名单：勾选要开机启动的项目（选文件夹即加入，别名自动派生）；配置目录下 boot-list.txt / boot-aliases.tsv；保存后校验只调 plugin `taskboard boot --validate --json`",
+  "bootList.entryHint": "编辑 pi-taskboard 的开机名单：勾选要开机启动的项目（选文件夹即加入，别名自动派生）；配置目录下 boot-list.txt / boot-aliases.tsv；保存后由 hub 本地纯解析校验（`PI_HUB_BOOT_VALIDATE_BIN` 可换外部校验器）",
   "bootList.open": "编辑开机名单",
   "bootList.title": "开机名单",
   "bootList.loading": "读取中…",
@@ -78,5 +78,5 @@ globalThis.PIHUB_I18N_BOOT_GUI_ZH_CN = {
   "error.workspace_not_found": "工作区不存在或不在已知工作区列表",
   "error.boot_read_failed": "读取开机名单 / 开机指令失败",
   "error.boot_write_failed": "写入开机名单 / 开机指令失败",
-  "error.boot_validator_unavailable": "开机名单校验器不可用（plugin `taskboard boot --validate` 找不到或版本过旧）"
+  "error.boot_validator_unavailable": "开机名单外部校验器不可用（`PI_HUB_BOOT_VALIDATE_BIN` 找不到或输出不合约定）"
 };

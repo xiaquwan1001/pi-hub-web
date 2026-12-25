@@ -154,12 +154,14 @@ function buildChips(container, choices, current, onPick, name = "") {
   });
 }
 
-/** 设置面可选组容器（B-15/B-21）：标签 + chip-row（buildChips 的 click 监听已存在，不新增入口计数）。 */
+/** 设置面可选组容器（B-15/B-21）：统一用原生 <details class="settings-section">（收起/展开 + 缩进同静态分组），
+ *  内含标签 summary + chip-row（buildChips 的 click 监听已存在，不新增入口计数）。 */
 function settingsGroup(host, labelKey) {
-  const group = document.createElement("div"); group.className = "settings-group";
-  const label = document.createElement("div"); label.className = "settings-label"; label.textContent = t(labelKey);
+  const section = document.createElement("details"); section.className = "settings-section"; section.open = true;
+  const label = document.createElement("summary"); label.className = "settings-label"; label.textContent = t(labelKey);
+  const wrap = document.createElement("div"); wrap.className = "settings-section-body";
   const body = document.createElement("div"); body.className = "chip-row"; body.setAttribute("role", "group"); body.setAttribute("aria-label", label.textContent);
-  group.append(label, body); host.append(group);
+  wrap.append(body); section.append(label, wrap); host.append(section);
   return body;
 }
 

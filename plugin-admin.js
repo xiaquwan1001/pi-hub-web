@@ -243,10 +243,9 @@ function renderSections(host, view, manageDisabled) {
 }
 
 function render() {
-  const host = $("settings-plugins");
+  const host = $("settings-plugins-body");
   if (!host) return;
   host.textContent = "";
-  host.append(el("div", "settings-label", t("settings.plugins")));
   const view = info ? pluginsView(info) : null;
   const manageDisabled = unsupported || view?.legacy === true;
   const notices = [];
@@ -261,7 +260,7 @@ function render() {
 
 /** B-16 插件总览 + 管理面入口：读主机已安装/已加载清单；新端点缺失时降级只读。 */
 export async function renderSettingsPlugins() {
-  const host = $("settings-plugins");
+  const host = $("settings-plugins-body");
   if (!host) return;
   if (!info) {
     host.textContent = t("settings.plugins.loading");

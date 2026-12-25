@@ -2,7 +2,7 @@
 // consumed by `i18n.en.js` side-effect import via `globalThis`; keys must exactly match `boot-gui.zh-CN.js`.
 globalThis.PIHUB_I18N_BOOT_GUI_EN = {
   "bootList.entryLabel": "Boot list",
-  "bootList.entryHint": "Edit the pi-taskboard boot list: check the projects to start at boot (pick a folder to add one; aliases are derived automatically); boot-list.txt / boot-aliases.tsv in the config dir; validation after saving calls plugin `taskboard boot --validate --json` only",
+  "bootList.entryHint": "Edit the pi-taskboard boot list: check the projects to start at boot (pick a folder to add one; aliases are derived automatically); boot-list.txt / boot-aliases.tsv in the config dir; validation after saving is parsed locally by hub (`PI_HUB_BOOT_VALIDATE_BIN` can override with an external validator)",
   "bootList.open": "Edit boot list",
   "bootList.title": "Boot list",
   "bootList.loading": "Loading…",
@@ -77,5 +77,5 @@ globalThis.PIHUB_I18N_BOOT_GUI_EN = {
   "error.workspace_not_found": "Workspace not found or not in the known workspaces",
   "error.boot_read_failed": "Failed to read boot list / boot inbox",
   "error.boot_write_failed": "Failed to write boot list / boot inbox",
-  "error.boot_validator_unavailable": "Boot list validator unavailable (plugin `taskboard boot --validate` missing or too old)"
+  "error.boot_validator_unavailable": "Boot list external validator unavailable (`PI_HUB_BOOT_VALIDATE_BIN` missing or output invalid)"
 };

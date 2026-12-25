@@ -3,14 +3,14 @@
 import { state, store, STORE_KEYS } from "./state.js";
 import { toast } from "./net.js";
 import { t } from "./i18n.js";
-import { NEW_BADGE_MS, newRowBadge, nextWorkspaceSortMode, workspaceSortLabel, workspaceSortModeOf } from "./model.js";
+import { NEW_BADGE_MS, newRowBadge, nextWorkspaceSortMode, parseCollapsedGroups, workspaceSortLabel, workspaceSortModeOf } from "./model.js";
 import { cleanupSessionsByPaths, cleanupWorkspaceIndex, commitRecentActivity, reconcileWorkspaceIndex, refreshWorkspaceSortState } from "./model-status.js";
 import { parsePinned, serializePinned } from "./pins.js";
 import {
   WORKSPACE_PAGE_SIZE, normalizeWorkspacePath, parsePathList, parseRecentWorkspaces, parseWorkspaceOrder,
   serializePathList, serializeWorkspaceOrder,
 } from "./workspaces.js";
-import { parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
+import { ALL_GROUP_TAB, parseWorkspaceGroups, resolveGroupTab, serializeWorkspaceGroups } from "./workspace-groups.js";
 import { SETTINGS_STORE_KEYS } from "./model-settings.js";
 import { applyWorkspaceSortButton, renderDrawer } from "./drawer.js";
 
@@ -57,6 +57,20 @@ export function loadWorkspaceGroupPrefs() {
   state.workspaceGroups = parseWorkspaceGroups(store(STORE_KEYS.workspaceGroups));
   state.activeWorkspaceGroupTab = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
   return state.workspaceGroups;
+}
+
+/**
+ * 显式刷新（⟳）的本地状态全量回放：按 F5 首屏同口径重读本地偏好/索引，并把页面级分组 tab 过滤
+ * 复位到默认（F5 会复位，但刷新按钮此前保留旧自定义 tab ⇒ 别的分组/未分组里 TUI 新开的会话看不见）。
+ * 只读 localStorage 与内存 state，不碰服务端；调用方随后用 loadSessions() 重拉会话/工作区/live。
+ */
+export function resyncDrawerLocalState() {
+  state.collapsedGroups = parseCollapsedGroups(store(STORE_KEYS.collapsedGroups));
+  loadWorkspaceSortMode();
+  loadWorkspaceInteractionPrefs();
+  loadPinnedPrefsImpl();
+  loadWorkspaceGroupPrefs();
+  state.activeWorkspaceGroupTab = resolveGroupTab(state.workspaceGroups, ALL_GROUP_TAB);
 }
 
 /** 写回工作区自定义分组（唯一写入口：归一化 → state → localStorage）。 */

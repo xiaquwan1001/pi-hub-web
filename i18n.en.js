@@ -635,7 +635,8 @@ export const EN = {
   // ---------- sessions ----------
   "sessions.missingWorkspace": "Missing workspace path",
   "sessions.missingSessionId": "Missing session id",
-  "sessions.refreshFailed": "Refresh failed: {message}",
+  "sessions.refreshFailed": "Sync failed: {message}",
+  "sessions.refreshed": "Sessions and workspaces synced",
   "sessions.historyFailed": "Loading history failed: {message}",
   "sessions.searchMoreFailed": "Loading more search results failed: {message}",
   "sessions.loadFailed": "Load failed: {message}",

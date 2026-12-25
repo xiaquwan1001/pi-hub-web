@@ -635,7 +635,8 @@ export const ZH_CN = {
   // ---------- sessions（会话生命周期与抽屉数据） ----------
   "sessions.missingWorkspace": "缺少工作区路径",
   "sessions.missingSessionId": "缺少会话 id",
-  "sessions.refreshFailed": "刷新失败：{message}",
+  "sessions.refreshFailed": "同步失败：{message}",
+  "sessions.refreshed": "已同步会话与工作区",
   "sessions.historyFailed": "历史加载失败：{message}",
   "sessions.searchMoreFailed": "搜索更多失败：{message}",
   "sessions.loadFailed": "加载失败：{message}",
