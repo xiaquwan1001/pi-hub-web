@@ -1,5 +1,13 @@
 # 变更记录（pi-hub-web）
 
+## v0.80.1 — 2026-12-25（subagent acceptance-report 元数据块隐藏 + 模块行数门收尾）
+
+> 契约锁不变（protocol 1.20.0，protocolVersion 仍 1）；`dist/` 已重建。
+
+- **隐藏 subagent acceptance-report 元数据块**：`markdown.js` 识别并整块隐藏给父会话流水线看的结构化报告块（正文前后原样保留、复制按钮/标题不出现）。兼容多种非规范形态：```acceptance-report 围栏（大小写/首尾空白/`~` 围栏）、无语言围栏（首行 `acceptance-report`）、```json 围栏里的整份报告、以及完全无围栏的 `{...}`/`{{...}}` 裸 JSON 与 `acceptanceReport` 包装键；判据只认整份报告（`criteriaSatisfied` + 至少一个报告字段），正文提及字段或普通 JSON 不误伤。
+- **模块行数门收尾（≤800）**：`state.js` 中与 `echo.js` 逐字重复的 `queuedEchoIndex` 改为 import 复用（806 → 794 行），`sessions.js` 压缩 `link()` 解构声明（801 → 790 行）；`WEB_MULTI_WHITELIST` 的 W9 待收口项随之移入唯一符号表。`test/web-modules.mjs` 接入 `pi-hub-server/scripts/gate.sh --fast`。
+- **测试/门**：`test/markdown.mjs` 新增 14 条 acceptance-report 正/阴控用例与 `--selftest` 7 组阴对；`web-modules`、`web-model`、`web-ui`、`build --check`、`gate.sh --fast`、cross-platform spec/parity 全绿。
+
 ## v0.80.0 — 2026-12-25（abort 清空暂存队列修复 + 受保护路径文案去误导；protocol 1.20.0）
 
 > 契约锁 protocol 1.20.0（additive，protocolVersion 仍 1）；`dist/` 已重建。
