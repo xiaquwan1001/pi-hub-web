@@ -8,7 +8,7 @@ pi-hub 的浏览器端 SPA 的 **npm 发布包**（独立仓：[xiaquwan1001/pi-
 
 ## 怎么用（服务端已带 / 显式挂载）
 
-`pi-hub-server` 把本包声明为**精确版本 pin 的依赖**，`npm i -g pi-hub-server` 会一并装上；
+**新用户不需要单独安装本包**：`pi-hub-server` 在 `package.json#dependencies` 声明本包依赖，`npm i -g pi-hub-server@latest` 会一并装上；
 服务端 `src/static.mjs` 按下列顺序解析 web root：
 
 ```
@@ -18,11 +18,11 @@ PI_HUB_WEB_ROOT（显式，最优先）
   > 旧单仓布局兜底（仅历史兼容，不是发布路径）
 ```
 
-**在 server 之外显式挂载**（容器 / 反代 / 多实例，指向 `dist/` 目录即可）：
+**在 server 之外显式挂载**（容器 / 反代 / 多实例，指向 `dist/` 目录即可；只有这种形态才需单独装 `pi-hub-web`）：
 
 ```bash
 PI_HUB_WEB_ROOT=/srv/pi-hub-web/node_modules/pi-hub-web/dist pi-hub start
-# 或：npm install pi-hub-web，再把 PI_HUB_WEB_ROOT 指到 node_modules/pi-hub-web/dist
+# 或：npm install pi-hub-web@latest，再把 PI_HUB_WEB_ROOT 指到 node_modules/pi-hub-web/dist
 ```
 
 - 无 web 形态也合法：服务端 `/v1/health` 照常 200，静态面明确 404（`pi-hub-server/scripts/check-pack-install.mjs` R2 实测）；

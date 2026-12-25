@@ -295,7 +295,7 @@ export const ZH_CN = {
   "attachment.download": "下载", "attachment.copyPath": "复制路径", "attachment.copyPathDone": "已复制路径", "attachment.copyPathFailed": "复制失败（浏览器不允许）", "attachment.copyContent": "复制内容", "attachment.copyContentDone": "已复制", "attachment.copyContentFailed": "复制失败（浏览器不允许）", "attachment.saveLocal": "保存到本地", "attachment.pathLabel": "磁盘路径",
   "attachment.noPath": "这条附件只有文件名，没有可预览或下载的路径。",
   "attachment.needToken": "这类路径需要运维授权（operator）：请在主机运行 `pi-hub web` 并重新打开浏览器完成一次授权（本机回环默认已授权）。",
-  "attachment.protectedPath": "该路径受保护（配置/凭据目录），网页端无法预览或下载；如需查看其它附件，请在主机运行 `pi-hub web` 并重新打开浏览器完成一次授权（本机回环默认已授权）。",
+  "attachment.protectedPath": "该路径受保护（配置/凭据目录），网页端无法预览或下载。",
   "attachment.networkError": "网络错误",
   "attachment.readFailedHttp": "无法读取这个文件（HTTP {status}）。",
   "attachment.binary": "无法预览（二进制文件）。",

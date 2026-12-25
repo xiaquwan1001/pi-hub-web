@@ -540,8 +540,10 @@ export async function openAttachmentPreview(att) {
   body.textContent = "";
   if (status === 401 || status === 403) {
     // 服务端边界：operator（含本机回环默认）可读受控普通文件；非 operator cookie 只可用 `UPLOAD_DIR`
-    // 与 handoff briefs 窄口；CONFIG_DIR/AGENT 凭据文件恒受保护（src/files.mjs）。下载走同一条路由、
-    // 同一道身份边界 ⇒ 401/403 不仅不能预览，**也下载不了**（按 error.code 给准确原因与授权指引）。
+    // 与 handoff briefs 窄口；CONFIG_DIR 整棵 / AGENT_DIR 除 `state/**` 与根 `AGENTS.md` 外整棵恒受保护（src/files.mjs）。
+    // 下载走同一条路由、同一道身份边界 ⇒ 401/403 不仅不能预览，**也下载不了**。
+    // 文案按 error.code 分：`path_not_allowed` = 服务端敏感清单（重跑 `pi-hub web` 也没用，不给授权指引）；
+    // 其余（`session_files_require_token` 等）才是「需要运维授权」并给 `pi-hub web` 指引。
     syncPreviewActions(previewPath, pathName, { canDownload: false });
     const code = status === 403 ? await forbiddenErrorCode(url) : "";
     if (stale()) return;

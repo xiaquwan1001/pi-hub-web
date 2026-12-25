@@ -194,7 +194,7 @@
 
 ## v0.64.0 — 2026-12-18（模型层抽离：附件点击/快捷键/组头指示/排队取回；A14 存量清零）
 
-> 计划：`.pi/plans/platform-intent-r1/`（IMPL2/IMPL4）。契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
+> 计划：`plans/platform-intent-r1/`（IMPL2/IMPL4）。契约零变更，`protocol.lock.json` 仍 `pi-hub-protocol@1.11.0`。
 
 - **附件点击分派与快捷键匹配抽到模型层**：新增 `model-attachments.js`（`attachmentTapAction` 四态真值表，与安卓 `AttachmentIntent.kt` 同口径）与 `model-hotkeys.js`（`hotkeyAction`），`attachments.js`/`dialogs.js` 改为调用纯函数、无行为变化。
 - **组头指示与排队取回抽到模型层**：新增 `model-indicator.js`（`groupIndicator` 等，调用点显式传 ctx）与 `model-queue.js`（`dequeuePlan`/`stripQueuedAttachments` 等），`drawer.js`/`state.js` 保留兼容 re-export；模型层 DOM-free 清单 15→19 文件。
@@ -213,7 +213,7 @@
 
 ## v0.62.0 — 2026-12-18（i18n 全量清零 + locale 格式化 + 交互 X18 同步；解耦兼容门/包身份校订）
 
-> 计划：套件根 `.pi/plans/suite-decouple-ui-i18n-r1/`。消费协议包 `pi-hub-protocol@1.11.0`
+> 计划：套件根 `plans/suite-decouple-ui-i18n-r1/`。消费协议包 `pi-hub-protocol@1.11.0`
 > （`protocol.lock.json` `packageVersion` 1.10.1 → 1.11.0；契约零变更，`protocolVersion` 仍 1）。
 
 - **i18n 全量清零（硬编码 CJK 778 → 0）**：`index.html`、`tutorial.html`、`tutorial.js`、`manifest*.webmanifest` 与全部 web 模块（`*.js`）改走 `t()`；
@@ -253,8 +253,8 @@
 
 ## v0.60.1 — 2026-12-18（dispatch-r17：交接 toast 按当前观察工作区收口 + 协议摘要同步）
 
-> 计划与复核：套件根 `.pi/plans/dispatch-r17/`（w-bug/s-cont 实现，独立复核 REVIEW-server-web）；
-> 本仓 lane 报告 `.pi/plans/dispatch-r17/LANE-release.md`。本仓消费的协议包 `pi-hub-protocol@1.9.1`
+> 计划与复核：套件根 `plans/dispatch-r17/`（w-bug/s-cont 实现，独立复核 REVIEW-server-web）；
+> 本仓 lane 报告 `plans/dispatch-r17/LANE-release.md`。本仓消费的协议包 `pi-hub-protocol@1.9.1`
 > （`protocol.lock.json` 的 `packageVersion` 1.9.0 → 1.9.1，`contractSha256` 随 r17 摘要同步）。
 
 - **交接 toast 按当前观察工作区收口（w-bug，用户 2026-12-18 口径 B）**：`model.js` 新增纯函数
@@ -268,8 +268,8 @@
 
 ## v0.60.0 — 2026-12-18（dispatch-r15 + dispatch-r16：i18n 首期 + 子代理只读视图对齐 + 上限口径不限）
 
-> 计划与复核：套件根 `.pi/plans/dispatch-r15/`（四子仓总门 50 PASS / 0 FAIL / rc=0；独立复核 PASS-WITH-NOTES）与
-> `.pi/plans/dispatch-r16/`（admin-stuck lane）；本仓消费的协议包 `pi-hub-protocol@1.9.0`。
+> 计划与复核：套件根 `plans/dispatch-r15/`（四子仓总门 50 PASS / 0 FAIL / rc=0；独立复核 PASS-WITH-NOTES）与
+> `plans/dispatch-r16/`（admin-stuck lane）；本仓消费的协议包 `pi-hub-protocol@1.9.0`。
 
 - **i18n 首期（X15）**：新增无依赖 ESM 键表层 `i18n.js`（`t`/`tOr`/`resolveLocale`/`normalizeLocaleMode`/`setLocale`/`applyI18nDom`，
   回退链「当前 locale 表 → zh-CN 基准表 → key 本身 + missing」，占位符 `{name}`）+ `i18n.zh-CN.js` / `i18n.en.js` 手写 zh/en 键表；

@@ -546,12 +546,12 @@ async function refreshAfterNativeStateChange(command, result) {
 }
 
 /**
- * 停止发送（B-35/R2-28，修 X8 假绿）：**先** `POST /queue/clear` 退队列 → `abortPlan`（复用 B-4
- * `dequeuePlan`）把队列文本排在草稿前回填输入区 → **再** `POST /session-abort`。
- * clear 失败降级（`degraded`）仍继续 abort，不把停止搭进去。
+ * 停止发送（B-35/R2-28，修 X8 假绿）：**先** `POST /queue/clear` 退队列 → `abortPlan`（复用 B-4 `dequeuePlan`）把队列文本排在草稿前回填输入区 → **再** `POST /session-abort`；clear 失败降级（`degraded`）仍继续 abort，不把停止搭进去。
+ * 排队快照必须在 await 之前拍：clear 的权威空队列帧（SSE）先于 HTTP 响应到达时 `state.queue` 已被 `applyQueueFrame` 清空，await 后再读会让 `abortPlan` 看到空队列（count=0）⇒ 暂存排队文本不回填、直接丢失。
  */
 export async function stop() {
   const input = $("prompt");
+  const queued = { steering: [...(state.queue?.steering ?? [])], followUp: [...(state.queue?.followUp ?? [])] };
   const records = queuedAttachmentSnapshot(state.sessionId);
   let clearOk = true;
   try {
@@ -559,7 +559,7 @@ export async function stop() {
   } catch {
     clearOk = false;
   }
-  const plan = abortPlan(state.queue, { currentText: input?.value ?? "", clearOk, records });
+  const plan = abortPlan(queued, { currentText: input?.value ?? "", clearOk, records });
   if (clearOk) {
     clearQueue();
     dropQueuedAttachments(state.sessionId, records.map((record) => record.text));
