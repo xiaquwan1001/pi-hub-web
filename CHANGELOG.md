@@ -1,5 +1,15 @@
 # 变更记录（pi-hub-web）
 
+## v0.80.0 — 2026-12-25（abort 清空暂存队列修复 + 受保护路径文案去误导；protocol 1.20.0）
+
+> 契约锁 protocol 1.20.0（additive，protocolVersion 仍 1）；`dist/` 已重建。
+
+- **abort 清空暂存队列修复（用户报障 B-35 回归）**：`stop()` 在 await `POST /queue/clear` 之前先拍排队快照（`steering`/`followUp` 浅拷贝）——clear 的权威空队列帧（SSE，先于 HTTP 响应到达）会先把 `state.queue` 清空，旧写法在 await 后读 `state.queue` 让 `abortPlan` 看到空队列（count=0），暂存排队文本不回填而丢失。两种先后时序均验证。
+- **`attachment.protectedPath` 文案去误导**：`path_not_allowed`（服务端敏感清单：`CONFIG_DIR`/`AGENT_DIR` 非 `state` 等）只说明「网页端无法预览或下载」，不再附带「运行 `pi-hub web` 重新授权」的误导指引（该指引仅对 `attachment.needToken` 有效）；中英文键表同步。
+- **文档/路径迁移**：内部计划路径 `.pi/plans/` → `plans/`；README 安装口径改为 `@latest`（默认随 `pi-hub-server` 安装，仅外部反代/容器挂载时才单独装）。
+- **协议同步**：`protocol.lock.json` 同步 `packageVersion` 1.20.0（契约 sha 与生成物不变）。
+- **测试/门**：`test/web-model.mjs`（B-35 stop 时序回归 + `--selftest` 阴控）、`test/web-ui.mjs`（R2 403 文案分口径门 + 阴控）、`test/web-render.mjs`、`build --check`、`plans/cross-platform/gate.sh --lane spec/parity` 全绿。
+
 ## v0.79.0 — 2026-12-24（审计批次 + 多端适配 + 回退保真；protocol 1.19.0）
 
 > 契约锁 protocol 1.19.0（additive，protocolVersion 仍 1）；`dist/` 已重建。
