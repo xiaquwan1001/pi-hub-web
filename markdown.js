@@ -132,6 +132,109 @@ function fileChipsHtml(source) {
   return `<div class="file-chips">${chips}</div>`;
 }
 
+// ---- 子代理 acceptance-report 报告块的识别（纯函数；test/markdown.mjs 直接单测） ----
+// 元数据来路：pi-subagents 的 Acceptance Contract 让子代理在汇报末尾附一份结构化报告；
+// 真实会话里模型并不总按模板加 ```acceptance-report 围栏——观测到三种形态：
+//   ① 规范围栏（```acceptance-report）  ② 无语言围栏（``` 后首行 `acceptance-report`，或 ```json）
+//   ③ 完全没围栏的 `{{ ... }}` / `{ ... }` 裸 JSON（2026-12-25 用户截图）。
+// 报告是给父会话流水线看的，不是给用户读的正文：渲染层一律整块隐藏，正文前后原样保留。
+// 判据只认**整份报告**（`criteriaSatisfied` + 至少一个报告字段/包装键），单个字段命中不算，
+// 以免误伤普通 JSON 正文与提到了 `criteriaSatisfied` 的说明文字。
+const ACCEPTANCE_REPORT_FIELDS = new Set([
+  "changedFiles",
+  "changed_files",
+  "testsAddedOrUpdated",
+  "tests_added_or_updated",
+  "commandsRun",
+  "commands_run",
+  "validationOutput",
+  "validation_output",
+  "residualRisks",
+  "residual_risks",
+  "noStagedFiles",
+  "no_staged_files",
+  "diffSummary",
+  "diff_summary",
+  "reviewFindings",
+  "review_findings",
+  "manualNotes",
+  "manual_notes",
+]);
+const ACCEPTANCE_REPORT_WRAPPERS = new Set(["acceptance", "acceptance-report", "acceptance_report", "acceptanceReport"]);
+/** 未加围栏的裸报告块最多扫这么多行（防超长正文里从早段 `{` 一路 O(n²) 扫到尾）。 */
+const UNFENCED_REPORT_MAX_LINES = 2000;
+
+/** 报告字段判据（纯函数）：对象有 `criteriaSatisfied`（或 snake 写法）且至少一个报告字段，
+ *  或只有单个包装键（`acceptanceReport` 等）且内层也是报告 ⇒ 是整份报告。坏入参一律 false。
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isAcceptanceReport(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && ACCEPTANCE_REPORT_WRAPPERS.has(keys[0])) return isAcceptanceReport(value[keys[0]]);
+  const hasCriteria = "criteriaSatisfied" in value || "criteria_satisfied" in value;
+  if (!hasCriteria) return false;
+  return keys.some((key) => ACCEPTANCE_REPORT_FIELDS.has(key));
+}
+
+/** 把一段文本解析成报告对象（纯函数）：只认完整 JSON 对象；`{{ ... }}` 的双大括号写法先剥一层
+ *  （观测到的真实误写法，JSON.parse 不接受）；解析失败/不是报告形状 ⇒ null，绝不抛。
+ * @param {unknown} text
+ * @returns {object|null}
+ */
+export function parseAcceptanceReport(text) {
+  const trimmed = String(text ?? "").trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+  const candidates = [];
+  if (trimmed.startsWith("{{") && trimmed.endsWith("}}")) candidates.push(trimmed.slice(1, -1));
+  candidates.push(trimmed);
+  for (const candidate of candidates) {
+    try {
+      const value = JSON.parse(candidate);
+      if (isAcceptanceReport(value)) return value;
+    } catch {
+      // 不是合法 JSON：按普通正文渲染，不猜
+    }
+  }
+  return null;
+}
+
+/** 闭合围栏的块体是不是整块 acceptance-report：首行标记词 `acceptance-report` 且后随报告，或块体本身就是报告。*/
+function isAcceptanceReportBody(body) {
+  const lines = String(body ?? "").split("\n");
+  const firstIndex = lines.findIndex((line) => line.trim() !== "");
+  if (firstIndex < 0) return false;
+  const first = lines[firstIndex].trim().toLowerCase();
+  if (first === "acceptance-report" || first === "acceptance_report") {
+    return parseAcceptanceReport(lines.slice(firstIndex + 1).join("\n")) !== null;
+  }
+  return parseAcceptanceReport(lines.join("\n")) !== null;
+}
+
+/**
+ * 探测未加围栏的裸报告块（`{` / `{{` 开头、`}` / `}}`（可带尾逗号）收尾）：返回块结束下标（不含），
+ * 不是报告 ⇒ -1（调用方按普通正文渲染）。按行累积、只在闭括号行尝试解析，嵌套 `}` 不会提前截断。
+ * @param {string[]} lines
+ * @param {number} start 起始行下标
+ */
+function unfencedAcceptanceReportEnd(lines, start) {
+  const first = String(lines?.[start] ?? "").trim();
+  if (!first.startsWith("{")) return -1;
+  // 单行写法（`{...}` / `{{...}}` 全在一行）
+  if (first.endsWith("}") && parseAcceptanceReport(first) !== null) return start + 1;
+  if (first !== "{" && first !== "{{") return -1;
+  const body = [first];
+  const limit = Math.min(lines.length, start + UNFENCED_REPORT_MAX_LINES);
+  for (let i = start + 1; i < limit; i += 1) {
+    const line = String(lines[i] ?? "");
+    body.push(line);
+    const trimmed = line.trim();
+    if (/^\}\}?,?$/.test(trimmed) && parseAcceptanceReport(body.join("\n")) !== null) return i + 1;
+  }
+  return -1;
+}
+
 /**
  * 渲染 markdown 为 HTML 字符串。
  * @param {string} source
@@ -173,12 +276,21 @@ export function renderMarkdown(source) {
       }
       // 子代理 acceptance 模式的报告块是给流水线看的元数据，不是给用户的正文：整块隐藏。
       // 只隐藏**闭合**的围栏：未闭合的按普通代码块渲染到文末，避免把后文误吞掉。
-      if (closed && lang.toLowerCase() === "acceptance-report") continue;
+      // 除规范语言标记外，块体本身是整份报告（无语言围栏里的 `acceptance-report` 首行 / ```json）同样隐藏。
+      if (closed && (lang.toLowerCase() === "acceptance-report" || isAcceptanceReportBody(body.join("\n")))) continue;
       out.push(
         `<div class="code-card"><div class="code-head"><span>${escapeHtml(lang || "code")}</span>` +
           `<button type="button" class="copy" data-copy>${t("markdown.copy")}</button></div>` +
           `<pre><code>${escapeHtml(body.join("\n"))}</code></pre></div>`,
       );
+      continue;
+    }
+
+    // 没加围栏的裸报告块（`{{ ... }}` / `{ ... }`）：整份报告才隐藏，解析不出或未闭合就当普通正文。
+    const reportEnd = unfencedAcceptanceReportEnd(lines, i);
+    if (reportEnd > i) {
+      flush();
+      i = reportEnd;
       continue;
     }
 

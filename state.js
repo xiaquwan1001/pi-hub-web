@@ -1,12 +1,13 @@
 // pi hub 网页端的底座：跨模块共享的常量 / 可变状态 / localStorage 封装。
 // 这一层不 import 兄弟业务模块（其余模块都 import 它，反过来会成环）；
-// 例外叶子：只读生成物常量 `protocol.generated.js`/`protocol-path.js`、只依赖两张纯数据键表的 `i18n.js`
-// 与 L3 视口适配 `platform-viewport.js`（断点/形态判断的唯一出口）。
+// 例外叶子：只读生成物常量 `protocol.generated.js`/`protocol-path.js`、只依赖两张纯数据键表的 `i18n.js`、
+// 纯函数叶子 `echo.js` 与 L3 视口适配 `platform-viewport.js`（断点/形态判断的唯一出口）。
 
 import { endpointPath } from "./protocol-path.js";
 import { SHARED } from "./protocol.generated.js";
 import { t } from "./i18n.js";
 import { AUTO_LOAD_TOP_PX } from "./model-view.js";
+import { queuedEchoIndex } from "./echo.js";
 // B-4（platform-intent-r1）：队列帧/行/附件尾注/取回计划是纯函数，已抽到模型层叶子 model-queue.js；
 // 这里 import 供本模块调用，并 re-export 兼容既有调用方与单测。queue-reorder-r1 Stage 2 的改序/切 kind/
 // 来源徽标/快照合并同样落在 model-queue.js（纯函数），本层只做 DOM 接线与乐观/回滚。
@@ -422,19 +423,6 @@ export function restoreRestoredAttachments(plan) {
 function syncQueueSubText() {
   const n = queueCount(state.queue);
   queueDeps.setSubText?.(n ? t("state.queueSubText", { n }) : "");
-}
-
-/** SSE `queue` 帧落地：更新 state.queue、重画排队条与会话副标题；返回排队条数（测试夹具也走这里）。 */
-/** 同文本、本机且 queued 的乐观气泡下标（从后往前；非 queued/已确认不动）。 */
-function queuedEchoIndex(items, text) {
-  const list = Array.isArray(items) ? items : [];
-  const target = String(text ?? "").trim();
-  for (let index = list.length - 1; index >= 0; index -= 1) {
-    const item = list[index];
-    if (item?.role !== "user" || item.pending !== true || item.queued !== true) continue;
-    if (String(item.text ?? "").trim() === target) return index;
-  }
-  return -1;
 }
 
 /** 从 items 里摘掉一条 queued 乐观气泡（DOM 同帧删；注入 removeItem 时走它，否则就地清理）。 */

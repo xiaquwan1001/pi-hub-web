@@ -171,20 +171,9 @@ let hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDr
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
   ({
-  hideSlash,
-  selectSessionModel,
-  setModelPlaceholder,
-  setStreamingUi,
-  switchDraft,
-  clearAgentBadge,
-  loadThinking,
-  refreshLiveSettings,
-  refreshSubagents,
-  newSessionIn,
-  setNewSessionOpen,
-  closeDrawer,
-  openGroupManageDialog,
-} = deps);
+    hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge,
+    loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer, openGroupManageDialog,
+  } = deps);
 }
 
 // ---------- markdown（渲染器在 web/markdown.js，node 可直接单测） ----------
