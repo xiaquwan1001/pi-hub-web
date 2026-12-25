@@ -188,6 +188,8 @@ export const state = {
   usage: null,
   /** `/v1/workspaces` 的服务端汇总（组头数字与组序的单一来源；拉不到时为空数组）。 */
   workspaces: [],
+  /** 已迁移 / 占位工作区（refresh-migrated-placeholders-r1）：由 `collectMigratedWorkspaces` 收口，抽屉折叠段展示。 */
+  migratedWorkspaces: [],
   /** `/v1/workspaces` 的 total/truncated（dispatch-r11 W2 一级「加载更早工作区」分页判据）。 */
   workspaceTotal: 0,
   workspaceTruncated: false,

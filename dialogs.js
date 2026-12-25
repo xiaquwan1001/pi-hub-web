@@ -10,6 +10,7 @@ import {
   postWorkspaceInactive,
   processFoldedNow,
   renderDrawer,
+  saveWorkspaceGroups,
   syncProcessFoldLabel,
 } from "./sessions.js";
 import { resetToEmptyView } from "./session-delete.js";
@@ -44,14 +45,18 @@ import {
   closeGroupModals,
   groupDialogHandlers,
   openGroupManageDialog,
+  openGroupTabMenu,
   openMoveGroupDialog,
 } from "./group-dialog.js";
 import { bindGroupDirPicker } from "./group-dir-picker.js";
+import { bindGroupAddDialog, openAddWorkspacesDialog } from "./group-add-dialog.js";
+import { groupOfWorkspace, moveWorkspaceToGroup } from "./workspace-groups.js";
 import { closeTopModal } from "./modal-focus.js";
 import { openAnchoredPopup, closeAnchoredPopup } from "./anchored-popup.js";
 import { confirmDialog } from "./confirm-dialog.js";
 
 export { openGroupManageDialog, openMoveGroupDialog };
+export { openAddWorkspacesDialog, openGroupTabMenu };
 import {
   inactiveMenuLabel,
   mergeSessionPages,
@@ -335,6 +340,12 @@ function syncGroupMenuPin() {
     moveBtn.hidden = !path;
     moveBtn.disabled = !path;
   }
+  // web-group-ux-r2 D5：仅当该工作区已属于某个自定义分组时显示「移出分组」直达项。
+  const removeBtn = $("btn-group-remove");
+  if (removeBtn) {
+    removeBtn.hidden = !path || !groupOfWorkspace(state.workspaceGroups, path);
+    removeBtn.disabled = removeBtn.hidden;
+  }
 }
 
 /** 会话行 ⋮ 当前指向的会话 id（抽屉重画后锚点会换新，选择存这里不掉）。 */
@@ -404,7 +415,8 @@ async function fetchAllSessions() {
   return mergeSessionPages(rows, []);
 }
 
-/** 删除工作区（对齐安卓 mobile-r14 #4）：把该 cwd 下的会话逐个删掉（`?delete=1` 连会话文件）， */
+/** 删除工作区（对齐安卓 mobile-r14 #4）：删该 cwd 下全部会话的记录文件（`?delete=1` 连会话文件），
+ *  并移出工作区入口；工作区目录及其中其它文件保留不动。 */
 export async function deleteWorkspace() {
   const cwd = groupMenuCwd;
   closeAnchoredMenu();
@@ -589,6 +601,14 @@ export function bindDialogs() {
     closeAnchoredMenu();
     openMoveGroupDialog(groupMenuCwd ?? "");
   });
+  $("btn-group-remove").addEventListener("click", () => {
+    closeAnchoredMenu();
+    const cwd = groupMenuCwd;
+    if (!cwd) return;
+    saveWorkspaceGroups(moveWorkspaceToGroup(state.workspaceGroups, cwd, ""));
+    renderDrawer();
+    toast(t("drawer.groupRemoveDone"));
+  });
   $("btn-group-delete").addEventListener("click", () => deleteWorkspace());
   // B-19：组头菜单新增项（w1 index.html 的 [data-group-act] 按钮）走同一委托入口
   $("group-menu").addEventListener("click", (event) => {
@@ -597,12 +617,20 @@ export function bindDialogs() {
   });
   // workspace-groups-r1：移动弹层（点项即选）+ 分组管理弹层（事件委托容器）
   $("move-group-list").addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target.closest("[data-target-group]") : null;
+    const raw = event.target instanceof Element ? event.target : null;
+    if (!raw) return;
+    const createNew = raw.closest("[data-move-group-new]");
+    if (createNew) {
+      groupDialogHandlers.startMoveToNewGroup();
+      return;
+    }
+    const target = raw.closest("[data-target-group]");
     if (!target) return;
     groupDialogHandlers.chooseMoveGroup(target.dataset.targetGroup ?? "");
   });
   $("move-group-cancel").addEventListener("click", closeGroupModals);
   bindGroupTabMenu();
+  bindGroupAddDialog();
   $("group-manage-new").addEventListener("submit", groupDialogHandlers.submitNewGroup);
   $("group-manage-close").addEventListener("click", closeGroupModals);
   // N4（user-todo-20261220-r2）：新建分组弹层的目录多选区（动态骨架 + 单一委托 click 监听）。

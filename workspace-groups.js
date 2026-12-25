@@ -6,9 +6,9 @@
 
 import { normalizeWorkspacePath } from "./workspaces.js";
 
-/** 「全部」虚拟 tab id（避免与真实分组 id 相撞）。 */
+/** 「未分组」虚拟 tab id（内部值保持 __all__ 兼容旧状态；避免与真实分组 id 相撞）。 */
 export const ALL_GROUP_TAB = "__all__";
-/** 「未分组」虚拟 tab id（兼容旧值；不再显示为 tab，未归属工作区归「全部」）。 */
+/** 旧「未分组」虚拟 tab id 别名（兼容旧值；等价于 ALL_GROUP_TAB）。 */
 export const UNGROUPED_GROUP_TAB = "__ungrouped__";
 
 function cleanName(raw) {
@@ -75,11 +75,13 @@ export function groupOfWorkspace(groups, rawPath) {
   return "";
 }
 
-/** 工作区是否属于某 tab 的可见集合（ALL / UNGROUPED / 自定义组 id）。 */
+/**
+ * 工作区是否属于某 tab 的可见集合（未分组 / UNGROUPED / 自定义组 id）。
+ * 「未分组」tab 只收未归属任何自定义分组的工作区：已归属分组的工作区从它摘掉。
+ */
 export function workspaceInGroupTab(groups, tabId, rawPath) {
-  if (tabId === ALL_GROUP_TAB) return true;
   const id = groupOfWorkspace(groups, rawPath);
-  if (tabId === UNGROUPED_GROUP_TAB) return id === "";
+  if (tabId === ALL_GROUP_TAB || tabId === UNGROUPED_GROUP_TAB) return id === "";
   return id === tabId;
 }
 
@@ -96,6 +98,27 @@ export function moveWorkspaceToGroup(groups, rawPath, targetGroupId) {
   const stripped = base.map((g) => ({ id: g.id, name: g.name, paths: g.paths.filter((p) => p !== path) }));
   if (!exists) return stripped;
   return stripped.map((g) => (g.id === target ? { ...g, paths: [...g.paths, path] } : g));
+}
+
+/**
+ * 批量把工作区移到指定分组（D9，幂等；`targetGroupId === ""` = 全部移出到未分组）。
+ * 先批量剥旧组，再按 `rawPaths` 顺序加入目标组；重复/空路径丢弃；目标组不存在时等同全部移出。
+ * 与单条 [moveWorkspaceToGroup] 同口径（一个工作区至多属一组）。
+ * @param {any} groups
+ * @param {string[]|any} rawPaths
+ * @param {string} targetGroupId
+ * @returns {Array<{id:string,name:string,paths:string[]}>}
+ */
+export function moveWorkspacesToGroup(groups, rawPaths, targetGroupId) {
+  const base = normalizeWorkspaceGroups(groups);
+  const paths = normalizeSelectedPaths(rawPaths);
+  if (!paths.length) return base;
+  const target = cleanId(targetGroupId);
+  const exists = target !== "" && base.some((g) => g.id === target);
+  const moved = new Set(paths);
+  const stripped = base.map((g) => ({ id: g.id, name: g.name, paths: g.paths.filter((p) => !moved.has(p)) }));
+  if (!exists) return stripped;
+  return stripped.map((g) => (g.id === target ? { ...g, paths: [...g.paths, ...paths] } : g));
 }
 
 /** 生成不与现有 id 冲突的新分组 id（`g1`、`g2`…）。 */
@@ -188,8 +211,8 @@ export function moveWorkspaceGroup(groups, id, delta) {
 }
 
 /**
- * 分组切换条的 tab 列表（有序）：全部 → 自定义组（按序）。
- * 不显示「未分组」：未归属任何自定义分组的工作区只出现在「全部」里（web-group-ux-r1）。
+ * 分组切换条的 tab 列表（有序）：「未分组」→ 自定义组（按序）。
+ * 未归属任何自定义分组的工作区只出现在「未分组」tab 里（web-group-ux-r1 + web-group-ux-r2 D6）。
  * `workspaces` 参数保留兼容（不再参与 tab 生成）。
  * @returns {Array<{id:string, kind:"all"|"group"}>}
  */
@@ -207,7 +230,7 @@ export function activeWorkspaceGroupTab(groups, rawPath) {
   return groupOfWorkspace(groups, path);
 }
 
-/** 当前选中的 tab 是否仍有效（组被删 / 旧「未分组」值 / 坏值 ⇒ 回落 ALL）。 */
+/** 当前选中的 tab 是否仍有效（组被删 / 旧未分组值 / 坏值 ⇒ 回落 ALL）。 */
 export function resolveGroupTab(groups, tabId) {
   if (tabId === ALL_GROUP_TAB) return tabId;
   if (tabId === UNGROUPED_GROUP_TAB) return ALL_GROUP_TAB;

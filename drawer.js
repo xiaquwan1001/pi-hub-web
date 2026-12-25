@@ -1,7 +1,6 @@
 // 抽屉渲染：工作区分组 / 会话行 + 血缘徽标 / 顶栏状态文字与面包屑（只造 DOM，不碰会话生命周期）。
 // 为什么单独一个文件：拆前 sessions.js 829 行已顶到 800 行模块门（decouple-r4）——「怎么把抽屉画出来」
 // 与「会话怎么加载/切换/已读」是两件事，渲染搬出来，sessions.js 只剩会话生命周期。
-
 import { $, STORE_KEYS, state, store } from "./state.js";
 import {
   DEFAULT_WORKSPACE_SORT, groupCollapsedText, guessHome, hasOlderSessions, LINEAGE_CHILD_SHOW_MAX, lineageBadge,
@@ -30,26 +29,26 @@ import { pinnedFirst } from "./pins.js";
 // workspace-groups-r1：工作区自定义分组（本地偏好，纯逻辑在 workspace-groups.js，对齐安卓 WorkspaceGroups.kt）。
 import {
   ALL_GROUP_TAB,
-  activeWorkspaceGroupTab,
   resolveGroupTab,
   workspaceGroupTabs,
   workspaceInGroupTab,
 } from "./workspace-groups.js";
 import { getLocale, t } from "./i18n.js";
+import { renderMigratedSection } from "./migrated-view.js";
+import { buildEmptyGroupCard } from "./group-empty-card.js";
 import { bindLongPress } from "./anchored-popup.js";
 import { formatDateParts, relativeTimeSlot } from "./locale-format.js";
 // B-3（platform-intent-r1）：组头指示器判据在模型层叶子 model-indicator.js（A6 DOM-free）；
 // 这里只调用，并 re-export 保留既有导入方（live-status.js / 单测）兼容。
-import { groupIndicator } from "./model-indicator.js";
-export { groupHasActive, groupHasUnread, groupIndicator } from "./model-indicator.js";
+import { groupIndicator, workspaceGroupTabIndicator } from "./model-indicator.js";
+export { groupHasActive, groupHasUnread, groupIndicator, workspaceGroupTabIndicator } from "./model-indicator.js";
 // 上行回调（打破 import 环）：这些函数住在更上层（会话生命周期 / 动作 / 弹层）的模块里，
 // 静态 import 会成环，改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
-let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection;
+let openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection, cleanPlaceholders;
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
-  ({ openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection } = deps);
+  ({ openSession, newSessionIn, toggleGroupMenu, toggleSessionMenu, toggleSessionSelection, cleanPlaceholders } = deps);
 }
-
 // ---------- 抽屉搜索 ----------
 // 搜索命中判据与有界补拉纯函数在 drawer-search.js（叶子模块，node 可单测）；
 // 这里只调用并转出（sessions.js 与测试仍从 drawer.js 取同一批导出）。
@@ -77,7 +76,6 @@ export {
   SEARCH_BACKFILL_PAGE_SIZE,
   SEARCH_BACKFILL_ZERO_STREAK_STOP,
 } from "./drawer-search.js";
-
 /** 会话行的更新时间：24h 内走相对时间分档（`locale-format.js#relativeTimeSlot`），更早走日期时刻模板。 */
 export function formatTime(iso) {
   const ts = Date.parse(iso);
@@ -105,7 +103,6 @@ export function rowLabel(id, row = null) {
   const found = row ?? state.sessions.find((r) => r.id === id) ?? null;
   return rowTitle(found ?? { id }).slice(0, 20);
 }
-
 /**
  * 会话 → 工作区分组（W2）：分组键是**归一化 cwd**（与服务端 `normalizeWorkspacePath` 同一套 POSIX 折叠），
  * 组序交给 model.js 的 `sortWorkspaceGroups(groups, mode, ctx)`（ui-r18 T3 / 跨端 X7）：
@@ -142,7 +139,6 @@ function groupSessions(sessions, workspaces = [], ctx = {}) {
   });
   return sortWorkspaceGroups(groups, ctx.mode ?? DEFAULT_WORKSPACE_SORT, ctx);
 }
-
 /** 排序键文案：无障碍名 = `排序：<label>`，tooltip 写清三档与当前档。
  * dispatch-r12 §1.2d：按钮本身只留图标（去掉常驻长文案），文案单一真源仍是 `workspaceSortLabel(mode)`；
  * 切换时由 `sessions.js#cycleWorkspaceSortMode` 弹短暂气泡提示当前档位（约 1.5s）。 */
@@ -155,13 +151,11 @@ export function applyWorkspaceSortButton() {
   btn.title = t("drawer.sortTitle", { label });
   btn.dataset.mode = mode;
 }
-
 /** 当前会话所在工作区（归一化后）；没有会话/没有 cwd 返回 ""（「未分类」组永远不是 active）。 */
 function activeWorkspacePath() {
   const row = state.sessions.find((s) => s.id === state.sessionId);
   return normalizeWorkspacePath(row?.cwd ?? state.session?.cwd ?? "");
 }
-
 /**
  * 抽屉行的血缘徽标（r6-compat lane C-W；契约 `plans/r6-compat/PLAN.md` §3.1）。
  * 文案一律由 `model.js#lineageBadge` 定（单测在 test/web-model.mjs），这里只造 DOM + 点击：
@@ -238,7 +232,6 @@ function buildLineageLine(row) {
   }
   return wrap;
 }
-
 /**
  * 抽屉列表的事件委托 + 「按住」跟踪：由 sessions.js#bindSessions 调一次（只绑一次，wire 层装配）。
  *
@@ -248,7 +241,6 @@ function buildLineageLine(row) {
  * 不是 `document`。
  */
 let rowPressFired = false;
-
 /** B-20（R-6）：行长按 / 组头长按（计时候选在 anchored-popup.js#bindLongPress，>= 400ms 与点 ⋮ 同目标）。 */
 function onListLongPress(info) {
   const target = info.target;
@@ -259,7 +251,6 @@ function onListLongPress(info) {
   if (row) toggleSessionMenu(anchor, row.dataset.id ?? null);
   else toggleGroupMenu(anchor);
 }
-
 export function bindDrawerList() {
   // 按住期间的重建顺延（见 renderDrawer 首段）：捕获阶段记「有指针按着」。
   addEventListener("pointerdown", () => {
@@ -272,7 +263,6 @@ export function bindDrawerList() {
     enabled: (target) => !(target?.closest?.(".session-item") && state.sessionSelection),
   });
 }
-
 /** 抽屉列表里的点击：从 `event.target` 往上找最近的那一种行元素（行内 ⋮ 优先于整行）。 */
 function onSessionListClick(event) {
   if (rowPressFired) { rowPressFired = false; return; }
@@ -310,7 +300,6 @@ function onSessionListClick(event) {
   if (state.sessionSelection) toggleSessionSelection(item.dataset.id);
   else openSession(item.dataset.id);
 }
-
 /**
  * 按住跟踪的真因：一次点击的 pointerdown→pointerup 之间把按下目标从文档里摘掉，浏览器就**根本不派发**
  * click（Firefox/Blink 一致；实测见 `test/web-new-session.mjs` 的 H2 对照：换节点后 click 0 次，连
@@ -320,7 +309,6 @@ function onSessionListClick(event) {
  */
 let pointerPressed = false;
 let renderDeferred = false;
-
 /** 抬起/取消：补画一次被顺延的渲染。`setTimeout` 不能省：这次 pointerup 之后浏览器还要在同一个任务里
  *  派发 click，同步重建会把刚救回来的 click 再摘掉一次。 */
 function releasePointerPress() {
@@ -330,17 +318,17 @@ function releasePointerPress() {
   renderDeferred = false;
   setTimeout(renderDrawer, 0);
 }
-
 /** 抽屉「已标记不活跃」折叠段的本屏展开态：默认收起，不写长期 prefs；搜索非空时强制展开。 */
 let inactiveSectionExpanded = false;
-
 /**
- * 分组切换条（workspace-groups-r1 + web-group-ux-r1）：`全部` + 自定义组（按序）+ 末尾「新建分组」按钮。
- * 未归属工作区只出现在「全部」，不画「未分组」chip。只造 DOM；点击由 sessions.js#bindSessions
- * 在稳定容器上委托；再次点击已选中的自定义组 = 打开分组管理（改名/排序/删除）。
- * 活跃工作区所在自定义组的 chip 挂一个小指示点（不自动切 tab，G3）。
+ * 分组切换条（workspace-groups-r1 + web-group-ux-r1 + web-group-ux-r2）：`未分组` + 自定义组（按序）+ 末尾「＋ 新建分组」按钮。
+ * 「未分组」只列未归属任何自定义分组的工作区（已归属分组的不再重复出现在它里面），不画旧的未分组 chip。
+ * 选中态自定义组 chip 右侧带 ⋯（D3，aria-label=管理分组「name」，点开同一锚定菜单，不切换 tab）。
+ * 只造 DOM；点击由 sessions.js#bindSessions 在稳定容器上委托；⋯ / 右键 / 长按由 group-dialog.js 接线。
+ * 每个 chip 可挂状态指示点（与组头同一把尺子，不自动切 tab）：组内有活跃会话 → 蓝点；
+ * 否则有已完成未读 → 绿点（活跃压过未读）。
  */
-function renderGroupTabs({ searching, activePath }) {
+function renderGroupTabs({ searching }) {
   const host = $("workspace-group-tabs");
   if (!host) return;
   host.textContent = "";
@@ -348,7 +336,14 @@ function renderGroupTabs({ searching, activePath }) {
   if (searching) return;
   const tabs = workspaceGroupTabs(state.workspaceGroups);
   const current = resolveGroupTab(state.workspaceGroups, state.activeWorkspaceGroupTab);
-  const activeTab = activeWorkspaceGroupTab(state.workspaceGroups, activePath);
+  const indicatorCtx = {
+    rows: state.sessions,
+    liveSessions: state.liveSessions,
+    sessionId: state.sessionId,
+    streaming: state.streaming,
+    readAtMs: state.readAt,
+    currentId: state.sessionId,
+  };
   for (const tab of tabs) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -357,27 +352,40 @@ function renderGroupTabs({ searching, activePath }) {
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", tab.id === current ? "true" : "false");
     btn.setAttribute("aria-pressed", tab.id === current ? "true" : "false");
+    const group = tab.kind === "all" ? null : state.workspaceGroups.find((g) => g.id === tab.id);
     if (tab.kind === "all") btn.textContent = t("drawer.groupAll");
-    else btn.textContent = state.workspaceGroups.find((g) => g.id === tab.id)?.name ?? tab.id;
-    if (tab.kind !== "all" && tab.id === activeTab) {
+    else btn.textContent = group?.name ?? tab.id;
+    const indicator = workspaceGroupTabIndicator(state.workspaceGroups, tab.id, indicatorCtx);
+    if (indicator !== "none") {
       const dot = document.createElement("span");
-      dot.className = "group-tab-dot";
+      dot.className = "group-tab-dot " + (indicator === "unread" ? "unread" : "active");
       dot.setAttribute("role", "img");
-      dot.title = t("drawer.groupActiveHere");
-      dot.setAttribute("aria-label", t("drawer.groupActiveHere"));
+      dot.title = t(indicator === "unread" ? "liveStatus.groupUnread" : "liveStatus.groupActive");
+      dot.setAttribute("aria-label", dot.title);
       btn.append(dot);
     }
     host.append(btn);
+    if (group && tab.id === current) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "group-tab-more";
+      more.dataset.groupTabMore = tab.id;
+      more.textContent = "⋯";
+      const moreLabel = t("drawer.groupManageNamed", { name: group.name });
+      more.title = moreLabel;
+      more.setAttribute("aria-label", moreLabel);
+      more.setAttribute("aria-haspopup", "menu");
+      host.append(more);
+    }
   }
   const create = document.createElement("button");
   create.type = "button";
   create.className = "group-tab group-tab-create";
-  create.textContent = t("drawer.groupCreate");
+  create.textContent = t("drawer.groupCreateChip");
   create.title = t("drawer.groupCreate");
   create.setAttribute("aria-label", t("drawer.groupCreate"));
   host.append(create);
 }
-
 export function renderDrawer() {
   if (pointerPressed) {
     renderDeferred = true;
@@ -390,7 +398,6 @@ export function renderDrawer() {
   // 命中判据只有一份（`searchRowMatches`）：补拉页的「新增命中」计数必须与这里同口径。
   // 非搜索态也把已移动/已删除工作区的旧会话行滤掉（服务端带 cwdExists=false）；旧服务端缺字段 = 不滤。
   const filtered = needle ? state.sessions.filter((s) => searchRowMatches(s, needle)) : state.sessions.filter((s) => s?.cwdExists !== false);
-
   let groupIndex = 0;
   // home 从 cwd 里认（对齐安卓 guessHome）：网页拿不到服务端 home，认不出来就按原路径画
   const home = guessHome(state.sessions.map((s) => s.cwd));
@@ -416,7 +423,7 @@ export function renderDrawer() {
     recentWorkspaceRanks: recent.state.workspaceRanks,
   };
   applyWorkspaceSortButton();
-  renderGroupTabs({ searching, activePath });
+  renderGroupTabs({ searching });
   const inGroupTab = (group) => searching || workspaceInGroupTab(state.workspaceGroups, groupTab, group.path);
   const visiblePaths = [];
   const sessionGroups = groupSessions(filtered, state.workspaces, sortCtx);
@@ -459,6 +466,9 @@ export function renderDrawer() {
     inactiveGroups.splice(0, inactiveGroups.length, ...pinnedFirst(sortWorkspaceGroups(inactiveGroups, sortCtx.mode, sortCtx), state.pinnedWorkspaces, (g) => g.path));
   }
   const inactiveTotal = inactiveGroups.length;
+  // web-group-ux-r2 §3⑤：自定义组 tab 内的可见集合（active + inactive，热区截断前）为 0 ⇒ 空组引导卡。
+  const currentCustomGroup = groupTab !== ALL_GROUP_TAB ? (state.workspaceGroups.find((g) => g.id === groupTab) ?? null) : null;
+  const tabMatchedCount = activeGroups.length + inactiveTotal;
   // subagent-hotzone-fix-r1：一级热区与当前排序同源（不再用独立 lastUsedAt 切片删当前排序在前的工作区）——
   // 可见 = 当前排序 activeGroups 前 limit 条 ∪ 当日活跃（live>0 / lastUsedAt 同日）∪ activePath；
   // 其余收进一级「加载更早工作区」横幅后面。搜索态不截断。
@@ -476,7 +486,10 @@ export function renderDrawer() {
       hasOlderWorkspaces(state.workspaceTotal, workspaceHot.visible.length + inactiveTotal, state.workspaceTruncated));
   // dispatch-r11 D4：读 `state.sessionTruncated` 接入 hasMore 判据（组内没有服务端计数时的回落）。
   const sessionHasOlder = hasOlderSessions(state.sessionTotal, state.sessions.length, state.sessionTruncated);
-  if (!filtered.length && !activeGroups.length && !inactiveTotal) {
+  const emptyGroup = !searching && currentCustomGroup && tabMatchedCount === 0;
+  if (emptyGroup) {
+    list.append(buildEmptyGroupCard(currentCustomGroup.id));
+  } else if (!filtered.length && !activeGroups.length && !inactiveTotal) {
     const empty = document.createElement("div");
     empty.className = "empty";
     empty.textContent = needle ? t("drawer.emptyNoMatch") : t("drawer.emptyNoSessions");
@@ -557,7 +570,6 @@ export function renderDrawer() {
     // 固定工作区：组头行尾小图钉（android WorkspaceHeader 同位置：⋮ 之后）。
     if (groupPinned) head.append(pinMark("group-pin"));
     host.append(head);
-
     const rows = document.createElement("div");
     rows.className = "session-group";
     rows.id = rowsId;
@@ -578,7 +590,6 @@ export function renderDrawer() {
       applyCollapsed(state.collapsedGroups.includes(group.cwd));
     });
     host.append(rows);
-
     // 预览分档（W1）：`total` 用本地 rows.length（本组实际能显示的行），与服务端的组头总数不是一个口径；
     // active = 当前会话就在这一组（「未分类」组永远不是 active，对齐安卓 `isNotBlank()` 短路）。
     const active = Boolean(group.cwd) && group.cwd === activePath;
@@ -596,7 +607,6 @@ export function renderDrawer() {
       readAtMs: state.readAt,
       currentId: state.sessionId,
     });
-
     for (const row of shown) {
       const marks = sessionIndicator(row, {
         readAtMs: state.readAt[row.id] ?? 0,
@@ -687,6 +697,7 @@ export function renderDrawer() {
     list.append(sectionBody);
     for (const group of inactiveGroups) renderGroup(group, sectionBody);
   }
+  if (!searching) renderMigratedSection(list, state.migratedWorkspaces, cleanPlaceholders);
   // ui-r18 T3：记下本次组序，下次渲染作为三档的「上一版相对位置」（新组不插队）。
   // 搜索态不记：否则搜索一次就把「上一版组序」压成命中子集，清空搜索后组序会抖。
   if (!searching) state.workspaceOrder = visiblePaths;

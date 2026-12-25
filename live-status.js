@@ -11,7 +11,7 @@
 import { state as sharedState } from "./state.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
 import { sessionIndicator, newestUnreadIdsByWorkspace, sessionBadgeText, liveLivenessOf } from "./model-status.js";
-import { formatTime, groupIndicator } from "./drawer.js";
+import { formatTime, groupIndicator, workspaceGroupTabIndicator } from "./drawer.js";
 import { t } from "./i18n.js";
 
 /** 进行中的状态集合（与 model-status.js / 安卓 statusBadge 同表）。 */
@@ -341,7 +341,31 @@ export function patchDrawerLive(result, st = sharedState) {
   const paths = result?.paths instanceof Set ? result.paths : new Set();
   const ids = result?.ids instanceof Set ? result.ids : new Set();
   if (!paths.size && !ids.size) return;
-  const ctx = { liveSessions: st.liveSessions, sessionId: st.sessionId, streaming: Boolean(st.streaming) };
+  const ctx = {
+    rows: st.sessions,
+    liveSessions: st.liveSessions,
+    sessionId: st.sessionId,
+    streaming: Boolean(st.streaming),
+    readAtMs: st.readAt,
+    currentId: st.sessionId,
+  };
+  const tabsHost = document.getElementById("workspace-group-tabs");
+  if (tabsHost) {
+    for (const btn of tabsHost.querySelectorAll(".group-tab[data-group-tab]")) {
+      const indicator = workspaceGroupTabIndicator(st.workspaceGroups, btn.dataset.groupTab, ctx);
+      const old = btn.querySelector(".group-tab-dot");
+      if (indicator === "none") {
+        if (old) old.remove();
+        continue;
+      }
+      const dot = old ?? document.createElement("span");
+      dot.className = "group-tab-dot " + (indicator === "unread" ? "unread" : "active");
+      dot.setAttribute("role", "img");
+      dot.title = t(indicator === "unread" ? "liveStatus.groupUnread" : "liveStatus.groupActive");
+      dot.setAttribute("aria-label", dot.title);
+      if (!old) btn.append(dot);
+    }
+  }
   for (const toggle of list.querySelectorAll(".group-toggle[data-cwd]")) {
     const cwd = normalizeWorkspacePath(toggle.dataset.cwd || "");
     if (!paths.has(cwd)) continue;

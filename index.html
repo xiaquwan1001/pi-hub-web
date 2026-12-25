@@ -282,10 +282,9 @@
            折叠 rail 里仍有 `#btn-rail-new`（＋）与 `#btn-rail-settings`（⚙）。 -->
       <div id="global-settings" class="global-settings" role="group" data-i18n-attr="aria-label:drawer.globalSettings">
         <div id="workspace-sort-row" class="workspace-sort-row">
-          <button id="btn-new-session-toggle" class="new-session-toggle" type="button"
-                  data-i18n-attr="aria-label:drawer.newSessionWorkspace;title:drawer.newSessionWorkspace"
-                  aria-expanded="false" aria-controls="new-session">
-            <span class="caret" aria-hidden="true"></span><span data-i18n="drawer.newSession"></span>
+          <button id="btn-new-session-toggle" class="new-session-btn" type="button"
+                  data-i18n-attr="aria-label:drawer.newSession;title:drawer.newSession">
+            <span class="new-session-plus" aria-hidden="true">＋</span><span data-i18n="drawer.newSession"></span>
           </button>
           <!-- 工作区排序三档（ui-r18 T3，X7 / dispatch-r9 R4；§1.2d 去掉常驻长文案，仅图标；
                切换时短暂气泡提示当前档位）。文案单一真源仍是 model.js#workspaceSortLabel（aria/title）。 -->
@@ -397,11 +396,13 @@
       <button id="btn-pin-workspace" type="button" data-i18n="pins.pinWorkspace"></button>
       <!-- 工作区自定义分组（workspace-groups-r1 G5）：打开「移动到分组」弹层，选一个分组即改归属。 -->
       <button id="btn-group-move" type="button" data-i18n="drawer.groupMoveTo"></button>
+      <!-- 移出分组直达项（web-group-ux-r2 D5）：仅当该工作区已属于某个自定义分组时显示。 -->
+      <button id="btn-group-remove" type="button" data-i18n="drawer.groupRemoveAction"></button>
       <!-- 开机指令（boot-GUI hub 侧 R3）：按当前组 cwd 打开 <cwd>/.pi/boot/INBOX.md 编辑弹层
            （无 live 会话的工作区也能用；由 dialogs.js#runGroupMenuAction 分派）。 -->
       <button id="btn-boot-inbox-group" type="button" data-group-act="boot-inbox" data-i18n="bootInbox.menuEntry"></button>
-      <!-- 删除工作区 = 删该 cwd 下全部会话 + 移出入口，不删磁盘目录/文件（对齐安卓 mobile-r14 #4）；
-           红字 + 二次确认（数量与「目录未动」写进确认文案）。 -->
+      <!-- 删除工作区 = 删该 cwd 下全部会话的记录文件（`?delete=1`）+ 移出入口，不删工作区目录及其中其它文件（对齐安卓 mobile-r14 #4）；
+           红字 + 二次确认（数量与「只删记录文件、目录/其它文件未动」写进确认文案）。 -->
       <button id="btn-group-delete" type="button" class="danger" data-i18n="groupMenu.deleteWorkspace"></button>
     </div>
 
@@ -469,13 +470,32 @@
           <input id="group-manage-new-name" type="text" data-i18n-attr="placeholder:drawer.groupNamePlaceholder" spellcheck="false" />
           <button class="btn primary" type="submit" data-i18n="drawer.groupCreate"></button>
         </form>
+        <!-- web-group-ux-r2：已有工作区多选（默认展开；与下方磁盘目录浏览并列可叠加）。 -->
+        <h3 class="group-manage-subtitle" data-i18n="drawer.groupPickExisting"></h3>
+        <div id="group-manage-existing" class="group-pick-list group-pick-checks" role="listbox" aria-multiselectable="true" data-i18n-attr="aria-label:drawer.groupPickExisting"></div>
         <p id="group-manage-error" class="error" role="alert" hidden></p>
         <!-- N4（user-todo-20261220-r2）：新建分组时的目录多选区。只留容器：内部按钮由 group-dir-picker.js
              动态生成（静态 <button> 会推高 A12 交互入口计数）。 -->
+        <h3 class="group-manage-subtitle" data-i18n="drawer.groupPickFromDisk"></h3>
         <div id="group-dir-picker" class="group-dir-picker" hidden></div>
         <div class="modal-actions">
           <button id="group-manage-close" class="btn" type="button" data-i18n="common.close"></button>
         </div>
+      </div>
+    </section>
+
+    <!-- 「添加工作区到分组」多选弹层（web-group-ux-r2）：勾选已有工作区，确认后批量归入本组。 -->
+    <section id="add-workspaces-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="add-workspaces-title" hidden>
+      <div class="modal-card">
+        <h2 id="add-workspaces-title"></h2>
+        <p class="hint small" data-i18n="drawer.groupAddWorkspacesHint"></p>
+        <form id="add-workspaces-form" class="group-pick-form" autocomplete="off">
+          <div id="add-workspaces-list" class="group-pick-list group-pick-checks" role="listbox" aria-multiselectable="true" data-i18n-attr="aria-label:drawer.groupAddWorkspaces"></div>
+          <div class="modal-actions">
+            <button id="add-workspaces-cancel" class="btn" type="button" data-i18n="common.cancel"></button>
+            <button id="add-workspaces-confirm" class="btn primary" type="submit"></button>
+          </div>
+        </form>
       </div>
     </section>
 

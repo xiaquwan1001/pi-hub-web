@@ -7,7 +7,8 @@ export const ROW_MENU_LONG_PRESS_MS = 400;
 
 /**
  * 工作区组头菜单项表（唯一有序 action-id + 槽位）：
- * 空 path（未分类）只留组头折叠项；真实工作区按 export/share/copy-path/move/固定/活跃标记/隐藏或移出/删除 + fold(header)。
+ * 空 path（未分类）只留组头折叠项；真实工作区按 export/share/copy-path/move/（已分组时 ungroup）/固定/活跃标记/隐藏或移出/删除 + fold(header)。
+ * grouped=true ⇒ 在 move 之后加「移出分组」直达项 ungroup（web-group-ux-r2 D5，仅已分组时出现）；
  * custom=true ⇒ 用 remove（从侧边栏移出自定义工作区）替代 hide；fold 始终 slot:"header"（U10=A）。
  * @param {{path?:string,count?:number,pinned?:boolean,inactive?:boolean,custom?:boolean,grouped?:boolean}} [ctx]
  * @returns {Array<{id:string,slot:"menu"|"header"}>}
@@ -20,6 +21,7 @@ export function workspaceMenuActions(ctx = {}) {
     { id: "share", slot: "menu" },
     { id: "copy-path", slot: "menu" },
     { id: "move", slot: "menu" },
+    ...(ctx?.grouped ? [{ id: "ungroup", slot: "menu" }] : []),
     { id: ctx?.pinned ? "unpin" : "pin", slot: "menu" },
     { id: ctx?.inactive ? "unmark-inactive" : "mark-inactive", slot: "menu" },
     { id: ctx?.custom ? "remove" : "hide", slot: "menu" },

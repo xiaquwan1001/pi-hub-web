@@ -611,18 +611,29 @@ export function mergeWorkspaces(server = [], local = [], activeCwd = "") {
 /**
  * 抽屉工作区列表合并（web 侧接线）：服务端行原样保留（按 hidden 过滤），本地路径按 mergeWorkspaces 补缺。
  * 本地新增行只带 `{path,name,sessions}`，服务端行对象字段（live/lastUsedAt/inactive…）不动。
+ * 已迁移（服务端 `exists===false`）路径与「无服务端行且无有效会话」的本地占位路径不进普通列表
+ * （由 `collectMigratedWorkspaces` 收口展示）；`sessions` 未提供（非会话列表调用）时不判本地占位。
  * @param {Array<any>} serverRows `/v1/workspaces` 行
  * @param {string[]} localPaths 本地新建工作区路径
  * @param {string[]} hiddenPaths 已隐藏工作区路径
  * @param {string} [activeCwd]
+ * @param {Array<any>|null} [sessions] 会话行（提供时才过滤无有效会话的本地占位路径）
  * @returns {Array<any>}
  */
-export function mergeWorkspaceList(serverRows, localPaths = [], hiddenPaths = [], activeCwd = "") {
+export function mergeWorkspaceList(serverRows, localPaths = [], hiddenPaths = [], activeCwd = "", sessions = null) {
   const hidden = new Set(parsePathList(hiddenPaths));
-  const server = (Array.isArray(serverRows) ? serverRows : []).filter(
+  const rows = Array.isArray(serverRows) ? serverRows : [];
+  const server = rows.filter(
     (row) => row && typeof row.path === "string" && row.exists !== false && !hidden.has(normalizeWorkspacePath(row.path)),
   );
-  const merged = mergeWorkspaces(server, parsePathList(localPaths).map((path) => ({ path })), activeCwd).rows;
+  const existing = new Set(server.map((row) => normalizeWorkspacePath(row.path)));
+  const missing = new Set(rows.filter((row) => row && typeof row.path === "string" && row.exists === false).map((row) => normalizeWorkspacePath(row.path)));
+  const hasSessionInfo = Array.isArray(sessions);
+  const validSession = new Set((hasSessionInfo ? sessions : []).filter((row) => row && row.cwdExists !== false).map((row) => normalizeWorkspacePath(row.cwd)));
+  const local = parsePathList(localPaths)
+    .filter((path) => !hidden.has(path) && !missing.has(path))
+    .filter((path) => !(hasSessionInfo && !existing.has(path) && !validSession.has(path)));
+  const merged = mergeWorkspaces(server, local.map((path) => ({ path })), activeCwd).rows;
   const serverByPath = new Map(server.map((row) => [normalizeWorkspacePath(row.path), row]));
   return merged
     .filter((row) => !hidden.has(row.path))
@@ -631,6 +642,76 @@ export function mergeWorkspaceList(serverRows, localPaths = [], hiddenPaths = []
       if (!base) return row;
       return { ...base, path: row.path, name: base.name || row.name, sessions: Number.isFinite(Number(base.sessions)) ? Number(base.sessions) : row.sessions };
     });
+}
+
+/**
+ * 已迁移 / 占位工作区收集（纯函数，不改入参）：普通列表只放可用工作区，这里收口不该被静默丢弃的引用。
+ * - `migrated`：`/v1/workspaces` 行 `exists === false`（目录已不存在/已迁移），或会话行 `cwdExists === false` 的 cwd；
+ * - `placeholder`：本地登记路径（localWorkspaces）既不在服务端可用工作区、也没有有效会话（`cwdExists !== false`）；
+ * - `active`：当前会话所在工作区即使目录已不存在也保留并标 `active:true`（清理时也不丢）。
+ * `trusted=false`（服务端工作区表不可信）时跳过 localPaths 占位判定，避免断网把本地工作区全判成占位。
+ * @param {{serverRows?:Array<any>, localPaths?:string[]|string, sessions?:Array<any>, activePath?:string, trusted?:boolean}} [opts]
+ * @returns {Array<{path:string,name:string,kind:"migrated"|"placeholder",sessions:number,lastUsedAt:string|null,active:boolean}>}
+ */
+export function collectMigratedWorkspaces({ serverRows = [], localPaths = [], sessions = [], activePath = "", trusted = true } = {}) {
+  const rows = Array.isArray(serverRows) ? serverRows : [];
+  const list = Array.isArray(sessions) ? sessions : [];
+  const serverByPath = new Map();
+  for (const row of rows) {
+    const p = normalizeWorkspacePath(row?.path);
+    if (p) serverByPath.set(p, row);
+  }
+  const existing = new Set();
+  const missing = new Set();
+  for (const [p, row] of serverByPath) {
+    if (row?.exists === false) missing.add(p);
+    else existing.add(p);
+  }
+  const validSession = new Set();
+  const sessionCount = new Map();
+  const sessionLastUsed = new Map();
+  const sessionMissing = new Set();
+  for (const row of list) {
+    const p = normalizeWorkspacePath(row?.cwd);
+    if (!p) continue;
+    sessionCount.set(p, (sessionCount.get(p) ?? 0) + 1);
+    if (typeof row?.updatedAt === "string" && row.updatedAt && !sessionLastUsed.has(p)) sessionLastUsed.set(p, row.updatedAt);
+    if (row?.cwdExists === false) sessionMissing.add(p);
+    else validSession.add(p);
+  }
+  const active = normalizeWorkspacePath(activePath);
+  const entries = new Map();
+  const add = (rawPath, kind) => {
+    const p = normalizeWorkspacePath(rawPath);
+    if (!p) return;
+    if (entries.has(p)) {
+      if (kind === "migrated") entries.get(p).kind = "migrated";
+      return;
+    }
+    const row = serverByPath.get(p);
+    const name = typeof row?.name === "string" && row.name ? row.name : (p.split("/").filter(Boolean).pop() ?? p);
+    entries.set(p, {
+      path: p,
+      name,
+      kind,
+      sessions: Number.isFinite(Number(row?.sessions)) ? Number(row.sessions) : (sessionCount.get(p) ?? 0),
+      lastUsedAt: typeof row?.lastUsedAt === "string" ? row.lastUsedAt : (sessionLastUsed.get(p) ?? null),
+      active: p === active,
+    });
+  };
+  for (const p of missing) add(p, "migrated");
+  for (const p of sessionMissing) if (!existing.has(p)) add(p, "migrated");
+  if (trusted) {
+    for (const p of parsePathList(localPaths)) {
+      if (existing.has(p) || validSession.has(p) || missing.has(p) || sessionMissing.has(p)) continue;
+      add(p, "placeholder");
+    }
+  }
+  return [...entries.values()].sort((a, b) =>
+    Number(b.active) - Number(a.active) ||
+    (a.kind === b.kind ? 0 : a.kind === "migrated" ? -1 : 1) ||
+    (Date.parse(b.lastUsedAt ?? "") || 0) - (Date.parse(a.lastUsedAt ?? "") || 0) ||
+    (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 export function inactiveWorkspaceGroups(workspaces, existingPaths = []) {

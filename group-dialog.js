@@ -1,9 +1,9 @@
-// 工作区自定义分组弹层（workspace-groups-r1 G5/G6/G7 + N4 user-todo-20261220-r2 + R1 user-todo-20261222-r2）：
-//   - 「移动到分组」弹层（点项即选）；
-//   - 新建分组弹层（只含新建表单：名称 + 目录多选 + 提交/关闭）；N4：提交时逐条校验目录
+// 工作区自定义分组弹层（workspace-groups-r1 G5/G6/G7 + N4 user-todo-20261220-r2 + R1 + web-group-ux-r2）：
+//   - 「移动到分组」弹层（点项即选；末项「新建分组并移入…」带入当前 cwd）；
+//   - 新建分组弹层（名称 + 已有工作区多选 + 目录多选）；N4：提交时逐条校验目录
 //     （`GET /v1/workspace?path=`），任一无效就中止并提示 `drawer.groupBadDir`（不半成功）；通过后建组（剥旧组）
-//     + 登记本地工作区（清 hidden）+ 切新组 tab（PLAN D-N4-1）；
-//   - R1：已有分组气泡右键 / 长按（≥ ROW_MENU_LONG_PRESS_MS）弹锚定菜单（重命名/上移/下移/删除）；
+//     + 登记本地工作区（清 hidden）+ 切新组 tab（PLAN D-N4-1）；提交路径 = 已有勾选 ∪ 校验通过的新目录；
+//   - R2：已有分组气泡右键 / 长按 / 选中态 ⋯ 弹锚定菜单（重命名/上移/下移/添加工作区…/删除）；
 //     重命名在气泡内联输入（Enter/失焦提交、Esc 取消，不弹浏览器提示框）。
 // 纯逻辑在 workspace-groups.js / workspaces.js，这里只做 DOM 与 IO。
 // 从 dialogs.js 搬出（dialogs.js 撞 800 行模块门）：dialogs.js 只保留转出与 bindDialogs 接线。
@@ -31,6 +31,11 @@ import {
 } from "./workspaces.js";
 import { renderDrawer, saveWorkspaceGroups } from "./sessions.js";
 import { closeGroupDirPicker, openGroupDirPicker, selectedGroupDirPaths } from "./group-dir-picker.js";
+import {
+  openAddWorkspacesDialog,
+  resetManageExistingPicker,
+  selectedManageExistingPaths,
+} from "./group-add-dialog.js";
 import { closeModal, openModal, registerModalCloser } from "./modal-focus.js";
 import { bindLongPress, closeAnchoredPopup, openAnchoredPopup } from "./anchored-popup.js";
 import { confirmDialog } from "./confirm-dialog.js";
@@ -99,6 +104,14 @@ export function openMoveGroupDialog(cwd = "") {
     if (entry.id === current) btn.append(document.createTextNode(` · ${t("drawer.groupCurrent")}`));
     list.append(btn);
   });
+  const createAndMove = document.createElement("button");
+  createAndMove.type = "button";
+  createAndMove.className = "group-pick-item group-pick-new";
+  createAndMove.dataset.moveGroupNew = "true";
+  createAndMove.setAttribute("role", "option");
+  createAndMove.setAttribute("aria-selected", "false");
+  createAndMove.textContent = t("drawer.groupCreateAndMove");
+  list.append(createAndMove);
   if (!activeId) activeId = entries.length ? "move-group-option-0" : "";
   if (activeId) list.setAttribute("aria-activedescendant", activeId);
   else list.removeAttribute?.("aria-activedescendant");
@@ -118,13 +131,14 @@ function chooseMoveGroup(targetGroupId) {
  * 新建分组弹层（唯一弹层形态）：只渲染新建表单（名称 + 目录多选），不展示已有分组管理列表。
  * 参数保留 `options.createOnly` 兼容既有调用方；无论是否传入都只开新建表单。
  */
-export function openGroupManageDialog(_options = {}) {
+export function openGroupManageDialog(options = {}) {
   creatingGroup = false;
   clearGroupManageError();
   const title = $("group-manage-title");
   if (title) title.textContent = t("drawer.groupCreate");
   const input = $("group-manage-new-name");
   if (input) input.value = "";
+  resetManageExistingPicker(options?.selectedPaths ?? []);
   openGroupDirPicker();
   openModal("group-manage-modal");
   if (input) input.focus();
@@ -155,7 +169,7 @@ function ensureTabMenu() {
   return menu;
 }
 
-/** 菜单项表（顺序固定：重命名 / 上移 / 下移 / 删除；首个上移禁用、末个下移禁用）。 */
+/** 菜单项表（顺序固定：重命名 / 上移 / 下移 / 添加工作区… / 删除；首个上移禁用、末个下移禁用）。 */
 function tabMenuItems(groupId) {
   const groups = state.workspaceGroups;
   const index = groups.findIndex((g) => g.id === groupId);
@@ -164,6 +178,7 @@ function tabMenuItems(groupId) {
     { act: "rename", label: t("drawer.groupRename") },
     { act: "up", label: t("drawer.groupMoveUp"), disabled: index === 0 },
     { act: "down", label: t("drawer.groupMoveDown"), disabled: index === groups.length - 1 },
+    { act: "add-workspaces", label: t("drawer.groupAddWorkspaces") },
     { act: "delete", label: t("drawer.groupDelete") },
   ];
 }
@@ -190,6 +205,11 @@ function openTabMenu(tab, groupId) {
       tabMenuTab = null;
     },
   });
+}
+
+/** 外部（选中态 chip ⋯ 按钮）打开锚定菜单的统一入口。 */
+export function openGroupTabMenu(anchor, groupId) {
+  openTabMenu(anchor, groupId);
 }
 
 export function closeGroupTabMenu() {
@@ -223,6 +243,10 @@ async function handleGroupTabAction(act, id, tab) {
     renderDrawer();
     return;
   }
+  if (act === "add-workspaces") {
+    openAddWorkspacesDialog(id);
+    return;
+  }
   if (act === "delete") {
     if (!(await confirmDialog({ message: t("dialogs.groupDeleteConfirm", { name: current.name }), confirmLabel: t("drawer.groupDelete"), danger: true }))) return;
     saveWorkspaceGroups(deleteWorkspaceGroup(state.workspaceGroups, id));
@@ -233,6 +257,8 @@ async function handleGroupTabAction(act, id, tab) {
 /** 气泡内联重命名：把标签换成 <input>，Enter/失焦提交、Esc 取消、空名不提交（不弹浏览器提示框/中心弹窗）。 */
 function startGroupRename(tabEl, groupId) {
   const group = state.workspaceGroups.find((g) => g.id === groupId);
+  const chip = tabEl && tabEl.dataset?.groupTab ? tabEl : document.querySelector?.(`#workspace-group-tabs [data-group-tab="${groupId}"]`);
+  tabEl = chip || tabEl;
   if (!group || !tabEl) return;
   if (tabEl.querySelector?.(".group-tab-rename-input")) return;
   tabEl.textContent = "";
@@ -286,6 +312,14 @@ export function bindGroupTabMenu() {
     if (!hit) return;
     openTabMenu(hit.tab, hit.group.id);
   });
+  host.addEventListener("click", (event) => {
+    const raw = event?.target;
+    const more = raw && typeof raw.closest === "function" ? raw.closest(".group-tab-more") : null;
+    if (!more || host.hidden) return;
+    event.preventDefault?.();
+    event.stopPropagation?.();
+    openTabMenu(more, more.dataset?.groupTabMore ?? "");
+  });
 }
 
 /** 逐条校验所选目录（必须是存在且 isDir 的目录）；任一无效 ⇒ 抛 `drawer.groupBadDir`（含 path），不建组。 */
@@ -327,15 +361,16 @@ function applyCreatedGroup(nextGroups, paths, input) {
   closeGroupModals();
 }
 
-/** 带目录的异步提交：全部校验通过才建组；失败保留弹层并显示 `drawer.groupBadDir`（不半成功）。 */
-async function submitNewGroupWithDirs(name, picked, input) {
-  let paths = [];
+/** 带目录的异步提交：全部校验通过才建组（已有勾选 ∪ 校验通过的目录）；失败保留弹层并显示 `drawer.groupBadDir`（不半成功）。 */
+async function submitNewGroupWithDirs(name, existing, picked, input) {
+  let validated = [];
   try {
-    paths = await validateGroupDirs(picked);
+    validated = await validateGroupDirs(picked);
   } catch (err) {
     setGroupManageError(err?.message || t("drawer.groupBadDir", { path: "" }));
     return false;
   }
+  const paths = [...existing, ...validated];
   if (!paths.length) return false;
   applyCreatedGroup(createWorkspaceGroupWithPaths(state.workspaceGroups, name, paths), paths, input);
   return true;
@@ -348,14 +383,16 @@ function submitNewGroup(event) {
   const name = input ? input.value : "";
   if (!name.trim()) return;
   clearGroupManageError();
+  const existing = selectedManageExistingPaths();
   const picked = selectedGroupDirPaths();
   if (!picked.length) {
-    // 未选目录 = 旧行为（只建空组）：同步完成，不引入等待
-    applyCreatedGroup(createWorkspaceGroupWithPaths(state.workspaceGroups, name, []), [], input);
+    // 无新增目录：同步完成（可只带已有工作区，或旧行为建空组），不引入等待
+    const paths = existing;
+    applyCreatedGroup(createWorkspaceGroupWithPaths(state.workspaceGroups, name, paths), paths, input);
     return;
   }
   creatingGroup = true;
-  submitNewGroupWithDirs(name, picked, input)
+  submitNewGroupWithDirs(name, existing, picked, input)
     .catch(() => {
       setGroupManageError(t("drawer.groupBadDir", { path: picked[0] ?? "" }));
     })
@@ -364,8 +401,16 @@ function submitNewGroup(event) {
     });
 }
 
+/** 「移动到分组 → 新建分组并移入…」：关掉移动弹层，把当前 cwd 作为已选已有工作区带入新建分组弹层。 */
+function startMoveToNewGroup() {
+  const cwd = moveGroupCwd;
+  closeGroupModals();
+  openGroupManageDialog({ selectedPaths: cwd ? [cwd] : [] });
+}
+
 /** dialogs.js#bindDialogs 的事件接线入口（点击/提交仍挂在原 DOM 上，行数留给 dialogs.js）。 */
 export const groupDialogHandlers = {
   submitNewGroup,
   chooseMoveGroup,
+  startMoveToNewGroup,
 };

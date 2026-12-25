@@ -84,8 +84,9 @@ export function liveLivenessOf(row) {
 
 /**
  * 抽屉行状态徽标的文字（单一真源：`drawer.js` 整表渲染与 `live-status.js` 增量 patch 共用，不再各写一份）：
- * 生成中/active ⇒「生成中」（优先，不管 parked）；idle+parked ⇒「待唤醒」；其余 live（含 inactive）⇒「运行中」；
+ * 生成中/active ⇒「生成中」（优先，不管 parked）；idle+parked ⇒「待唤醒」；其余 live（进程活着但空闲）⇒「空闲」；
  * 非 live：会话带 `inactive:true`（会话级不活跃标记，dispatch-r12 U1）⇒「不活跃」；否则是调用方给的时间文案（`time`）。
+ * 「运行中」不再作为状态标签：只有真正在生成/干活才叫「生成中」，live idle 是「空闲」（与活跃清单同一文案）。
  * @param {any} row 会话行
  * @param {{streaming?: boolean, time?: string}} [opts] `streaming` = `sessionIndicator().streaming`
  * @returns {string}
@@ -96,7 +97,7 @@ export function sessionBadgeText(row, { streaming = false, time = "" } = {}) {
     const liveness = liveLivenessOf(row);
     if (liveness === "active") return t("modelStatus.generating");
     if (liveness === "parked") return t("modelStatus.parked");
-    return t("modelStatus.running");
+    return t("modelStatus.idle");
   }
   if (row?.inactive === true) return t("modelStatus.inactive");
   return time ?? "";
@@ -377,6 +378,19 @@ export function sortGroupRows(rows, ctx = {}) {
   return list.sort((a, b) => (pos(a) - pos(b)) || (rank(b) - rank(a)) || (String(a?.id ?? "") < String(b?.id ?? "") ? -1 : 1));
 }
 
+/** 索引路径列表归一/去重/按 keep 过滤（prune 与占位清理共用同一口径）。 */
+function filterWorkspaceIndexPaths(list, keep = () => true) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    const p = normalizeWorkspacePath(raw);
+    if (!p || seen.has(p) || !keep(p)) continue;
+    seen.add(p);
+    out.push(p);
+  }
+  return out;
+}
+
 /**
  * 刷新时的工作区目录索引对账（纯函数）：只保留「当前主机/服务端工作区表 + 当前会话 cwd + active」
  * 里仍存在的路径；不存在的目录与其他主机的旧索引一律剔除（local/hidden/pinned/collapsed/recent/groups）。
@@ -391,18 +405,7 @@ export function reconcileWorkspaceIndex({
   for (const row of Array.isArray(serverRows) ? serverRows : []) add(row?.path);
   for (const row of Array.isArray(sessions) ? sessions : []) add(row?.cwd);
   add(activePath);
-  const filter = (list) => {
-    const seen = new Set();
-    const out = [];
-    for (const raw of Array.isArray(list) ? list : []) {
-      const p = normalizeWorkspacePath(raw);
-      if (!p || seen.has(p)) continue;
-      if (trusted && !known.has(p)) continue;
-      seen.add(p);
-      out.push(p);
-    }
-    return out;
-  };
+  const filter = (list) => filterWorkspaceIndexPaths(list, (p) => !trusted || known.has(p));
   return {
     knownPaths: [...known],
     localPaths: filter(localPaths),
@@ -412,6 +415,75 @@ export function reconcileWorkspaceIndex({
     recentPaths: filter(recentPaths),
     groupPaths: filter(groupPaths),
   };
+}
+
+/**
+ * 占位符清理的索引口径（纯函数）：只剔除 `dropPaths` 里的路径（归一/去重后），
+ * 其余索引与 `reconcileWorkspaceIndex` 一样归一化保序，绝不误删正常路径。
+ */
+export function cleanupWorkspaceIndex({
+  dropPaths = [], localPaths = [], hiddenPaths = [], pinnedPaths = [], collapsedPaths = [], recentPaths = [], groupPaths = [],
+} = {}) {
+  const drop = new Set(filterWorkspaceIndexPaths(dropPaths));
+  const keep = (p) => !drop.has(p);
+  const filter = (list) => filterWorkspaceIndexPaths(list, keep);
+  return {
+    droppedPaths: [...drop],
+    localPaths: filter(localPaths),
+    hiddenPaths: filter(hiddenPaths),
+    pinnedPaths: filter(pinnedPaths),
+    collapsedPaths: filter(collapsedPaths),
+    recentPaths: filter(recentPaths),
+    groupPaths: filter(groupPaths),
+  };
+}
+
+/**
+ * 占位清理的会话行口径（纯函数）：移除 `dropPaths` 下的会话占位行，但保留当前会话行与 activePath
+ * （当前工作区即使目录不存在也不因清理丢失）。
+ */
+export function cleanupSessionsByPaths(sessions, dropPaths = [], { activePath = "", keepId = null } = {}) {
+  const drop = new Set(filterWorkspaceIndexPaths(dropPaths));
+  const active = normalizeWorkspacePath(activePath);
+  return (Array.isArray(sessions) ? sessions : []).filter((row) => {
+    if (!row || typeof row !== "object") return false;
+    if (keepId != null && row.id === keepId) return true;
+    const p = normalizeWorkspacePath(row.cwd);
+    if (p && p === active) return true;
+    return !drop.has(p);
+  });
+}
+
+/**
+ * 显式刷新的会话列表对账（纯函数，不改入参）：
+ * - `incoming` 命中 id 的行已被 `mergeSessionPages(preferIncoming)` 覆盖（cwd/name/cwdExists 取新值）；
+ * - 保留更早翻页窗口里仍有效（cwd 在服务端可用工作区表里，或当前 active）的旧行，窗口不缩水；
+ * - 移除本次未返回、且属于已迁移/不存在工作区（`cwdExists===false` / 服务端 `exists===false` /
+ *   服务端可用工作区表不含该 cwd）的过期占位行。
+ */
+export function reconcileRefreshedSessions(existing, incoming, serverRows = [], { activePath = "" } = {}) {
+  const rows = Array.isArray(existing) ? existing : [];
+  const inc = Array.isArray(incoming) ? incoming : [];
+  const incomingIds = new Set(inc.map((row) => row?.id).filter(Boolean));
+  const existingPaths = new Set();
+  const missingPaths = new Set();
+  for (const row of Array.isArray(serverRows) ? serverRows : []) {
+    const p = normalizeWorkspacePath(row?.path);
+    if (!p) continue;
+    if (row?.exists === false) missingPaths.add(p);
+    else existingPaths.add(p);
+  }
+  const active = normalizeWorkspacePath(activePath);
+  const isStale = (row) => {
+    if (!row || incomingIds.has(row.id)) return false;
+    const p = normalizeWorkspacePath(row.cwd);
+    if (p && p === active) return false;
+    if (row.cwdExists === false) return true;
+    if (p && missingPaths.has(p)) return true;
+    if (p && !existingPaths.has(p)) return true;
+    return false;
+  };
+  return rows.filter((row) => !isStale(row));
 }
 
 /**

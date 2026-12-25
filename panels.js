@@ -275,9 +275,10 @@ function applyMaxLiveOperatorGate() {
 
 /** 活跃会话清单（N/M 徽标的弹层）：把「数字」变成「哪几个」，行可点直接跳过去。 */
 function liveRowState(row) {
-  // 判活细粒度状态（dispatch-r12 U4）：active/生成中 优先；idle+parked ⇒ 待唤醒；其余 live ⇒ 运行中。
+  // 判活细粒度状态（dispatch-r12 U4）：active/生成中 优先；idle+parked ⇒ 待唤醒；其余 live（进程活但空闲）⇒ 空闲。
+  // 与会话行 sessionBadgeText / 安卓 liveRowStatusLabel 同一语义表，不再出现「运行中」状态标签。
   const liveness = liveLivenessOf({ ...row, live: true });
-  return liveness === "active" ? t("settings.liveStateActive") : liveness === "parked" ? t("settings.liveStateParked") : t("settings.liveStateRunning");
+  return liveness === "active" ? t("settings.liveStateActive") : liveness === "parked" ? t("settings.liveStateParked") : t("settings.liveStateIdle");
 }
 
 /** 清单行的显示名（与抽屉行同一套回退：name → 首条用户消息 → cwd 末段 → id 前 8 位）。 */

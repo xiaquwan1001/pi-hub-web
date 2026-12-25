@@ -6,6 +6,7 @@
 
 import { liveLivenessOf, newestUnreadIdsByWorkspace, rowIsBusy } from "./model-status.js";
 import { normalizeWorkspacePath } from "./workspaces.js";
+import { workspaceInGroupTab } from "./workspace-groups.js";
 
 /** 单行是否活跃/生成中（与安卓 `statusBadge==SPINNER || effectiveLiveness==active` 同口径）。 */
 function rowActive(row) {
@@ -42,4 +43,31 @@ export function groupIndicator(group, ctx = {}) {
   const currentId = ctx?.currentId ?? ctx?.sessionId ?? null;
   if (groupHasUnread(group, { readAtMs, currentId })) return "unread";
   return "none";
+}
+
+/**
+ * 分组切换条 chip 指示器（与组头同一把尺子）：该 tab 所含工作区里
+ * 有活跃会话 → streaming（蓝点）/ 否则有已完成未读 → unread（绿点）/ 否则 none。
+ * 「默认」只算了未归属分组的会话（与默认列表过滤同口径）；custom 组算其 paths 内会话。
+ */
+export function workspaceGroupTabIndicator(groups, tabId, ctx = {}) {
+  const inTab = (rawPath) => workspaceInGroupTab(groups, tabId, rawPath);
+  const rows = (Array.isArray(ctx.rows) ? ctx.rows : []).filter((row) => row && inTab(row.cwd));
+  const liveSessions = (Array.isArray(ctx.liveSessions) ? ctx.liveSessions : []).filter(
+    (row) => row && normalizeWorkspacePath(row.cwd) && inTab(row.cwd),
+  );
+  const streaming = Boolean(ctx.streaming);
+  const sessionId = ctx.sessionId ?? null;
+  const active = (row) => (row?.id === sessionId && streaming) || rowActive(row);
+  if (liveSessions.some(active) || rows.some(active)) return "streaming";
+  const readAtMs = ctx.readAtMs ?? ctx.readAt ?? {};
+  const currentId = ctx.currentId ?? ctx.sessionId ?? null;
+  const byCwd = new Map();
+  for (const row of rows) {
+    const cwd = normalizeWorkspacePath(row.cwd);
+    if (!byCwd.has(cwd)) byCwd.set(cwd, []);
+    byCwd.get(cwd).push(row);
+  }
+  const workspaces = [...byCwd].map(([cwd, list]) => ({ cwd, rows: list }));
+  return newestUnreadIdsByWorkspace(workspaces, { readAtMs, currentId }).size > 0 ? "unread" : "none";
 }

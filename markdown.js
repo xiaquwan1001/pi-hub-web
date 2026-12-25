@@ -235,6 +235,92 @@ function unfencedAcceptanceReportEnd(lines, start) {
   return -1;
 }
 
+// ---- 列表（嵌套结构 + 保留源序数） ----
+// 旧实现只吃「同一缩进层的连续同级标记行」：缩进子列表会打断父列表，且 `<ol>` 从不写 start，
+// 于是「编号项 + 缩进子列表 + 下一编号项」会把每个编号项拆成各自从 1 开始的 `<ol>`。
+// 这里按缩进递归解析嵌套列表，并用 `start` / `<li value>` 保留用户书写的序数（属性只由解析出的数字生成）。
+const LIST_ITEM_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+
+function indentWidth(ws) {
+  let width = 0;
+  for (const ch of ws) width += ch === "\t" ? 4 : 1;
+  return width;
+}
+
+/** 解析一行列表项；分隔线优先级高于列表（与主循环一致），非列表行返回 null。 */
+function matchListItem(line) {
+  if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) return null;
+  const m = LIST_ITEM_RE.exec(line);
+  if (!m) return null;
+  const ordered = /\d/.test(m[2][0]);
+  return {
+    indent: indentWidth(m[1]),
+    ordered,
+    number: ordered ? Number.parseInt(m[2], 10) : null,
+    text: m[3],
+  };
+}
+
+/** 从 baseIndent 的列表项开始解析整段列表；返回 HTML 与下一待处理行下标。 */
+function parseList(lines, startIndex, baseIndent, ordered) {
+  const items = [];
+  let i = startIndex;
+  while (i < lines.length) {
+    const item = matchListItem(lines[i]);
+    if (!item || item.indent !== baseIndent || item.ordered !== ordered) break;
+    i += 1;
+    const parts = [inlineMarkdown(escapeHtml(item.text))];
+    while (i < lines.length) {
+      if (/^\s*$/.test(lines[i])) {
+        let j = i;
+        while (j < lines.length && /^\s*$/.test(lines[j])) j += 1;
+        const next = j < lines.length ? matchListItem(lines[j]) : null;
+        if (next && next.indent > baseIndent) {
+          const nested = parseList(lines, j, next.indent, next.ordered);
+          parts.push(nested.html);
+          i = nested.next;
+          continue;
+        }
+        break;
+      }
+      const next = matchListItem(lines[i]);
+      if (next && next.indent > baseIndent) {
+        const nested = parseList(lines, i, next.indent, next.ordered);
+        parts.push(nested.html);
+        i = nested.next;
+        continue;
+      }
+      if (!next && indentWidth((lines[i].match(/^[ \t]*/) || [""])[0]) > baseIndent) {
+        // 缩进的续行归当前列表项；仍经 escapeHtml + inlineMarkdown，不拼原始 HTML。
+        parts.push(`<br>${inlineMarkdown(escapeHtml(lines[i].trim()))}`);
+        i += 1;
+        continue;
+      }
+      break;
+    }
+    items.push({ html: parts.join(""), number: item.number });
+    // 空行后若仍是同一层级的同类列表项，算同一张列表（loose list），不拆成多个 <ol>/<ul>。
+    let j = i;
+    while (j < lines.length && /^\s*$/.test(lines[j])) j += 1;
+    const next = j < lines.length ? matchListItem(lines[j]) : null;
+    if (next && next.indent === baseIndent && next.ordered === ordered) {
+      i = j;
+      continue;
+    }
+    break;
+  }
+  // 有序列表：首项不是 1 用 <ol start>；中间跳号（用户写 1/3/5 或列表被拆段）用 <li value> 保留源序数。
+  const startAttr = ordered && items.length && items[0].number !== 1 ? ` start="${items[0].number}"` : "";
+  const tag = ordered ? "ol" : "ul";
+  const liHtml = items
+    .map((item, index) => {
+      const valueAttr = ordered && item.number !== items[0].number + index ? ` value="${item.number}"` : "";
+      return `<li${valueAttr}>${item.html}</li>`;
+    })
+    .join("");
+  return { html: `<${tag}${startAttr}>${liHtml}</${tag}>`, next: i };
+}
+
 /**
  * 渲染 markdown 为 HTML 字符串。
  * @param {string} source
@@ -330,19 +416,12 @@ export function renderMarkdown(source) {
       continue;
     }
 
-    const bullet = /^\s{0,3}([-*+])\s+(.*)$/.exec(line);
-    const numbered = /^\s{0,3}(\d{1,9})[.)]\s+(.*)$/.exec(line);
-    if (bullet || numbered) {
+    const firstItem = matchListItem(line);
+    if (firstItem && firstItem.indent <= 3) {
       flush();
-      const ordered = Boolean(numbered);
-      const items = [];
-      while (i < lines.length) {
-        const b = ordered ? /^\s{0,3}(\d{1,9})[.)]\s+(.*)$/.exec(lines[i]) : /^\s{0,3}([-*+])\s+(.*)$/.exec(lines[i]);
-        if (!b) break;
-        items.push(`<li>${inlineMarkdown(escapeHtml(b[2]))}</li>`);
-        i += 1;
-      }
-      out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
+      const list = parseList(lines, i, firstItem.indent, firstItem.ordered);
+      out.push(list.html);
+      i = list.next;
       continue;
     }
 

@@ -1,8 +1,8 @@
 // pi hub 网页端英文（en）键表：键集合必须与 `i18n.zh-CN.js` 逐键相等（`check-i18n.mjs --web` 机检）。
 // 纯数据叶子（副作用 import 经典脚本化的教程/回退键表 `i18n/*.en.js`）；占位符集合必须与中文表一致；值里不得含 HTML 标签。
 // 排版压缩（user-todo-20261220-r2 n4-web）：为守住 web-modules S2 的 800 行/模块上限，去空行并两键一行；键名与值一字未改。
-import "./i18n/tutorial.en.js"; import "./i18n/rewind.en.js"; import "./i18n/attach-drop.en.js"; import "./i18n/boot-gui.en.js"; import "./i18n/share-card.en.js"; import "./i18n/termination.en.js"; import "./i18n/pi-config.en.js"; import "./i18n/plugin-admin.en.js"; import "./i18n/net-stream.en.js";
-const TUTORIAL_EN = globalThis.PIHUB_I18N_TUTORIAL_EN, REWIND_EN = globalThis.PIHUB_I18N_REWIND_EN, ATTACH_DROP_EN = globalThis.PIHUB_I18N_ATTACH_DROP_EN, BOOT_GUI_EN = globalThis.PIHUB_I18N_BOOT_GUI_EN, SHARE_CARD_EN = globalThis.PIHUB_I18N_SHARE_CARD_EN, TERMINATION_EN = globalThis.PIHUB_I18N_TERMINATION_EN, PI_CONFIG_EN = globalThis.PIHUB_I18N_PI_CONFIG_EN, PLUGIN_ADMIN_EN = globalThis.PIHUB_I18N_PLUGIN_ADMIN_EN; const NET_STREAM_EN = globalThis.PIHUB_I18N_NET_STREAM_EN;
+import "./i18n/tutorial.en.js"; import "./i18n/rewind.en.js"; import "./i18n/attach-drop.en.js"; import "./i18n/boot-gui.en.js"; import "./i18n/share-card.en.js"; import "./i18n/termination.en.js"; import "./i18n/pi-config.en.js"; import "./i18n/plugin-admin.en.js"; import "./i18n/net-stream.en.js"; import "./i18n/migrated.en.js"; import "./i18n/group-ux.en.js";
+const TUTORIAL_EN = globalThis.PIHUB_I18N_TUTORIAL_EN, REWIND_EN = globalThis.PIHUB_I18N_REWIND_EN, ATTACH_DROP_EN = globalThis.PIHUB_I18N_ATTACH_DROP_EN, BOOT_GUI_EN = globalThis.PIHUB_I18N_BOOT_GUI_EN, SHARE_CARD_EN = globalThis.PIHUB_I18N_SHARE_CARD_EN, TERMINATION_EN = globalThis.PIHUB_I18N_TERMINATION_EN, PI_CONFIG_EN = globalThis.PIHUB_I18N_PI_CONFIG_EN, PLUGIN_ADMIN_EN = globalThis.PIHUB_I18N_PLUGIN_ADMIN_EN; const NET_STREAM_EN = globalThis.PIHUB_I18N_NET_STREAM_EN; const MIGRATED_EN = globalThis.PIHUB_I18N_MIGRATED_EN; const GROUP_UX_EN = globalThis.PIHUB_I18N_GROUP_UX_EN;
 export const EN = {
   // ---------- common ----------
   "common.close": "Close",
@@ -190,7 +190,7 @@ export const EN = {
   "settings.liveMenuAdjust": "Adjust live limit…",
   "settings.liveStateActive": "Generating",
   "settings.liveStateParked": "Parked",
-  "settings.liveStateRunning": "Running",
+  "settings.liveStateIdle": "Idle",
   "settings.reclaimFailed": "Failed to reclaim slot: {message}",
   "settings.reclaimDone": "Slot reclaimed ({id} marked inactive)",
   "settings.maxLiveInvalid": "Limit must be an integer between 0 and 1000000 (0 = unlimited)",
@@ -402,10 +402,10 @@ export const EN = {
   "dialogs.collapseGroup": "Collapse this group",
   "dialogs.countingSessions": "Counting sessions in this workspace…",
   "dialogs.countFailed": "Counting sessions failed: {message}",
-  "dialogs.deleteWorkspaceConfirm": "Delete {count} sessions under workspace \"{cwd}\"?\n\nTheir session files will be deleted too and cannot be recovered; directories/files on disk are not removed.",
+  "dialogs.deleteWorkspaceConfirm": "Delete {count} sessions under workspace \"{cwd}\"?\n\nThese sessions' record files will be deleted too and cannot be recovered; the workspace directory and its other files will not be deleted.",
   "dialogs.deletingSessions": "Deleting {count} sessions…",
-  "dialogs.deletedSomeFailed": "Deleted {done} sessions, {failed} failed (another process may hold the lock; workspace kept)",
-  "dialogs.deletedOk": "Deleted {done} sessions (directories/files on disk untouched)",
+  "dialogs.deletedSomeFailed": "Deleted {done} sessions, {failed} failed (another process may hold the lock; workspace entry kept, workspace directory and other files untouched)",
+  "dialogs.deletedOk": "Deleted {done} sessions (session record files removed only; workspace directory and other files untouched)",
   "dialogs.markWorkspaceFailed": "Marking workspace failed: {message}",
   "dialogs.markedInactive": "Marked \"{cwd}\" as inactive",
   "dialogs.unmarkedInactive": "Cleared the inactive flag on \"{cwd}\"",
@@ -529,7 +529,7 @@ export const EN = {
   // ---------- modelStatus / modelUpdate ----------
   "modelStatus.generating": "Generating",
   "modelStatus.parked": "Parked",
-  "modelStatus.running": "Running",
+  "modelStatus.idle": "Idle",
   "modelStatus.inactive": "Inactive",
   "modelUpdate.noticeText": "New server version {current} → {latest} (upgrade: {command}, then restart the hub)",
   "modelUpdate.moreLabel": "Show what changed ({count})",
@@ -730,7 +730,7 @@ export const EN = {
   "error.stale_history_cursor": "History cursor expired; reloading",
   "error.csrf": "Login state refreshed; please retry",
   // ---------- workspace groups (workspace-groups-r1, X19) ----------
-  "drawer.groupAll": "All",
+  "drawer.groupAll": "Ungrouped",
   "drawer.groupUngrouped": "Ungrouped",
   "drawer.groupManage": "Manage groups",
   "drawer.groupTabsAria": "Workspace groups",
@@ -773,11 +773,11 @@ export const EN = {
   "ops.overviewLine": "Version {version} · Uptime {uptime} · Listen {host}:{port} · Live {live} · Limit {limit}",
   "ops.overviewExtra": "Mode {mode} · Installed {installed} · Version skew {skew} · Can update {canUpdate}",
   "ops.modeReason": "Mode reason: {reason}",
-  "ops.countsLine": "Live {live} · Working {working} · Parked {parked} · Inactive {inactive} · Revivable {revivable} (live sessions only; full revivable aggregation in Phase 2)",
+  "ops.countsLine": "Live {live} · Generating {working} · Parked {parked} · Inactive {inactive} · Revivable {revivable} (live sessions only; full revivable aggregation in Phase 2)",
   "ops.countsUnavailable": "(requires read-only ops authorization or operator)",
   "ops.sessionsEmpty": "No live sessions",
   "ops.sessionRow": "{title} · {state} · {cwd}",
-  "ops.sessionSkip": "Resume skip reason: {reason}", "ops.stateActive": "Working",
+  "ops.sessionSkip": "Resume skip reason: {reason}", "ops.stateActive": "Generating",
   "ops.stateParked": "Parked", "ops.stateInactive": "Inactive",
   "ops.stateClosed": "Closed", "ops.stateExternal": "External owner",
   "ops.stateAttached": "Attached (read-only)", "ops.needAuth": "Not authorized to read the ops admin surface: this web session stays read-only. Run `pi-hub web` on the host and reopen the browser to authorize (or enable the host-side read-only ops switch), then retry.",
@@ -796,5 +796,5 @@ export const EN = {
   "ops.diagEmpty": "No diagnostics data",
   "ops.doctorLine": "pi {pi} · models {models} · sessions dir {sessions}",
   "error.operator_required": "This action requires operator authorization; unauthorized web sessions stay read-only. Run `pi-hub web` on the host and reopen the browser to authorize.",
-  ...TUTORIAL_EN, ...REWIND_EN, ...ATTACH_DROP_EN, ...BOOT_GUI_EN, ...SHARE_CARD_EN, ...TERMINATION_EN, ...PI_CONFIG_EN, ...PLUGIN_ADMIN_EN, ...NET_STREAM_EN,
+  ...TUTORIAL_EN, ...REWIND_EN, ...ATTACH_DROP_EN, ...BOOT_GUI_EN, ...SHARE_CARD_EN, ...TERMINATION_EN, ...PI_CONFIG_EN, ...PLUGIN_ADMIN_EN, ...NET_STREAM_EN, ...MIGRATED_EN, ...GROUP_UX_EN,
 };

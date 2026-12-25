@@ -302,12 +302,10 @@ export async function shareSession(id = state.sessionId) {
   }
 }
 
-/** 抽屉底部「新建会话」表单默认收起（`open=false` 收起；`cwd` 预填工作区）。 */
+/** 「新建会话」表单默认收起（`open=false` 收起；`cwd` 预填工作区）；D1=A：主按钮不再带下拉/aria-expanded 语义。 */
 export function setNewSessionOpen(open, cwd) {
   const form = $("new-session");
-  const toggle = $("btn-new-session-toggle");
   form.hidden = !open;
-  toggle.setAttribute("aria-expanded", open ? "true" : "false");
   if (!open) return;
   if (cwd) $("new-cwd").value = cwd;
   else if (!$("new-cwd").value) $("new-cwd").value = draftCwdOfKey(state.draftKey) || store(STORE_KEYS.cwd) || state.session?.cwd || "";

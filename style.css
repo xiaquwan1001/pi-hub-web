@@ -2885,6 +2885,75 @@ body.creating-session .group-new {
   display: none;
 }
 
+/* 已迁移 / 占位工作区折叠段（refresh-migrated-placeholders-r1）：复用 inactive 折叠段风格，
+   只做弱化的信息行 + 清理按钮（不提供打开/删除入口）。 */
+.migrated-section-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.migrated-toggle {
+  flex: 1;
+  min-width: 0;
+}
+.migrated-clean-all,
+.migrated-clean {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.migrated-clean-all:disabled,
+.migrated-clean:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.migrated-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}
+.migrated-info {
+  flex: 1;
+  min-width: 0;
+}
+.migrated-name {
+  font-size: 12px;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.migrated-path {
+  font-size: 10px;
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.migrated-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--fg-dim);
+}
+.migrated-count {
+  color: var(--fg-dim);
+}
+.badge.migrated {
+  border-style: dashed;
+  border-color: var(--line);
+  color: var(--fg-dim);
+  opacity: 0.85;
+}
+
 /* 每个仓库分组右侧的 ＋：在当前 cwd 直接开新会话，不用再往下找表单 */
 .group-title .group-new {
   flex: none;
@@ -3221,21 +3290,23 @@ body.creating-session .group-new {
   color: var(--fg);
 }
 
-/* dispatch-r12 U3：「新建会话（指定工作区）」从抽屉底部搬到全局设置行，与「设置」并排（同一颗按钮形状）。 */
-.new-session-toggle {
+/* dispatch-r12 U3 / web-group-ux-r2 D1：抽屉一级主操作 = 单按钮「＋ 新建会话」（无下拉箭头/下拉语义）。 */
+.new-session-btn {
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px;
+  min-height: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   gap: 4px;
   width: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--accent);
   border-radius: 8px;
-  background: transparent;
-  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
   padding: 0 8px;
   font-size: 12px;
+  font-weight: 600;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -3244,34 +3315,22 @@ body.creating-session .group-new {
 }
 
 /* 长文案在很窄的抽屉里省略号收口，不把「设置」挤到下一行 */
-.new-session-toggle > span:last-child {
+.new-session-btn > span:last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.new-session-toggle:hover,
-.new-session-toggle:focus-visible,
-.new-session-toggle[aria-expanded="true"] {
+.new-session-btn:hover,
+.new-session-btn:focus-visible {
   color: var(--fg);
   background: var(--bg-raise);
 }
 
-/* 展开/收起线索（R8-F2）：▸ 收起 ↔ ▾ 展开，与 aria-expanded 一一对应 */
-.new-session-toggle .caret {
-  display: inline-block;
+.new-session-btn .new-session-plus {
   flex: none;
-  width: 10px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
-}
-
-.new-session-toggle .caret::before {
-  content: "▸";
-}
-
-.new-session-toggle[aria-expanded="true"] .caret::before {
-  content: "▾";
 }
 
 /* 表单展开在全局设置行下方（`.global-settings` 自带 padding，不再叠一层）。 */
@@ -4846,6 +4905,9 @@ dialog.modal:not([open]) {
   background: var(--accent);
   vertical-align: middle;
 }
+.group-tab-dot.unread {
+  background: var(--ok);
+}
 .group-pick-list {
   display: flex;
   flex-direction: column;
@@ -4884,6 +4946,121 @@ dialog.modal:not([open]) {
 .group-tab-rename-input:focus {
   outline: none;
 }
+/* web-group-ux-r2 D3：选中态自定义分组 chip 右侧的 ⋯（同锚定菜单，点击区 ≥32px）。 */
+.group-tab-more {
+  flex: 0 0 auto;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.group-tab-more:hover,
+.group-tab-more:focus-visible {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+/* 已有工作区多选器（添加工作区弹层 + 新建分组弹层「已有工作区」段） */
+.group-pick-checks {
+  gap: 4px;
+}
+.group-pick-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.group-pick-check:hover,
+.group-pick-check:focus-within {
+  border-color: var(--accent);
+}
+.group-pick-check[aria-selected="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.group-pick-check.already {
+  opacity: 0.55;
+  cursor: default;
+}
+.group-pick-input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.group-pick-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.group-pick-name {
+  font-size: 13px;
+  color: var(--fg);
+}
+.group-pick-path {
+  font-size: 11px;
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-pick-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-dim);
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.group-pick-new {
+  border-style: dashed;
+  color: var(--accent);
+}
+.group-pick-empty {
+  padding: 12px;
+  font-size: 13px;
+}
+.group-manage-subtitle {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-dim);
+}
+
+/* 空分组引导卡（web-group-ux-r2 §3⑤） */
+.empty-group-card {
+  margin: 16px 12px;
+  padding: 18px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.empty-group-title {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fg);
+}
+.empty-group-hint {
+  margin: 0;
+}
+.empty-group-card .group-empty-add {
+  min-height: 40px;
+}
+
 .ctx-menu button:disabled {
   opacity: 0.45;
   cursor: default;

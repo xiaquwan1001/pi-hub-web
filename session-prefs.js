@@ -2,8 +2,9 @@
 // sessions.js 撞 800 行模块门；这些函数只读写 state/localStorage 与抽屉重画，不参与会话切换。
 import { state, store, STORE_KEYS } from "./state.js";
 import { toast } from "./net.js";
+import { t } from "./i18n.js";
 import { NEW_BADGE_MS, newRowBadge, nextWorkspaceSortMode, workspaceSortLabel, workspaceSortModeOf } from "./model.js";
-import { commitRecentActivity, reconcileWorkspaceIndex, refreshWorkspaceSortState } from "./model-status.js";
+import { cleanupSessionsByPaths, cleanupWorkspaceIndex, commitRecentActivity, reconcileWorkspaceIndex, refreshWorkspaceSortState } from "./model-status.js";
 import { parsePinned, serializePinned } from "./pins.js";
 import {
   WORKSPACE_PAGE_SIZE, normalizeWorkspacePath, parsePathList, parseRecentWorkspaces, parseWorkspaceOrder,
@@ -90,29 +91,13 @@ export function loadMoreWorkspaces() {
 }
 
 /** 当前活跃工作区路径（用于刷新对账时保留它，不因为首屏还没会话被误删）。 */
-function currentActiveWorkspacePath() {
+export function currentActiveWorkspacePath() {
   const row = state.sessions.find((item) => item.id === state.sessionId);
   return normalizeWorkspacePath(row?.cwd ?? state.session?.cwd ?? store(STORE_KEYS.cwd) ?? "");
 }
 
-/**
- * 刷新按钮的目录索引对账（副作用）：服务端工作区表 + 当前会话 cwd + 当前工作区之外的全部本地目录索引
- * （local/hidden/pinned/collapsed/recent/groups）立刻剔除；坏值不崩。
- */
-export function pruneWorkspaceIndexes(serverRows, sessions, trusted = true) {
-  const groups = Array.isArray(state.workspaceGroups) ? state.workspaceGroups : [];
-  const rec = reconcileWorkspaceIndex({
-    trusted,
-    serverRows,
-    sessions,
-    activePath: currentActiveWorkspacePath(),
-    localPaths: parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)),
-    hiddenPaths: parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)),
-    pinnedPaths: state.pinnedWorkspaces,
-    collapsedPaths: state.collapsedGroups,
-    recentPaths: state.recentWorkspaces,
-    groupPaths: groups.flatMap((g) => (Array.isArray(g?.paths) ? g.paths : [])),
-  });
+/** 索引对账/占位清理共用的落盘与分组重建（唯一写入口）。 */
+function writeWorkspaceIndexes(rec, groups) {
   store(SETTINGS_STORE_KEYS.localWorkspaces, serializePathList(rec.localPaths));
   store(SETTINGS_STORE_KEYS.hiddenWorkspaces, serializePathList(rec.hiddenPaths));
   state.pinnedWorkspaces = rec.pinnedPaths;
@@ -128,6 +113,62 @@ export function pruneWorkspaceIndexes(serverRows, sessions, trusted = true) {
   state.workspaceGroups = nextGroups;
   store(STORE_KEYS.workspaceGroups, serializeWorkspaceGroups(nextGroups));
   state.activeWorkspaceGroupTab = resolveGroupTab(nextGroups, state.activeWorkspaceGroupTab);
+}
+
+/** 当前所有本地索引快照（prune 与清理共用同一批键）。 */
+function workspaceIndexSnapshot(groups) {
+  return {
+    localPaths: parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)),
+    hiddenPaths: parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)),
+    pinnedPaths: state.pinnedWorkspaces,
+    collapsedPaths: state.collapsedGroups,
+    recentPaths: state.recentWorkspaces,
+    groupPaths: groups.flatMap((g) => (Array.isArray(g?.paths) ? g.paths : [])),
+  };
+}
+
+/**
+ * 刷新按钮的目录索引对账（副作用）：服务端工作区表 + 当前会话 cwd + 当前工作区之外的全部本地目录索引
+ * （local/hidden/pinned/collapsed/recent/groups）立刻剔除；坏值不崩。
+ */
+export function pruneWorkspaceIndexes(serverRows, sessions, trusted = true) {
+  const groups = Array.isArray(state.workspaceGroups) ? state.workspaceGroups : [];
+  const rec = reconcileWorkspaceIndex({
+    trusted,
+    serverRows,
+    sessions,
+    activePath: currentActiveWorkspacePath(),
+    ...workspaceIndexSnapshot(groups),
+  });
+  writeWorkspaceIndexes(rec, groups);
+}
+
+/**
+ * 清理已迁移/占位工作区引用（用户点「清理占位」/「清理全部占位符」）：只剔除客户端索引引用与内存占位行，
+ * 绝不调用删除会话/工作区 API、不碰磁盘文件；当前活跃工作区与其会话行始终保留。
+ * @param {string|string[]} rawPaths
+ * @returns {{dropped:string[], keptActive:string[]}}
+ */
+export function cleanupPlaceholderReferences(rawPaths) {
+  const activePath = currentActiveWorkspacePath();
+  const requested = parsePathList(Array.isArray(rawPaths) ? rawPaths : [rawPaths]);
+  const keptActive = requested.filter((p) => p && p === activePath);
+  const dropPaths = requested.filter((p) => p && p !== activePath);
+  if (!dropPaths.length) {
+    if (keptActive.length) toast(t("workspaces.cleanActiveKept"));
+    return { dropped: [], keptActive };
+  }
+  const groups = Array.isArray(state.workspaceGroups) ? state.workspaceGroups : [];
+  const rec = cleanupWorkspaceIndex({ dropPaths, ...workspaceIndexSnapshot(groups) });
+  writeWorkspaceIndexes(rec, groups);
+  const drop = new Set(rec.droppedPaths);
+  const dropPathOf = (raw) => normalizeWorkspacePath(raw);
+  if (Array.isArray(state.workspaces)) state.workspaces = state.workspaces.filter((w) => !drop.has(dropPathOf(w?.path)));
+  if (Array.isArray(state.migratedWorkspaces)) state.migratedWorkspaces = state.migratedWorkspaces.filter((w) => !drop.has(dropPathOf(w?.path)));
+  state.sessions = cleanupSessionsByPaths(state.sessions, [...drop], { activePath, keepId: state.sessionId });
+  renderDrawer();
+  toast(t("workspaces.cleanedPlaceholders", { n: rec.droppedPaths.length }));
+  return { dropped: rec.droppedPaths, keptActive };
 }
 
 /** 刷新按钮：按当前排序档执行一次状态更新（剔除已消失路径，recent 档保冻结 rank 等下次 render 重排）。 */

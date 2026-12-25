@@ -23,12 +23,12 @@ import {
   workspaceSortLabel, workspaceSortModeOf, nextWorkspaceSortMode,
 } from "./model.js";
 import { groupPageOf, historyTsFloor, setGroupPage } from "./model-view.js";
-import { allReadAt, pruneReadAt } from "./model-status.js";
+import { allReadAt, pruneReadAt, reconcileRefreshedSessions } from "./model-status.js";
 import { SETTINGS_STORE_KEYS, normalizeUnreadCleanupDays } from "./model-settings.js";
 import { drawerSearchState } from "./model-search.js";
 import { sessionActionIds } from "./model-actions.js";
 import {
-  WORKSPACE_PAGE_SIZE, mergeWorkspaceList, parsePathList, serializeWorkspaceOrder, workspaceIsInactive,
+  WORKSPACE_PAGE_SIZE, collectMigratedWorkspaces, mergeWorkspaceList, parsePathList, serializeWorkspaceOrder, workspaceIsInactive,
 } from "./workspaces.js";
 import { refreshRunFoldRow } from "./run-fold.js";
 import { closeAttachmentPreview, closeImageViewer } from "./attachments.js";
@@ -49,14 +49,14 @@ import {
 } from "./drawer.js";
 
 import {
-  cycleWorkspaceSortMode, loadPinnedPrefsImpl, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs,
-  loadWorkspaceSortMode, markNewRow, pruneWorkspaceIndexes, refreshWorkspaceSortStateForCurrentMode, saveWorkspaceGroups,
-  syncRecentActivityAfterLive,
+  cleanupPlaceholderReferences, currentActiveWorkspacePath, cycleWorkspaceSortMode, loadPinnedPrefsImpl, loadMoreWorkspaces,
+  loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs, loadWorkspaceSortMode, markNewRow, pruneWorkspaceIndexes,
+  refreshWorkspaceSortStateForCurrentMode, saveWorkspaceGroups, syncRecentActivityAfterLive,
 } from "./session-prefs.js";
 // 偏好/小件实现的转出（actions/dialogs/app 仍从 sessions.js 取同名导出）。
 export {
-  cycleWorkspaceSortMode, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs, loadWorkspaceSortMode,
-  markNewRow, saveWorkspaceGroups,
+  cleanupPlaceholderReferences, cycleWorkspaceSortMode, loadMoreWorkspaces, loadWorkspaceGroupPrefs, loadWorkspaceInteractionPrefs,
+  loadWorkspaceSortMode, markNewRow, saveWorkspaceGroups,
 };
 
 // actions.js / dialogs.js / composer.js 仍按老路径从本模块取这三个（跨域不改 import）；
@@ -166,13 +166,13 @@ export function kickLiveSnapshot() {
 
 // 上行回调（打破 import 环）：这些函数住在更上层的模块里，静态 import 会成环，
 // 改由 app.js 在 boot() 之前用 link() 注入；模块内的调用写法与普通函数完全一致。
-let hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge, loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer, openGroupManageDialog;
+let hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge, loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer, openGroupManageDialog, openAddWorkspacesDialog;
 
 /** 由 app.js 装配：把上层模块的函数注入本模块（boot() 之前一定调用过）。 */
 export function link(deps) {
   ({
     hideSlash, selectSessionModel, setModelPlaceholder, setStreamingUi, switchDraft, clearAgentBadge,
-    loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer, openGroupManageDialog,
+    loadThinking, refreshLiveSettings, refreshSubagents, newSessionIn, setNewSessionOpen, closeDrawer, openGroupManageDialog, openAddWorkspacesDialog,
   } = deps);
 }
 
@@ -228,12 +228,17 @@ export async function loadSessions({ older = false, cwd = "" } = {}) {
     seedReadAt(incoming);
     if (!older) {
       // dispatch-r11 W2：非翻页刷新用 upsert 合并 —— 已载入的更早窗口整块保留，同 id 取新值。
-      state.sessions = mergeSessionPages(state.sessions, incoming, { preferIncoming: true });
+      const serverRows = Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [];
       // 服务端工作区表不可信（请求失败 workspaceData===null，或旧服务端 supported===false）时
-      // 不做破坏性索引裁剪：只保留下面 refreshWorkspaceSortStateForCurrentMode 的非破坏性状态更新。
+      // 不做破坏性索引裁剪/占位判定：只保留下面 refreshWorkspaceSortStateForCurrentMode 的非破坏性状态更新。
       const workspacesTrusted = workspaceData !== null && workspaceData.supported !== false;
-      if (pruneIndex && workspacesTrusted) pruneWorkspaceIndexes(Array.isArray(workspaceData.workspaces) ? workspaceData.workspaces : [], state.sessions, true);
-      state.workspaces = mergeWorkspaceList(Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : [], parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)), parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces)));
+      const activePath = currentActiveWorkspacePath();
+      const mergedSessions = mergeSessionPages(state.sessions, incoming, { preferIncoming: true });
+      state.sessions = workspacesTrusted ? reconcileRefreshedSessions(mergedSessions, incoming, serverRows, { activePath }) : mergedSessions;
+      if (pruneIndex && workspacesTrusted) pruneWorkspaceIndexes(serverRows, state.sessions, true);
+      const localPaths = parsePathList(store(SETTINGS_STORE_KEYS.localWorkspaces)), hiddenPaths = parsePathList(store(SETTINGS_STORE_KEYS.hiddenWorkspaces));
+      state.workspaces = mergeWorkspaceList(serverRows, localPaths, hiddenPaths, activePath, state.sessions);
+      state.migratedWorkspaces = collectMigratedWorkspaces({ serverRows, localPaths, sessions: state.sessions, activePath, trusted: workspacesTrusted });
       if (Number.isFinite(Number(workspaceData?.total))) state.workspaceTotal = Number(workspaceData.total);
       if (typeof workspaceData?.truncated === "boolean") state.workspaceTruncated = workspaceData.truncated;
       state.sessionTotal = Number.isFinite(Number(data?.total)) ? Number(data.total) : state.sessions.length;
@@ -724,11 +729,14 @@ export function bindSessions() {
   loadWorkspaceGroupPrefs();
   applyWorkspaceSortButton();
   $("btn-sort-workspaces").addEventListener("click", () => cycleWorkspaceSortMode());
-  $("btn-new-session-toggle").addEventListener("click", () => setNewSessionOpen($("new-session").hidden));
+  // D1=A（web-group-ux-r2）：抽屉主按钮与顶栏 ＋ / rail ＋ 同语义（上下文新建；无 cwd 才展开表单），不再做展开/收起切换。
+  $("btn-new-session-toggle").addEventListener("click", () => newSessionIn(newSessionCwd()));
   // dispatch-r11 W2：一级横幅改语义 = 加载更早工作区（不活跃 N 个）；会话翻页全部下沉到组内。
   $("btn-load-older").addEventListener("click", () => loadMoreWorkspaces());
   // dispatch-r11 W2：组内「加载更早会话（x/y）」委托（按钮只写 data-cwd，见 drawer.js）。
   $("session-list").addEventListener("click", (event) => {
+    const emptyAdd = event.target instanceof Element ? event.target.closest(".group-empty-add") : null;
+    if (emptyAdd) { event.stopPropagation(); openAddWorkspacesDialog(emptyAdd.dataset.groupId ?? ""); return; }
     const btn = event.target instanceof Element ? event.target.closest(".group-older") : null;
     if (!btn || btn.disabled) return;
     const cwd = btn.dataset.cwd ?? "";

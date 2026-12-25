@@ -366,7 +366,7 @@ function linkModules() {
     newSessionIn: actions.newSessionIn,
     setNewSessionOpen: actions.setNewSessionOpen,
     closeDrawer: dialogs.closeDrawer,
-    openGroupManageDialog: dialogs.openGroupManageDialog,
+    openGroupManageDialog: dialogs.openGroupManageDialog, openAddWorkspacesDialog: dialogs.openAddWorkspacesDialog,
   });
   // drawer.js 的回调：切会话来自 sessions，组头/行 ⋮ 菜单来自 dialogs（它不能 import sessions.js：反向就是环）。
   drawer.link({
@@ -374,7 +374,7 @@ function linkModules() {
     newSessionIn: actions.newSessionIn,
     toggleGroupMenu: dialogs.toggleGroupMenu,
     toggleSessionMenu: dialogs.toggleSessionMenu,
-    toggleSessionSelection: dialogs.toggleSessionSelection,
+    toggleSessionSelection: dialogs.toggleSessionSelection, cleanPlaceholders: sessions.cleanupPlaceholderReferences,
   });
   composer.link({
     loadThinking: panels.loadThinking,

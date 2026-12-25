@@ -3,8 +3,8 @@
 // 键命名空间：common / app / drawer / composer / settings / time / error.<code>（i18n-r1 RESEARCH §6.2）。
 // 占位符统一 `{name}`；值里不得含 HTML 标签（DOM 写入一律走 textContent）。
 // 排版压缩（user-todo-20261220-r2 n4-web）：为守住 web-modules S2 的 800 行/模块上限，去空行并两键一行；键名与值一字未改。
-import "./i18n/tutorial.zh-CN.js"; import "./i18n/rewind.zh-CN.js"; import "./i18n/attach-drop.zh-CN.js"; import "./i18n/boot-gui.zh-CN.js"; import "./i18n/share-card.zh-CN.js"; import "./i18n/termination.zh-CN.js"; import "./i18n/pi-config.zh-CN.js"; import "./i18n/plugin-admin.zh-CN.js"; import "./i18n/net-stream.zh-CN.js";
-const TUTORIAL_ZH_CN = globalThis.PIHUB_I18N_TUTORIAL_ZH_CN, REWIND_ZH_CN = globalThis.PIHUB_I18N_REWIND_ZH_CN, ATTACH_DROP_ZH_CN = globalThis.PIHUB_I18N_ATTACH_DROP_ZH_CN, BOOT_GUI_ZH_CN = globalThis.PIHUB_I18N_BOOT_GUI_ZH_CN, SHARE_CARD_ZH_CN = globalThis.PIHUB_I18N_SHARE_CARD_ZH_CN, TERMINATION_ZH_CN = globalThis.PIHUB_I18N_TERMINATION_ZH_CN, PI_CONFIG_ZH_CN = globalThis.PIHUB_I18N_PI_CONFIG_ZH_CN, PLUGIN_ADMIN_ZH_CN = globalThis.PIHUB_I18N_PLUGIN_ADMIN_ZH_CN; const NET_STREAM_ZH_CN = globalThis.PIHUB_I18N_NET_STREAM_ZH_CN;
+import "./i18n/tutorial.zh-CN.js"; import "./i18n/rewind.zh-CN.js"; import "./i18n/attach-drop.zh-CN.js"; import "./i18n/boot-gui.zh-CN.js"; import "./i18n/share-card.zh-CN.js"; import "./i18n/termination.zh-CN.js"; import "./i18n/pi-config.zh-CN.js"; import "./i18n/plugin-admin.zh-CN.js"; import "./i18n/net-stream.zh-CN.js"; import "./i18n/migrated.zh-CN.js"; import "./i18n/group-ux.zh-CN.js";
+const TUTORIAL_ZH_CN = globalThis.PIHUB_I18N_TUTORIAL_ZH_CN, REWIND_ZH_CN = globalThis.PIHUB_I18N_REWIND_ZH_CN, ATTACH_DROP_ZH_CN = globalThis.PIHUB_I18N_ATTACH_DROP_ZH_CN, BOOT_GUI_ZH_CN = globalThis.PIHUB_I18N_BOOT_GUI_ZH_CN, SHARE_CARD_ZH_CN = globalThis.PIHUB_I18N_SHARE_CARD_ZH_CN, TERMINATION_ZH_CN = globalThis.PIHUB_I18N_TERMINATION_ZH_CN, PI_CONFIG_ZH_CN = globalThis.PIHUB_I18N_PI_CONFIG_ZH_CN, PLUGIN_ADMIN_ZH_CN = globalThis.PIHUB_I18N_PLUGIN_ADMIN_ZH_CN; const NET_STREAM_ZH_CN = globalThis.PIHUB_I18N_NET_STREAM_ZH_CN; const MIGRATED_ZH_CN = globalThis.PIHUB_I18N_MIGRATED_ZH_CN; const GROUP_UX_ZH_CN = globalThis.PIHUB_I18N_GROUP_UX_ZH_CN;
 export const ZH_CN = {
   // ---------- common ----------
   "common.close": "关闭",
@@ -191,7 +191,7 @@ export const ZH_CN = {
   "settings.liveMenuAdjust": "调整存活上限…",
   "settings.liveStateActive": "生成中",
   "settings.liveStateParked": "待唤醒",
-  "settings.liveStateRunning": "运行中",
+  "settings.liveStateIdle": "空闲",
   "settings.reclaimFailed": "回收槽位失败：{message}",
   "settings.reclaimDone": "已回收槽位（{id} 已标记不活跃）",
   "settings.maxLiveInvalid": "上限需为 0–1000000 的整数（0=不限）",
@@ -402,10 +402,10 @@ export const ZH_CN = {
   "dialogs.collapseGroup": "折叠该组",
   "dialogs.countingSessions": "正在统计该工作区的会话…",
   "dialogs.countFailed": "统计会话失败：{message}",
-  "dialogs.deleteWorkspaceConfirm": "删除工作区「{cwd}」下的 {count} 个会话？\n\n会话文件会一并删除且不可恢复；不会删除磁盘上的目录/文件。",
+  "dialogs.deleteWorkspaceConfirm": "删除工作区「{cwd}」下的 {count} 个会话？\n\n这些会话的记录文件会一并删除且不可恢复；工作区目录及其中的其它文件不会被删除。",
   "dialogs.deletingSessions": "正在删除 {count} 个会话…",
-  "dialogs.deletedSomeFailed": "已删除 {done} 个会话，{failed} 个失败（可能被其它进程持锁；工作区未移除）",
-  "dialogs.deletedOk": "已删除 {done} 个会话（磁盘目录/文件未动）",
+  "dialogs.deletedSomeFailed": "已删除 {done} 个会话，{failed} 个失败（可能被其它进程持锁；工作区入口未移除，工作区目录及其中的其它文件未动）",
+  "dialogs.deletedOk": "已删除 {done} 个会话（仅删会话记录文件；工作区目录及其中的其它文件未动）",
   "dialogs.markWorkspaceFailed": "标记工作区失败：{message}",
   "dialogs.markedInactive": "已将「{cwd}」标记为不活跃",
   "dialogs.unmarkedInactive": "已取消「{cwd}」的不活跃标记",
@@ -468,8 +468,8 @@ export const ZH_CN = {
   "modelFormat.toolFailed": "失败",
   "modelFormat.toolDoneWith": "完成 · {took}",
   "modelFormat.toolDone": "完成",
-  "modelFormat.toolRunningWith": "运行中… {elapsed}",
-  "modelFormat.toolRunning": "运行中…",
+  "modelFormat.toolRunningWith": "执行中… {elapsed}",
+  "modelFormat.toolRunning": "执行中…",
   "modelFormat.toolQueued": "排队中",
   "modelFormat.usageContext": "上下文 {pct}",
   "modelFormat.usageLocalTotal": "本机累计 {tokens} tokens",
@@ -529,7 +529,7 @@ export const ZH_CN = {
   // ---------- modelStatus / modelUpdate ----------
   "modelStatus.generating": "生成中",
   "modelStatus.parked": "待唤醒",
-  "modelStatus.running": "运行中",
+  "modelStatus.idle": "空闲",
   "modelStatus.inactive": "不活跃",
   "modelUpdate.noticeText": "服务端有新版本 {current} → {latest}（升级：{command}，升级后重启 hub）",
   "modelUpdate.moreLabel": "展开改了什么（{count} 条）",
@@ -730,7 +730,7 @@ export const ZH_CN = {
   "error.stale_history_cursor": "历史游标已失效，正在重新加载",
   "error.csrf": "登录状态已刷新，请重试",
   // ---------- 工作区自定义分组（workspace-groups-r1，X19） ----------
-  "drawer.groupAll": "全部",
+  "drawer.groupAll": "未分组",
   "drawer.groupUngrouped": "未分组",
   "drawer.groupManage": "管理分组",
   "drawer.groupTabsAria": "工作区分组",
@@ -773,11 +773,11 @@ export const ZH_CN = {
   "ops.overviewLine": "版本 {version} · 运行时长 {uptime} · 监听 {host}:{port} · 活跃 {live} · 上限 {limit}",
   "ops.overviewExtra": "模式 {mode} · 磁盘版本 {installed} · 进程/磁盘不一致 {skew} · 可更新 {canUpdate}",
   "ops.modeReason": "模式原因：{reason}",
-  "ops.countsLine": "活跃 {live} · 工作中 {working} · 待唤醒 {parked} · 不活跃 {inactive} · 可重建 {revivable}（仅统计活跃会话；可重建全量统计 Phase 2）",
+  "ops.countsLine": "活跃 {live} · 生成中 {working} · 待唤醒 {parked} · 不活跃 {inactive} · 可重建 {revivable}（仅统计活跃会话；可重建全量统计 Phase 2）",
   "ops.countsUnavailable": "（需只读运维授权或 operator）",
   "ops.sessionsEmpty": "没有活跃会话",
   "ops.sessionRow": "{title} · {state} · {cwd}",
-  "ops.sessionSkip": "跳过重建原因：{reason}", "ops.stateActive": "工作中",
+  "ops.sessionSkip": "跳过重建原因：{reason}", "ops.stateActive": "生成中",
   "ops.stateParked": "待唤醒", "ops.stateInactive": "不活跃",
   "ops.stateClosed": "已关闭", "ops.stateExternal": "外部持有",
   "ops.stateAttached": "跟随只读", "ops.needAuth": "尚未授权读取运维管理面：网页会话保持只读。请在主机运行 `pi-hub web` 重新打开浏览器完成授权（或开启只读运维开关）后重试。",
@@ -796,5 +796,5 @@ export const ZH_CN = {
   "ops.diagEmpty": "暂无诊断数据",
   "ops.doctorLine": "pi {pi} · models {models} · 会话目录 {sessions}",
   "error.operator_required": "该操作需要运维授权（operator）；未授权的网页会话保持只读，请在主机运行 `pi-hub web` 重新打开浏览器完成授权",
-  ...TUTORIAL_ZH_CN, ...REWIND_ZH_CN, ...ATTACH_DROP_ZH_CN, ...BOOT_GUI_ZH_CN, ...SHARE_CARD_ZH_CN, ...TERMINATION_ZH_CN, ...PI_CONFIG_ZH_CN, ...PLUGIN_ADMIN_ZH_CN, ...NET_STREAM_ZH_CN,
+  ...TUTORIAL_ZH_CN, ...REWIND_ZH_CN, ...ATTACH_DROP_ZH_CN, ...BOOT_GUI_ZH_CN, ...SHARE_CARD_ZH_CN, ...TERMINATION_ZH_CN, ...PI_CONFIG_ZH_CN, ...PLUGIN_ADMIN_ZH_CN, ...NET_STREAM_ZH_CN, ...MIGRATED_ZH_CN, ...GROUP_UX_ZH_CN,
 };
